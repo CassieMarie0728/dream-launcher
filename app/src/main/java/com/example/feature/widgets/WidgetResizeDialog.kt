@@ -120,7 +120,11 @@ fun WidgetResizeDialog(
                 ) {
                     Column {
                         Text(
-                            text = if (widgetItem.itemType == "CLOCK") "CLOCK WIDGET CONTROLS" else "WIDGET SIZE & POSITION",
+                            text = when {
+                                widgetItem.itemType == "CLOCK" -> "CLOCK WIDGET CONTROLS"
+                                widgetItem.itemType.startsWith("DASHBOARD_") -> "DASHBOARD CARD CONTROLS"
+                                else -> "WIDGET SIZE & POSITION"
+                            },
                             color = GhostSkinWhite,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Black

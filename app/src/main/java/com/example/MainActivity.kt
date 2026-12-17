@@ -31,6 +31,11 @@ class MainActivity : ComponentActivity() {
         (application as? LauncherApp)?.container?.widgetHostManager?.startListening()
     }
 
+    override fun onResume() {
+        super.onResume()
+        viewModel.refreshNotificationListenerStatus()
+    }
+
     override fun onStop() {
         super.onStop()
         (application as? LauncherApp)?.container?.widgetHostManager?.stopListening()

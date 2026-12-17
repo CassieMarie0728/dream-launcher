@@ -7,6 +7,7 @@ import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.net.Uri
 import android.os.Process
+import android.os.UserHandle
 import android.os.UserManager
 import android.widget.Toast
 import com.example.core.data.local.AppDao
@@ -46,6 +47,7 @@ class AppsSyncRepository(
 ) {
     val unsortedApps: Flow<List<AppEntry>> = appDao.observeUnsortedApps()
     val allApps: Flow<List<AppEntry>> = appDao.observeAllApps()
+    val hiddenApps: Flow<List<AppEntry>> = appDao.observeHiddenApps()
     val dockApps: Flow<List<AppEntry>> = appDao.observeDockApps()
     val folders: Flow<List<FolderEntity>> = folderDao.observeAllFolders()
     val homePages: Flow<List<HomePageEntity>> = homeDao.observeAllPages()
@@ -59,7 +61,7 @@ class AppsSyncRepository(
         val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
 
         val scannedApps = mutableListOf<AppEntry>()
-        val existingAppsMap = appDao.observeAllApps().first().associateBy { it.componentKey }
+        val existingAppsMap = appDao.getAllIncludingHidden().associateBy { it.componentKey }
 
         try {
             if (launcherApps != null && userManager != null) {
@@ -138,7 +140,8 @@ class AppsSyncRepository(
             }
         }
 
-        if (scannedApps.size < 10 && forceDemoIfEmpty) {
+        val usedDemoFallback = scannedApps.size < 10 && forceDemoIfEmpty
+        if (usedDemoFallback) {
             val demoList = generateRealisticApps(existingAppsMap)
             scannedApps.addAll(demoList)
         }
@@ -147,7 +150,99 @@ class AppsSyncRepository(
             appDao.upsertAll(scannedApps)
         }
 
+        // Prune uninstalled real packages that disappeared while launcher was closed
+        if (!usedDemoFallback && scannedApps.isNotEmpty()) {
+            val scannedKeys = scannedApps.map { it.componentKey }.toSet()
+            val staleRealApps = existingAppsMap.values.filter { existing ->
+                !existing.isPwaOrShortcut &&
+                    existing.webUrl.isNullOrBlank() &&
+                    !existing.packageName.startsWith("sim.") &&
+                    !existing.packageName.startsWith("demo.") &&
+                    !scannedKeys.contains(existing.componentKey)
+            }
+            for (stale in staleRealApps) {
+                appDao.deleteByKey(stale.componentKey)
+                homeDao.deleteItemsByRef(stale.componentKey)
+            }
+        }
+
         ensureStarterPagesAndDock(scannedApps)
+    }
+
+    suspend fun syncSinglePackage(packageName: String, userHandle: UserHandle) = withContext(Dispatchers.IO) {
+        val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps ?: return@withContext
+        val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
+        val userSerial = userManager?.getSerialNumberForUser(userHandle) ?: 0L
+
+        val existingMap = appDao.getAllIncludingHidden().associateBy { it.componentKey }
+        val activityList = try {
+            launcherApps.getActivityList(packageName, userHandle)
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+        val updatedEntries = activityList.map { info ->
+            val pkg = info.applicationInfo.packageName
+            val act = info.name
+            val label = info.label?.toString() ?: pkg
+            val key = "$pkg/$act/$userSerial"
+            val existing = existingMap[key]
+            AppEntry(
+                componentKey = key,
+                packageName = pkg,
+                activityName = act,
+                userSerial = userSerial,
+                label = label,
+                labelLower = label.lowercase(),
+                isPwaOrShortcut = false,
+                webUrl = existing?.webUrl,
+                customLabel = existing?.customLabel,
+                customIconUri = existing?.customIconUri,
+                notes = existing?.notes,
+                searchAliases = existing?.searchAliases,
+                folderId = existing?.folderId,
+                isEvictedFromMainDrawer = existing?.isEvictedFromMainDrawer ?: false,
+                isHidden = existing?.isHidden ?: false,
+                lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
+                usageCount = existing?.usageCount ?: 0,
+                pinnedToDock = existing?.pinnedToDock ?: false,
+                dockOrder = existing?.dockOrder ?: -1
+            )
+        }
+
+        // Remove any old activity entries for this package that are no longer exported
+        val existingPkgEntries = appDao.getPackageEntries(packageName, userSerial)
+        val newKeys = updatedEntries.map { it.componentKey }.toSet()
+        for (old in existingPkgEntries) {
+            if (!newKeys.contains(old.componentKey)) {
+                appDao.deleteByKey(old.componentKey)
+                homeDao.deleteItemsByRef(old.componentKey)
+            }
+        }
+
+        if (updatedEntries.isNotEmpty()) {
+            appDao.upsertAll(updatedEntries)
+        }
+    }
+
+    suspend fun removeUninstalledPackage(packageName: String, userHandle: UserHandle) = withContext(Dispatchers.IO) {
+        val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
+        val userSerial = userManager?.getSerialNumberForUser(userHandle) ?: 0L
+        val existing = appDao.getPackageEntries(packageName, userSerial)
+        for (entry in existing) {
+            homeDao.deleteItemsByRef(entry.componentKey)
+        }
+        appDao.deletePackageForUser(packageName, userSerial)
+    }
+
+    suspend fun hideAppsToVault(keys: List<String>) = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext
+        appDao.setAppsHidden(keys, true)
+    }
+
+    suspend fun unhideAppsFromVault(keys: List<String>) = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext
+        appDao.setAppsHidden(keys, false)
     }
 
     private suspend fun ensureStarterPagesAndDock(availableApps: List<AppEntry>) {

@@ -63,6 +63,16 @@ object BackupManager {
             put("swipeUpGesture", gridConfig.swipeUpGesture)
             put("swipeDownGesture", gridConfig.swipeDownGesture)
             put("doubleTapGesture", gridConfig.doubleTapGesture)
+            put("fontPreset", gridConfig.fontPreset)
+            put("iconPackPackage", gridConfig.iconPackPackage ?: JSONObject.NULL)
+            put("iconTreatment", gridConfig.iconTreatment)
+            put("iconShapeMask", gridConfig.iconShapeMask)
+            put("wallpaperMode", gridConfig.wallpaperMode)
+            put("wallpaperBlurDp", gridConfig.wallpaperBlurDp.toDouble())
+            put("wallpaperGrayscale", gridConfig.wallpaperGrayscale)
+            put("wallpaperVignette", gridConfig.wallpaperVignette.toDouble())
+            put("badgeMode", gridConfig.badgeMode)
+            put("showDockInboxBadge", gridConfig.showDockInboxBadge)
         }
         root.put("gridConfig", gridJson)
 
@@ -242,7 +252,17 @@ object BackupManager {
                 wallpaperDimAlpha = g.optDouble("wallpaperDimAlpha", 0.0).toFloat(),
                 swipeUpGesture = g.optString("swipeUpGesture", "OPEN_DRAWER"),
                 swipeDownGesture = g.optString("swipeDownGesture", "OPEN_SHELF"),
-                doubleTapGesture = g.optString("doubleTapGesture", "OPEN_QUICK_MENU")
+                doubleTapGesture = g.optString("doubleTapGesture", "OPEN_QUICK_MENU"),
+                fontPreset = g.optString("fontPreset", "SYSTEM"),
+                iconPackPackage = g.optString("iconPackPackage").takeIf { it.isNotBlank() && it != "null" },
+                iconTreatment = g.optString("iconTreatment", "ORIGINAL"),
+                iconShapeMask = g.optString("iconShapeMask", "DEFAULT"),
+                wallpaperMode = g.optString("wallpaperMode", "SOLID"),
+                wallpaperBlurDp = g.optDouble("wallpaperBlurDp", 0.0).toFloat(),
+                wallpaperGrayscale = g.optBoolean("wallpaperGrayscale", false),
+                wallpaperVignette = g.optDouble("wallpaperVignette", 0.25).toFloat(),
+                badgeMode = g.optString("badgeMode", "COUNT"),
+                showDockInboxBadge = g.optBoolean("showDockInboxBadge", true)
             )
         }
 

@@ -5,6 +5,7 @@ import com.example.core.data.local.LauncherDatabase
 import com.example.core.data.preferences.SettingsDataStore
 import com.example.core.data.repository.AppsSyncRepository
 import com.example.core.icons.IconCache
+import com.example.core.icons.IconPackManager
 import com.example.core.widgets.BlackoutWidgetHostManager
 
 class AppContainer(private val context: Context) {
@@ -12,8 +13,12 @@ class AppContainer(private val context: Context) {
         LauncherDatabase.getInstance(context)
     }
 
+    val iconPackManager: IconPackManager by lazy {
+        IconPackManager(context)
+    }
+
     val iconCache: IconCache by lazy {
-        IconCache(context)
+        IconCache(context, iconPackManager)
     }
 
     val settingsDataStore: SettingsDataStore by lazy {
@@ -31,6 +36,15 @@ class AppContainer(private val context: Context) {
             folderDao = database.folderDao(),
             homeDao = database.homeDao(),
             shelfDao = database.shelfDao()
+        )
+    }
+
+    val packageSyncObserver: com.example.core.data.repository.PackageSyncObserver by lazy {
+        com.example.core.data.repository.PackageSyncObserver(
+            context = context,
+            repository = appsSyncRepository,
+            iconCache = iconCache,
+            settingsDataStore = settingsDataStore
         )
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
+import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.getFolderShape
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
@@ -52,6 +54,8 @@ fun FolderIconItem(
     iconSizeDp: Float = 52f,
     labelSizeSp: Float = 11f,
     showLabel: Boolean = true,
+    alertCount: Int = 0,
+    badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -115,18 +119,48 @@ fun FolderIconItem(
             }
 
             // Badge
-            when (folder.badgeStyle.uppercase()) {
-                "DOT" -> {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(10.dp)
-                            .background(accentColor, CircleShape)
-                            .border(1.dp, GhostSkinWhite, CircleShape)
-                    )
-                }
-                "COUNT" -> {
-                    if (appsInside.isNotEmpty()) {
+            if (badgeMode != NotificationBadgeMode.OFF && !folder.badgeStyle.equals("NONE", ignoreCase = true)) {
+                val showAlertDot = alertCount > 0 &&
+                    (badgeMode == NotificationBadgeMode.DOT || folder.badgeStyle.equals("DOT", ignoreCase = true))
+                val showAlertCount = alertCount > 0 &&
+                    badgeMode == NotificationBadgeMode.COUNT &&
+                    folder.badgeStyle.equals("COUNT", ignoreCase = true)
+
+                when {
+                    showAlertDot -> {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(11.dp)
+                                .background(BloodOathRed, CircleShape)
+                                .border(1.dp, GhostSkinWhite, CircleShape)
+                        )
+                    }
+                    showAlertCount -> {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .background(BloodOathRed, CircleShape)
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        ) {
+                            Text(
+                                text = if (alertCount > 99) "99+" else alertCount.toString(),
+                                color = GhostSkinWhite,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                    }
+                    folder.badgeStyle.equals("DOT", ignoreCase = true) -> {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(9.dp)
+                                .background(accentColor, CircleShape)
+                                .border(1.dp, GhostSkinWhite.copy(alpha = 0.7f), CircleShape)
+                        )
+                    }
+                    folder.badgeStyle.equals("COUNT", ignoreCase = true) && appsInside.isNotEmpty() -> {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -174,15 +208,20 @@ private fun MiniAppPreview(app: AppEntry?) {
                 .background(Color.White.copy(alpha = 0.08f))
         )
     } else {
-        var bitmap by remember(app.componentKey) {
-            val appInstance = context.applicationContext as? LauncherApp
-            mutableStateOf(appInstance?.container?.iconCache?.getFromMemory(app.componentKey))
+        val iconCache = remember(context) {
+            (context.applicationContext as? LauncherApp)?.container?.iconCache
+        }
+        val styleSig = if (iconCache != null) {
+            iconCache.styleSignature.collectAsState().value
+        } else ""
+
+        var bitmap by remember(app.componentKey, app.customIconUri, styleSig) {
+            mutableStateOf(iconCache?.getFromMemory(app))
         }
 
-        LaunchedEffect(app.componentKey) {
+        LaunchedEffect(app.componentKey, app.customIconUri, styleSig) {
             if (bitmap == null) {
-                val appInstance = context.applicationContext as? LauncherApp
-                val loaded = appInstance?.container?.iconCache?.getOrLoadIcon(app)
+                val loaded = iconCache?.getOrLoadIcon(app)
                 if (loaded != null) bitmap = loaded
             }
         }

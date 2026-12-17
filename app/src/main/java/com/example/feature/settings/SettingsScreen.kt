@@ -1,10 +1,12 @@
 package com.example.feature.settings
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,11 +30,16 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -60,16 +67,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.repository.BackupPreviewReport
+import com.example.core.icons.InstalledIconPack
 import com.example.core.theme.AllThemePresets
+import com.example.core.theme.FontPreset
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
+import com.example.core.theme.IconShapeMask
+import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.ThemePreset
+import com.example.core.theme.WallpaperMode
+import com.example.core.theme.NotificationBadgeMode
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.VoidBlack
+import com.example.ui.theme.fontFamilyForPreset
 import com.example.ui.theme.parseHexColor
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -80,13 +94,25 @@ import java.util.Locale
 fun SettingsScreen(
     currentTheme: ThemePreset,
     currentGrid: GridConfig,
+    installedIconPacks: List<InstalledIconPack>,
     totalAppsCount: Int,
     unsortedAppsCount: Int,
     foldersCount: Int,
+    hiddenAppsCount: Int,
+    hasVaultPin: Boolean,
+    activeAlertsCount: Int,
+    isNotificationAccessEnabled: Boolean,
+    onOpenHiddenVault: () -> Unit,
+    onOpenWidgetPicker: () -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit,
+    onClearAllAlerts: () -> Unit,
     onUpdateTheme: (String) -> Unit,
     onUpdateLayoutStyle: (String) -> Unit,
     onUpdateTexture: (String) -> Unit,
     onUpdateGrid: (GridConfig) -> Unit,
+    onRefreshIconPacks: () -> Unit,
+    onPickWallpaperUri: (Uri) -> Unit,
+    onClearCustomWallpaper: () -> Unit,
     onRescanApps: () -> Unit,
     onSeedStressApps: () -> Unit,
     onClearStressApps: () -> Unit,
@@ -104,6 +130,15 @@ fun SettingsScreen(
     var grid by remember(currentGrid) { mutableStateOf(currentGrid) }
     var pendingRestoreReport by remember { mutableStateOf<BackupPreviewReport?>(null) }
     var editingGestureSlot by remember { mutableStateOf<String?>(null) }
+
+    val wallpaperPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            onPickWallpaperUri(uri)
+            Toast.makeText(context, "Custom wallpaper applied", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -287,44 +322,263 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Section 3: Texture & Effects
-                SectionHeader(title = "TEXTURE, DIMMING & MOTION", isTerminal = layoutStyle == "RAW_TERMINAL")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    listOf("GRUNGE_METAL" to "Grunge Metal", "STATIC_GRAIN" to "Static Grain", "NONE" to "Clean / None").forEach { (texture, name) ->
-                        val isSelected = currentTheme.textureOverlay == texture
-                        Box(
+                // Section 3: Custom Fonts & Typography
+                SectionHeader(title = "CUSTOM FONT & TYPOGRAPHY", isTerminal = layoutStyle == "RAW_TERMINAL")
+                FontPreset.entries.forEach { font ->
+                    val isSelected = grid.fontPreset == font.name
+                    val previewFamily = fontFamilyForPreset(font)
+                    SettingsCard(isSelected = isSelected, layoutStyle = layoutStyle) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(CutCornerShape(6.dp))
-                                .background(if (isSelected) BloodOathRed.copy(alpha = 0.3f) else DarkTitaniumSurface)
-                                .border(1.dp, if (isSelected) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
-                                .clickable { onUpdateTexture(texture) }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .clickable {
+                                    grid = grid.copy(fontPreset = font.name)
+                                    onUpdateGrid(grid)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = name,
-                                color = if (isSelected) GhostSkinWhite else AftermathAsh,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = font.label,
+                                    color = GhostSkinWhite,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = previewFamily
+                                )
+                                Text(
+                                    text = "${font.subtitle} • 12:45 BLACKOUT",
+                                    color = AftermathAsh,
+                                    fontSize = 11.sp,
+                                    fontFamily = previewFamily
+                                )
+                            }
+                            if (isSelected) {
+                                Icon(imageVector = Icons.Default.Check, contentDescription = "Selected", tint = BloodOathRed)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Section 4: Icon Packs, Tactical Treatments & Icon Shapes
+                SectionHeader(title = "ICON PACKS & TACTICAL ICON STYLE", isTerminal = layoutStyle == "RAW_TERMINAL")
+                SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("INSTALLED ICON PACKS (${installedIconPacks.size})", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Button(
+                                onClick = onRefreshIconPacks,
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0F1113)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, GunmetalGray),
+                                shape = CutCornerShape(6.dp)
+                            ) {
+                                Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = GhostSkinWhite)
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("SCAN", color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        // System / Default icons option
+                        IconPackChoiceRow(
+                            title = "System Default Icons",
+                            subtitle = "Standard app & tactical web link icons",
+                            isSelected = grid.iconPackPackage == null,
+                            onClick = {
+                                grid = grid.copy(iconPackPackage = null)
+                                onUpdateGrid(grid)
+                            }
+                        )
+                        installedIconPacks.forEach { pack ->
+                            IconPackChoiceRow(
+                                title = pack.label,
+                                subtitle = pack.packageName,
+                                isSelected = grid.iconPackPackage == pack.packageName,
+                                onClick = {
+                                    grid = grid.copy(iconPackPackage = pack.packageName)
+                                    onUpdateGrid(grid)
+                                }
                             )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("ICON COLOR TREATMENT", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        IconStyleTreatment.entries.forEach { treatment ->
+                            IconPackChoiceRow(
+                                title = treatment.label,
+                                subtitle = treatment.subtitle,
+                                isSelected = grid.iconTreatment == treatment.name,
+                                onClick = {
+                                    grid = grid.copy(iconTreatment = treatment.name)
+                                    onUpdateGrid(grid)
+                                }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("ICON SHAPE MASK", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            IconShapeMask.entries.forEach { shapeMask ->
+                                val isSelected = grid.iconShapeMask == shapeMask.name
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(CutCornerShape(6.dp))
+                                        .background(if (isSelected) BloodOathRed.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                                        .border(1.dp, if (isSelected) BloodOathRed else GunmetalGray.copy(alpha = 0.5f), CutCornerShape(6.dp))
+                                        .clickable {
+                                            grid = grid.copy(iconShapeMask = shapeMask.name)
+                                            onUpdateGrid(grid)
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = shapeMask.label.split(" ").first(),
+                                        color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Section 5: Wallpaper, Texture & Effects
+                SectionHeader(title = "WALLPAPER, TEXTURE & EFFECTS", isTerminal = layoutStyle == "RAW_TERMINAL")
                 SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
                     Column(modifier = Modifier.padding(14.dp)) {
+                        Text("WALLPAPER SOURCE", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        WallpaperMode.entries.forEach { mode ->
+                            IconPackChoiceRow(
+                                title = mode.label,
+                                subtitle = mode.subtitle,
+                                isSelected = grid.wallpaperMode == mode.name,
+                                onClick = {
+                                    if (mode == WallpaperMode.CUSTOM && grid.customWallpaperPath.isNullOrBlank()) {
+                                        wallpaperPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    } else {
+                                        grid = grid.copy(wallpaperMode = mode.name)
+                                        onUpdateGrid(grid)
+                                    }
+                                }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    wallpaperPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                                shape = CutCornerShape(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(imageVector = Icons.Default.Image, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PICK WALLPAPER", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            if (!grid.customWallpaperPath.isNullOrBlank()) {
+                                Button(
+                                    onClick = onClearCustomWallpaper,
+                                    colors = ButtonDefaults.buttonColors(containerColor = GunmetalGray),
+                                    shape = CutCornerShape(6.dp)
+                                ) {
+                                    Text("CLEAR", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("TEXTURE OVERLAY", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("GRUNGE_METAL" to "Grunge Metal", "STATIC_GRAIN" to "Static Grain", "NONE" to "Clean / None").forEach { (texture, name) ->
+                                val isSelected = currentTheme.textureOverlay == texture
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(CutCornerShape(6.dp))
+                                        .background(if (isSelected) BloodOathRed.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                                        .border(1.dp, if (isSelected) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+                                        .clickable { onUpdateTexture(texture) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = name,
+                                        color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SliderSetting(
+                            title = "WALLPAPER BLUR",
+                            value = "${grid.wallpaperBlurDp.toInt()} dp",
+                            current = grid.wallpaperBlurDp,
+                            range = 0f..24f,
+                            onValueChange = {
+                                grid = grid.copy(wallpaperBlurDp = it)
+                                onUpdateGrid(grid)
+                            }
+                        )
                         SliderSetting(
                             title = "BACKGROUND DIMMING",
                             value = "${(grid.wallpaperDimAlpha * 100).toInt()}%",
                             current = grid.wallpaperDimAlpha,
-                            range = 0f..0.75f,
+                            range = 0f..0.85f,
                             onValueChange = {
                                 grid = grid.copy(wallpaperDimAlpha = it)
+                                onUpdateGrid(grid)
+                            }
+                        )
+                        SliderSetting(
+                            title = "EDGE VIGNETTE",
+                            value = "${(grid.wallpaperVignette * 100).toInt()}%",
+                            current = grid.wallpaperVignette,
+                            range = 0f..0.85f,
+                            onValueChange = {
+                                grid = grid.copy(wallpaperVignette = it)
+                                onUpdateGrid(grid)
+                            }
+                        )
+                        ToggleSetting(
+                            title = "GRAYSCALE WALLPAPER",
+                            checked = grid.wallpaperGrayscale,
+                            onCheckedChange = {
+                                grid = grid.copy(wallpaperGrayscale = it)
                                 onUpdateGrid(grid)
                             }
                         )
@@ -529,6 +783,156 @@ fun SettingsScreen(
                             currentAction = HomeGestureAction.fromName(grid.doubleTapGesture),
                             onClick = { editingGestureSlot = "DOUBLE_TAP" }
                         )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Section 6B: Hidden Vault & Stealth Privacy
+                SectionHeader(title = "HIDDEN VAULT & STEALTH PRIVACY", isTerminal = layoutStyle == "RAW_TERMINAL")
+                SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "$hiddenAppsCount hidden app(s) • ${if (hasVaultPin) "PIN Locked" else "No PIN Set"}",
+                                    color = GhostSkinWhite,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Concealed apps are hidden from Drawer, Folders, Dock & Home",
+                                    color = AftermathAsh,
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Button(
+                                onClick = onOpenHiddenVault,
+                                colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                                shape = CutCornerShape(6.dp),
+                                modifier = Modifier.testTag("settings_open_vault_button")
+                            ) {
+                                Icon(
+                                    imageVector = if (hasVaultPin) Icons.Default.Lock else Icons.Default.VisibilityOff,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("OPEN VAULT", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Section 6C: Status Badges & Dashboard Cards
+                SectionHeader(title = "STATUS BADGES & DASHBOARD CARDS", isTerminal = layoutStyle == "RAW_TERMINAL")
+                SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CutCornerShape(8.dp))
+                                .background(if (isNotificationAccessEnabled) Color(0xFF0F1812) else Color(0xFF1F1112))
+                                .border(
+                                    1.dp,
+                                    if (isNotificationAccessEnabled) Color(0xFF4CAF50).copy(alpha = 0.7f) else BloodOathRed,
+                                    CutCornerShape(8.dp)
+                                )
+                                .clickable { onOpenNotificationAccessSettings() }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.NotificationsActive,
+                                        contentDescription = null,
+                                        tint = if (isNotificationAccessEnabled) Color(0xFF4CAF50) else BloodOathRed,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (isNotificationAccessEnabled) "LIVE NOTIFICATION ACCESS ON" else "ENABLE LIVE NOTIFICATION BADGES",
+                                        color = GhostSkinWhite,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                                Text(
+                                    text = if (isNotificationAccessEnabled) {
+                                        "Streaming live unread counts from all installed apps"
+                                    } else {
+                                        "Tap to grant Android Notification Access for real-time app badges"
+                                    },
+                                    color = AftermathAsh,
+                                    fontSize = 10.sp
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = if (isNotificationAccessEnabled) "MANAGE" else "GRANT",
+                                color = if (isNotificationAccessEnabled) Color(0xFF4CAF50) else BloodOathRed,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text("BADGE DISPLAY STYLE", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        NotificationBadgeMode.entries.forEach { mode ->
+                            IconPackChoiceRow(
+                                title = mode.label,
+                                subtitle = mode.subtitle,
+                                isSelected = grid.badgeMode == mode.name,
+                                onClick = {
+                                    grid = grid.copy(badgeMode = mode.name)
+                                    onUpdateGrid(grid)
+                                }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        ToggleSetting(
+                            title = "DOCK INBOX & SHELF BADGES",
+                            checked = grid.showDockInboxBadge,
+                            onCheckedChange = {
+                                grid = grid.copy(showDockInboxBadge = it)
+                                onUpdateGrid(grid)
+                            }
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Button(
+                                onClick = onOpenWidgetPicker,
+                                colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                                shape = CutCornerShape(6.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(imageVector = Icons.Default.Dashboard, contentDescription = null, modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("ADD DASHBOARD CARD", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                            if (activeAlertsCount > 0) {
+                                Button(
+                                    onClick = onClearAllAlerts,
+                                    colors = ButtonDefaults.buttonColors(containerColor = GunmetalGray),
+                                    shape = CutCornerShape(6.dp)
+                                ) {
+                                    Text("CLEAR ($activeAlertsCount)", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -985,5 +1389,52 @@ private fun GestureActionRow(
     ) {
         Text(title, color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         Text(currentAction.label, color = BloodOathRed, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun IconPackChoiceRow(
+    title: String,
+    subtitle: String,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clip(CutCornerShape(6.dp))
+            .background(if (isSelected) BloodOathRed.copy(alpha = 0.25f) else Color(0xFF0F1113))
+            .border(
+                1.dp,
+                if (isSelected) BloodOathRed else GunmetalGray.copy(alpha = 0.45f),
+                CutCornerShape(6.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = GhostSkinWhite,
+                fontSize = 12.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+            )
+            Text(
+                text = subtitle,
+                color = AftermathAsh,
+                fontSize = 10.sp
+            )
+        }
+        if (isSelected) {
+            Icon(
+                imageVector = Icons.Default.Check,
+                contentDescription = "Selected",
+                tint = BloodOathRed,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }

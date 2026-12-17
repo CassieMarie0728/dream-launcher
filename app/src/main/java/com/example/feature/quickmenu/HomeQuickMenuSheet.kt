@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -62,6 +63,7 @@ fun HomeQuickMenuSheet(
     onAddWidgetClock: () -> Unit,
     onManagePages: () -> Unit,
     onOpenFolders: () -> Unit,
+    onOpenHiddenVault: () -> Unit,
     onOpenThemes: () -> Unit,
     onOpenGridTuning: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -189,6 +191,17 @@ fun HomeQuickMenuSheet(
                     accentColor = BloodOathRed,
                     onClick = {
                         onOpenFolders()
+                        onDismiss()
+                    }
+                )
+
+                QuickMenuItem(
+                    icon = Icons.Default.VisibilityOff,
+                    title = "Hidden Vault",
+                    subtitle = "Concealed apps & stealth PIN lock",
+                    accentColor = BloodOathRed,
+                    onClick = {
+                        onOpenHiddenVault()
                         onDismiss()
                     }
                 )

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -89,6 +91,7 @@ import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.repository.UndoAction
 import com.example.core.theme.GridConfig
+import com.example.core.theme.NotificationBadgeMode
 import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
 import com.example.ui.theme.AftermathAsh
@@ -113,6 +116,7 @@ fun AppDrawerScreen(
     folders: List<FolderEntity>,
     folderAppsMap: Map<String, List<AppEntry>>,
     gridConfig: GridConfig,
+    appAlertCounts: Map<String, Int> = emptyMap(),
     lastUndoAction: UndoAction?,
     onToggleViewMode: () -> Unit,
     onUndo: () -> Unit,
@@ -125,6 +129,7 @@ fun AppDrawerScreen(
     onMoveAppsToFolder: (keys: List<String>, folderId: String) -> Unit,
     onEvictAppsBackToUnsorted: (keys: List<String>) -> Unit,
     onCreateFolderAndMove: (keys: List<String>, folderName: String) -> Unit,
+    onHideAppsToVault: (keys: List<String>) -> Unit,
     onCloseDrawer: () -> Unit,
     initialTab: DrawerTab = DrawerTab.UNSORTED,
     focusSearchOnOpen: Boolean = false,
@@ -147,6 +152,7 @@ fun AppDrawerScreen(
     var showFolderPickerDialog by remember { mutableStateOf(false) }
 
     val foldersById = remember(folders) { folders.associateBy { it.folderId } }
+    val activeBadgeMode = remember(gridConfig.badgeMode) { NotificationBadgeMode.fromName(gridConfig.badgeMode) }
     val isListView = gridConfig.drawerViewMode == "LIST"
     val drawerCols = gridConfig.drawerColumns.coerceIn(3, 6)
 
@@ -417,12 +423,15 @@ fun AppDrawerScreen(
                         key = { it.folderId }
                     ) { folder ->
                         val appsInFolder = folderAppsMap[folder.folderId] ?: emptyList()
+                        val folderAlertCount = appsInFolder.sumOf { appAlertCounts[it.packageName] ?: 0 }
                         FolderIconItem(
                             folder = folder,
                             appsInside = appsInFolder,
                             iconSizeDp = 64f,
                             labelSizeSp = 12f,
                             showLabel = true,
+                            alertCount = folderAlertCount,
+                            badgeMode = activeBadgeMode,
                             onClick = { onFolderClick(folder) },
                             onLongClick = { onFolderLongClick(folder) }
                         )
@@ -485,6 +494,8 @@ fun AppDrawerScreen(
                                     app = app,
                                     folderName = folderName,
                                     isSelected = isSelected,
+                                    alertCount = appAlertCounts[app.packageName] ?: 0,
+                                    badgeMode = activeBadgeMode,
                                     onClick = {
                                         if (selectedKeys.isNotEmpty()) {
                                             if (isSelected) selectedKeys.remove(app.componentKey)
@@ -538,6 +549,8 @@ fun AppDrawerScreen(
                                         iconSizeDp = 50f,
                                         labelSizeSp = 11f,
                                         showLabel = gridConfig.showDrawerLabels,
+                                        alertCount = appAlertCounts[app.packageName] ?: 0,
+                                        badgeMode = activeBadgeMode,
                                         onClick = {
                                             if (selectedKeys.isNotEmpty()) {
                                                 if (isSelected) selectedKeys.remove(app.componentKey)
@@ -665,7 +678,25 @@ fun AppDrawerScreen(
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Button(
+                            onClick = {
+                                onHideAppsToVault(selectedKeys.toList())
+                                selectedKeys.clear()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = GunmetalGray),
+                            shape = CutCornerShape(8.dp),
+                            modifier = Modifier.testTag("bulk_hide_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.VisibilityOff,
+                                contentDescription = "Hide in Vault",
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("HIDE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+
                         if (activeTab == DrawerTab.ALL) {
                             Button(
                                 onClick = {
@@ -725,18 +756,25 @@ fun DrawerAppListRow(
     app: AppEntry,
     folderName: String?,
     isSelected: Boolean,
+    alertCount: Int = 0,
+    badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
     val context = LocalContext.current
-    var bitmap by remember(app.componentKey, app.customIconUri) {
-        val appInstance = context.applicationContext as? LauncherApp
-        mutableStateOf(appInstance?.container?.iconCache?.getFromMemory(app))
+    val iconCache = remember(context) {
+        (context.applicationContext as? LauncherApp)?.container?.iconCache
+    }
+    val styleSig = if (iconCache != null) {
+        iconCache.styleSignature.collectAsState().value
+    } else ""
+
+    var bitmap by remember(app.componentKey, app.customIconUri, styleSig) {
+        mutableStateOf(iconCache?.getFromMemory(app))
     }
 
-    LaunchedEffect(app.componentKey, app.customIconUri) {
-        val appInstance = context.applicationContext as? LauncherApp
-        val loaded = appInstance?.container?.iconCache?.getOrLoadIcon(app)
+    LaunchedEffect(app.componentKey, app.customIconUri, styleSig) {
+        val loaded = iconCache?.getOrLoadIcon(app)
         if (loaded != null) bitmap = loaded
     }
 
@@ -787,6 +825,21 @@ fun DrawerAppListRow(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (alertCount > 0 && badgeMode != NotificationBadgeMode.OFF) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(BloodOathRed, CutCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = if (badgeMode == NotificationBadgeMode.DOT) "•" else alertCount.toString(),
+                            color = GhostSkinWhite,
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
                 if (!app.webUrl.isNullOrBlank()) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(

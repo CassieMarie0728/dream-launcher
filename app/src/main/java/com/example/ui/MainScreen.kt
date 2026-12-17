@@ -1,6 +1,8 @@
 package com.example.ui
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -13,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -39,9 +42,12 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.SwipeUp
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -57,9 +63,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -68,7 +80,10 @@ import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.HomeItemEntity
+import com.example.core.theme.FontPreset
 import com.example.core.theme.HomeGestureAction
+import com.example.core.theme.NotificationBadgeMode
+import com.example.core.theme.WallpaperMode
 import com.example.feature.apps.AppInspectorSheet
 import com.example.feature.apps.SwipeUpActionPickerDialog
 import com.example.feature.drawer.AppDrawerScreen
@@ -82,6 +97,8 @@ import com.example.feature.pages.PageManagerSheet
 import com.example.feature.quickmenu.HomeQuickMenuSheet
 import com.example.feature.settings.SettingsScreen
 import com.example.feature.shelf.HomeShelfScreen
+import com.example.feature.vault.HiddenVaultScreen
+import com.example.feature.vault.VaultPinUnlockDialog
 import com.example.feature.weblinks.WebLinkCreatorDialog
 import com.example.feature.widgets.WidgetPickerSheet
 import com.example.feature.widgets.WidgetResizeDialog
@@ -104,6 +121,10 @@ fun MainScreen(viewModel: MainViewModel) {
     val gridConfig by viewModel.gridConfig.collectAsState()
     val unsortedApps by viewModel.unsortedApps.collectAsState()
     val allApps by viewModel.allApps.collectAsState()
+    val hiddenApps by viewModel.hiddenApps.collectAsState()
+    val hasVaultPin by viewModel.hasVaultPin.collectAsState()
+    val appAlertCounts by viewModel.appAlertCounts.collectAsState()
+    val isNotificationAccessEnabled by viewModel.isNotificationListenerEnabled.collectAsState()
     val dockApps by viewModel.dockApps.collectAsState()
     val folders by viewModel.folders.collectAsState()
     val homePages by viewModel.homePages.collectAsState()
@@ -113,6 +134,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val unsortedAppsCount by viewModel.unsortedAppsCount.collectAsState()
     val folderAppsMap by viewModel.folderAppsMap.collectAsState()
     val lastUndoAction by viewModel.lastUndoAction.collectAsState()
+    val installedIconPacks by viewModel.installedIconPacks.collectAsState()
 
     val appsMap = remember(allApps) { allApps.associateBy { it.componentKey } }
     val foldersMap = remember(folders) { folders.associateBy { it.folderId } }
@@ -157,6 +179,8 @@ fun MainScreen(viewModel: MainViewModel) {
     var isQuickMenuOpen by remember { mutableStateOf(false) }
     var isPageManagerOpen by remember { mutableStateOf(false) }
     var isSettingsOpen by remember { mutableStateOf(false) }
+    var isHiddenVaultOpen by remember { mutableStateOf(false) }
+    var showVaultPinPrompt by remember { mutableStateOf(false) }
 
     // Rearrange / Drag-and-drop & Swipe-Up action states
     var isRearrangeMode by remember { mutableStateOf(false) }
@@ -193,6 +217,14 @@ fun MainScreen(viewModel: MainViewModel) {
     // Target empty cell from long press
     var targetedEmptyCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
+    fun requestOpenHiddenVault() {
+        if (hasVaultPin) {
+            showVaultPinPrompt = true
+        } else {
+            isHiddenVaultOpen = true
+        }
+    }
+
     fun executeHomeGesture(action: HomeGestureAction) {
         when (action) {
             HomeGestureAction.NONE -> {}
@@ -209,6 +241,7 @@ fun MainScreen(viewModel: MainViewModel) {
             HomeGestureAction.OPEN_SHELF -> isShelfOpen = true
             HomeGestureAction.OPEN_QUICK_MENU -> isQuickMenuOpen = true
             HomeGestureAction.OPEN_PAGE_MANAGER -> isPageManagerOpen = true
+            HomeGestureAction.OPEN_HIDDEN_VAULT -> requestOpenHiddenVault()
             HomeGestureAction.OPEN_SETTINGS -> isSettingsOpen = true
             HomeGestureAction.TOGGLE_LAYOUT_LOCK -> viewModel.toggleLayoutLocked()
         }
@@ -217,13 +250,57 @@ fun MainScreen(viewModel: MainViewModel) {
     val drawerEnter = if (gridConfig.reducedMotion) EnterTransition.None else (slideInVertically(initialOffsetY = { it }) + fadeIn())
     val drawerExit = if (gridConfig.reducedMotion) ExitTransition.None else (slideOutVertically(targetOffsetY = { it }) + fadeOut())
 
-    BlackoutHomeTheme(preset = themePreset) {
+    val activeFontPreset = remember(gridConfig.fontPreset) { FontPreset.fromName(gridConfig.fontPreset) }
+    val activeWallpaperMode = remember(gridConfig.wallpaperMode) { WallpaperMode.fromName(gridConfig.wallpaperMode) }
+    var customWallpaperBitmap by remember(gridConfig.customWallpaperPath) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(gridConfig.customWallpaperPath, activeWallpaperMode) {
+        if (activeWallpaperMode == WallpaperMode.CUSTOM && !gridConfig.customWallpaperPath.isNullOrBlank()) {
+            customWallpaperBitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    BitmapFactory.decodeFile(gridConfig.customWallpaperPath)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        } else {
+            customWallpaperBitmap = null
+        }
+    }
+
+    val rootBgColor = if (activeWallpaperMode == WallpaperMode.SYSTEM) {
+        Color.Transparent
+    } else {
+        parseHexColor(themePreset.bgHex, VoidBlack)
+    }
+
+    BlackoutHomeTheme(preset = themePreset, fontPreset = activeFontPreset) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(parseHexColor(themePreset.bgHex, VoidBlack))
+                .background(rootBgColor)
                 .testTag("blackout_home_root")
         ) {
+            if (activeWallpaperMode == WallpaperMode.CUSTOM && customWallpaperBitmap != null) {
+                val grayscaleFilter = if (gridConfig.wallpaperGrayscale) {
+                    ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                } else null
+
+                Image(
+                    bitmap = customWallpaperBitmap!!.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = grayscaleFilter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (gridConfig.wallpaperBlurDp > 0.5f) {
+                                Modifier.blur(gridConfig.wallpaperBlurDp.dp)
+                            } else Modifier
+                        )
+                )
+            }
+
             if (themePreset.textureOverlay != "NONE") {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val step = if (themePreset.textureOverlay == "STATIC_GRAIN") 6f else 18f
@@ -241,6 +318,21 @@ fun MainScreen(viewModel: MainViewModel) {
                         y += step
                     }
                 }
+            }
+
+            if (gridConfig.wallpaperVignette > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.Black.copy(alpha = gridConfig.wallpaperVignette.coerceIn(0f, 0.9f))
+                                )
+                            )
+                        )
+                )
             }
 
             if (gridConfig.wallpaperDimAlpha > 0.01f) {
@@ -347,6 +439,11 @@ fun MainScreen(viewModel: MainViewModel) {
                             foldersMap = foldersMap,
                             folderAppsMap = folderAppsMap,
                             config = gridConfig,
+                            appAlertCounts = appAlertCounts,
+                            totalAppsCount = totalAppsCount,
+                            unsortedAppsCount = unsortedAppsCount,
+                            foldersCount = folders.size,
+                            shelfItems = shelfItems,
                             isRearrangeMode = isRearrangeMode,
                             onDraggingChanged = { dragging -> isDraggingHomeItem = dragging },
                             onMoveOrSwapItem = { source, row, col ->
@@ -386,6 +483,19 @@ fun MainScreen(viewModel: MainViewModel) {
                                     isWidgetPickerOpen = true
                                 }
                             },
+                            onOpenDrawerUnsorted = {
+                                drawerInitialTab = DrawerTab.UNSORTED
+                                drawerFocusSearch = false
+                                isDrawerOpen = true
+                            },
+                            onOpenDrawerFolders = {
+                                drawerInitialTab = DrawerTab.FOLDERS
+                                drawerFocusSearch = false
+                                isDrawerOpen = true
+                            },
+                            onOpenShelf = { isShelfOpen = true },
+                            onOpenUrl = { url -> viewModel.openUrl(url) },
+                            onOpenVault = { requestOpenHiddenVault() },
                             onEmptyCellLongClick = { row, col ->
                                 targetedEmptyCell = row to col
                                 isQuickMenuOpen = true
@@ -399,6 +509,10 @@ fun MainScreen(viewModel: MainViewModel) {
                         dockApps = dockApps,
                         iconSizeDp = gridConfig.iconSizeDp.coerceAtMost(50f),
                         shelfCount = shelfItems.size,
+                        unsortedCount = unsortedAppsCount,
+                        appAlertCounts = appAlertCounts,
+                        badgeMode = NotificationBadgeMode.fromName(gridConfig.badgeMode),
+                        showDockInboxBadge = gridConfig.showDockInboxBadge,
                         onAppClick = { app -> viewModel.launchApp(app) },
                         onAppLongClick = { app -> contextualAppAction = app to null },
                         onOpenShelf = { isShelfOpen = true },
@@ -423,6 +537,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     folders = folders,
                     folderAppsMap = folderAppsMap,
                     gridConfig = gridConfig,
+                    appAlertCounts = appAlertCounts,
                     lastUndoAction = lastUndoAction,
                     onToggleViewMode = { viewModel.toggleDrawerViewMode() },
                     onUndo = { viewModel.performUndo() },
@@ -447,6 +562,10 @@ fun MainScreen(viewModel: MainViewModel) {
                     },
                     onCreateFolderAndMove = { keys, folderName ->
                         viewModel.createFolderAndMove(keys, folderName)
+                    },
+                    onHideAppsToVault = { keys ->
+                        viewModel.hideAppsToVault(keys)
+                        Toast.makeText(context, "Hidden ${keys.size} app(s) in Vault", Toast.LENGTH_SHORT).show()
                     },
                     onCloseDrawer = {
                         isDrawerOpen = false
@@ -568,6 +687,16 @@ fun MainScreen(viewModel: MainViewModel) {
                         }
                         replacingWidgetItem = null
                     },
+                    onPickDashboardCard = { cardType ->
+                        if (currentPage != null) {
+                            val cell = targetedEmptyCell ?: (0 to 0)
+                            val placed = viewModel.placeDashboardCardOnPage(cardType, currentPage.pageId, cell.first, cell.second)
+                            if (!placed) {
+                                Toast.makeText(context, "Not enough free grid space on this page", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        replacingWidgetItem = null
+                    },
                     onPickAndroidWidget = { providerInfo ->
                         if (currentPage != null) {
                             val cell = targetedEmptyCell ?: (0 to 0)
@@ -660,6 +789,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         drawerFocusSearch = false
                         isDrawerOpen = true
                     },
+                    onOpenHiddenVault = { requestOpenHiddenVault() },
                     onOpenThemes = { isSettingsOpen = true },
                     onOpenGridTuning = { isSettingsOpen = true },
                     onOpenSettings = { isSettingsOpen = true },
@@ -687,13 +817,29 @@ fun MainScreen(viewModel: MainViewModel) {
                 SettingsScreen(
                     currentTheme = themePreset,
                     currentGrid = gridConfig,
+                    installedIconPacks = installedIconPacks,
                     totalAppsCount = totalAppsCount,
                     unsortedAppsCount = unsortedAppsCount,
                     foldersCount = folders.size,
+                    hiddenAppsCount = hiddenApps.size,
+                    hasVaultPin = hasVaultPin,
+                    activeAlertsCount = appAlertCounts.values.sum(),
+                    isNotificationAccessEnabled = isNotificationAccessEnabled,
+                    onOpenHiddenVault = { requestOpenHiddenVault() },
+                    onOpenWidgetPicker = {
+                        isSettingsOpen = false
+                        replacingWidgetItem = null
+                        isWidgetPickerOpen = true
+                    },
+                    onOpenNotificationAccessSettings = { viewModel.openNotificationAccessSettings() },
+                    onClearAllAlerts = { viewModel.clearAllAppAlerts() },
                     onUpdateTheme = { id -> viewModel.updateTheme(id) },
                     onUpdateLayoutStyle = { style -> viewModel.updateLayoutStyle(style) },
                     onUpdateTexture = { texture -> viewModel.updateTexture(texture) },
                     onUpdateGrid = { cfg -> viewModel.updateGridConfig(cfg) },
+                    onRefreshIconPacks = { viewModel.refreshIconPacks() },
+                    onPickWallpaperUri = { uri -> viewModel.setCustomWallpaperFromUri(uri) },
+                    onClearCustomWallpaper = { viewModel.clearCustomWallpaper() },
                     onRescanApps = { viewModel.rescanApps() },
                     onSeedStressApps = { viewModel.seedStressTestApps() },
                     onClearStressApps = { viewModel.clearStressTestApps() },
@@ -702,6 +848,37 @@ fun MainScreen(viewModel: MainViewModel) {
                     onInspectBackupJson = { json -> viewModel.inspectBackupJson(json) },
                     onApplyBackupJson = { json -> viewModel.applyBackupJson(json) },
                     onClose = { isSettingsOpen = false }
+                )
+            }
+
+            AnimatedVisibility(
+                visible = isHiddenVaultOpen,
+                enter = drawerEnter,
+                exit = drawerExit
+            ) {
+                HiddenVaultScreen(
+                    hiddenApps = hiddenApps,
+                    visibleApps = allApps,
+                    hasVaultPin = hasVaultPin,
+                    onLaunchApp = { app ->
+                        viewModel.launchApp(app)
+                        isHiddenVaultOpen = false
+                    },
+                    onHideApps = { keys -> viewModel.hideAppsToVault(keys) },
+                    onUnhideApps = { keys -> viewModel.unhideAppsFromVault(keys) },
+                    onSetVaultPin = { pin -> viewModel.setVaultPin(pin) },
+                    onClose = { isHiddenVaultOpen = false }
+                )
+            }
+
+            if (showVaultPinPrompt) {
+                VaultPinUnlockDialog(
+                    onVerifyPin = { pin -> viewModel.verifyVaultPin(pin) },
+                    onUnlocked = {
+                        showVaultPinPrompt = false
+                        isHiddenVaultOpen = true
+                    },
+                    onDismiss = { showVaultPinPrompt = false }
                 )
             }
 
@@ -806,6 +983,30 @@ fun MainScreen(viewModel: MainViewModel) {
                                 title = if (app.pinnedToDock) "Unpin from Dock" else "Pin to Dock"
                             ) {
                                 viewModel.toggleDockPin(app)
+                                contextualAppAction = null
+                            }
+
+                            val pkgAlertCount = appAlertCounts[app.packageName] ?: 0
+                            ContextRow(
+                                icon = if (pkgAlertCount > 0) Icons.Default.NotificationsOff else Icons.Default.NotificationsActive,
+                                tint = BloodOathRed,
+                                title = if (pkgAlertCount > 0) "Clear Status Badge ($pkgAlertCount)" else "Flag Attention Badge"
+                            ) {
+                                if (pkgAlertCount > 0) {
+                                    viewModel.clearAppAlert(app.packageName)
+                                } else {
+                                    viewModel.flagAppAlert(app.packageName)
+                                }
+                                contextualAppAction = null
+                            }
+
+                            ContextRow(
+                                icon = Icons.Default.VisibilityOff,
+                                tint = BloodOathRed,
+                                title = "Hide in Stealth Vault"
+                            ) {
+                                viewModel.hideAppsToVault(listOf(app.componentKey))
+                                Toast.makeText(context, "${app.customLabel ?: app.label} concealed in Vault", Toast.LENGTH_SHORT).show()
                                 contextualAppAction = null
                             }
 

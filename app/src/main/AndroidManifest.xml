@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.BIND_APPWIDGET" />
     <!-- Haptic feedback on long-press & grid snap -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Read Wi-Fi / Cellular link status on Dashboard Telemetry card -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:name=".LauncherApp"
@@ -57,6 +59,17 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Streams real active notification counts for third-party app badges -->
+        <service
+            android:name=".notifications.BlackoutNotificationListenerService"
+            android:exported="true"
+            android:label="Blackout Live Notification Badges"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

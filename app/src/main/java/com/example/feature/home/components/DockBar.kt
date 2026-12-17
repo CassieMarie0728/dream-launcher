@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,8 +24,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
+import com.example.core.theme.NotificationBadgeMode
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
@@ -34,6 +39,10 @@ fun DockBar(
     dockApps: List<AppEntry>,
     iconSizeDp: Float = 48f,
     shelfCount: Int = 0,
+    unsortedCount: Int = 0,
+    appAlertCounts: Map<String, Int> = emptyMap(),
+    badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
+    showDockInboxBadge: Boolean = true,
     onAppClick: (AppEntry) -> Unit,
     onAppLongClick: (AppEntry) -> Unit,
     onOpenShelf: () -> Unit,
@@ -80,6 +89,13 @@ fun DockBar(
                     tint = if (shelfCount > 0) BloodOathRed else GhostSkinWhite,
                     modifier = Modifier.size(22.dp)
                 )
+                if (shelfCount > 0 && badgeMode != NotificationBadgeMode.OFF) {
+                    DockCornerBadge(
+                        count = shelfCount,
+                        isDotOnly = badgeMode == NotificationBadgeMode.DOT,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
+                }
             }
 
             // Render up to 4 pinned dock apps
@@ -92,6 +108,8 @@ fun DockBar(
                         app = app,
                         iconSizeDp = iconSizeDp,
                         showLabel = false,
+                        alertCount = appAlertCounts[app.packageName] ?: 0,
+                        badgeMode = badgeMode,
                         onClick = { onAppClick(app) },
                         onLongClick = { onAppLongClick(app) }
                     )
@@ -115,7 +133,45 @@ fun DockBar(
                     tint = GhostSkinWhite,
                     modifier = Modifier.size(24.dp)
                 )
+                if (showDockInboxBadge && unsortedCount > 0 && badgeMode != NotificationBadgeMode.OFF) {
+                    DockCornerBadge(
+                        count = unsortedCount,
+                        isDotOnly = badgeMode == NotificationBadgeMode.DOT,
+                        modifier = Modifier.align(Alignment.TopEnd)
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun DockCornerBadge(
+    count: Int,
+    isDotOnly: Boolean,
+    modifier: Modifier = Modifier
+) {
+    if (isDotOnly) {
+        Box(
+            modifier = modifier
+                .padding(3.dp)
+                .size(8.dp)
+                .background(BloodOathRed, CircleShape)
+                .border(1.dp, GhostSkinWhite, CircleShape)
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .padding(2.dp)
+                .background(BloodOathRed, CutCornerShape(3.dp))
+                .padding(horizontal = 3.dp, vertical = 0.5.dp)
+        ) {
+            Text(
+                text = if (count > 99) "99+" else count.toString(),
+                color = GhostSkinWhite,
+                fontSize = 7.sp,
+                fontWeight = FontWeight.Black
+            )
         }
     }
 }

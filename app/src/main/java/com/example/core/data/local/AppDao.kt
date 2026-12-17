@@ -21,6 +21,21 @@ interface AppDao {
     @Query("SELECT * FROM apps WHERE pinnedToDock = 1 AND isHidden = 0 ORDER BY dockOrder ASC")
     fun observeDockApps(): Flow<List<AppEntry>>
 
+    @Query("SELECT * FROM apps WHERE isHidden = 1 ORDER BY labelLower ASC")
+    fun observeHiddenApps(): Flow<List<AppEntry>>
+
+    @Query("SELECT * FROM apps")
+    suspend fun getAllIncludingHidden(): List<AppEntry>
+
+    @Query("SELECT * FROM apps WHERE packageName = :packageName AND userSerial = :userSerial AND isPwaOrShortcut = 0")
+    suspend fun getPackageEntries(packageName: String, userSerial: Long): List<AppEntry>
+
+    @Query("DELETE FROM apps WHERE packageName = :packageName AND userSerial = :userSerial AND isPwaOrShortcut = 0")
+    suspend fun deletePackageForUser(packageName: String, userSerial: Long)
+
+    @Query("UPDATE apps SET isHidden = :hidden WHERE componentKey IN (:keys)")
+    suspend fun setAppsHidden(keys: List<String>, hidden: Boolean)
+
     // Bulk move + instant eviction in one SQL statement
     @Query("UPDATE apps SET folderId = :folderId, isEvictedFromMainDrawer = 1 WHERE componentKey IN (:keys)")
     suspend fun moveAppsToFolderAndEvict(keys: List<String>, folderId: String)

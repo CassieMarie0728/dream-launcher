@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.Notification
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -9,10 +10,22 @@ import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.LauncherDatabase
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.data.preferences.SettingsDataStore
 import com.example.core.data.repository.BackupManager
+import com.example.core.icons.IconCache
+import com.example.core.icons.IconPackManager
+import com.example.core.security.VaultSecurity
+import com.example.core.telemetry.DeviceTelemetryReader
+import com.example.core.theme.DashboardCardType
+import com.example.core.theme.FontPreset
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
+import com.example.core.theme.IconShapeMask
+import com.example.core.theme.IconStyleTreatment
+import com.example.core.theme.NotificationBadgeMode
+import com.example.core.theme.WallpaperMode
 import com.example.core.widgets.GridCollisionHelper
+import com.example.notifications.BlackoutNotificationListenerService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -281,5 +294,206 @@ class ExampleRobolectricTest {
     // Moving a 1x1 item onto a 2x5 clock is blocked and NOT swappable
     val clockOccupant = items.find { it.itemId != appA.itemId && it.rowSpan == 1 && it.colSpan == 1 && it.gridRow == 0 && it.gridCol == 0 }
     assertEquals(null, clockOccupant)
+  }
+
+  @Test
+  fun `verify icon pack appfilter xml parser and icon treatments`() {
+    val xml = """
+      <resources>
+        <iconback img1="iconback_tile" />
+        <iconmask img1="iconmask_cut" />
+        <iconupon img1="iconupon_gloss" />
+        <scale factor="0.78" />
+        <item component="ComponentInfo{com.termux/com.termux.app.TermuxActivity}" drawable="ic_termux_crimson" />
+        <item component="ComponentInfo{org.mozilla.firefox/org.mozilla.firefox.App}" drawable="ic_firefox_stealth" />
+      </resources>
+    """.trimIndent()
+
+    val parsed = IconPackManager.parseAppFilterXml(xml)
+    assertEquals("ic_termux_crimson", parsed.componentMap["com.termux/com.termux.app.TermuxActivity"])
+    assertEquals("ic_firefox_stealth", parsed.packageFallbackMap["org.mozilla.firefox"])
+    assertEquals(listOf("iconback_tile"), parsed.iconBacks)
+    assertEquals("iconmask_cut", parsed.iconMask)
+    assertEquals("iconupon_gloss", parsed.iconUpon)
+    assertEquals(0.78f, parsed.scale)
+
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val cache = IconCache(context)
+    val base = cache.createTacticalWebIcon("Shader", "https://shadertoy.com")
+    val duotone = cache.applyIconTreatment(base, IconStyleTreatment.BLOOD_OATH_DUOTONE)
+    val masked = cache.applyShapeMask(duotone, IconShapeMask.HEX)
+    assertEquals(168, masked.width)
+    assertEquals(168, masked.height)
+  }
+
+  @Test
+  fun `verify font icon pack and wallpaper effects backup round trip`() {
+    val cfg = GridConfig(
+      fontPreset = FontPreset.JETBRAINS_MONO.name,
+      iconPackPackage = "com.blackout.crimson.icons",
+      iconTreatment = IconStyleTreatment.MONOCHROME_ASH.name,
+      iconShapeMask = IconShapeMask.CUT_CORNER.name,
+      wallpaperMode = WallpaperMode.SYSTEM.name,
+      wallpaperBlurDp = 12f,
+      wallpaperGrayscale = true,
+      wallpaperVignette = 0.65f
+    )
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = cfg,
+      themePresetId = "void_black"
+    )
+
+    val parsed = BackupManager.parseBackup(json).gridConfig
+    assertNotNull(parsed)
+    assertEquals(FontPreset.JETBRAINS_MONO.name, parsed?.fontPreset)
+    assertEquals("com.blackout.crimson.icons", parsed?.iconPackPackage)
+    assertEquals(IconStyleTreatment.MONOCHROME_ASH.name, parsed?.iconTreatment)
+    assertEquals(IconShapeMask.CUT_CORNER.name, parsed?.iconShapeMask)
+    assertEquals(WallpaperMode.SYSTEM.name, parsed?.wallpaperMode)
+    assertEquals(12f, parsed?.wallpaperBlurDp)
+    assertEquals(true, parsed?.wallpaperGrayscale)
+    assertEquals(0.65f, parsed?.wallpaperVignette)
+  }
+
+  @Test
+  fun `verify hidden vault dao isolation and salted pin verification`() = runBlocking {
+    val appDao = db.appDao()
+    val secretApp = AppEntry(
+      componentKey = "pkg.secret/act.main/0",
+      packageName = "pkg.secret",
+      activityName = "act.main",
+      label = "Signal",
+      labelLower = "signal",
+      folderId = "comms",
+      isEvictedFromMainDrawer = true,
+      pinnedToDock = true
+    )
+    val normalApp = AppEntry(
+      componentKey = "pkg.normal/act.main/0",
+      packageName = "pkg.normal",
+      activityName = "act.main",
+      label = "Calculator",
+      labelLower = "calculator"
+    )
+    appDao.upsertAll(listOf(secretApp, normalApp))
+
+    // Hide secretApp into Vault
+    appDao.setAppsHidden(listOf(secretApp.componentKey), true)
+
+    assertEquals(1, appDao.observeAllApps().first().size)
+    assertEquals(1, appDao.observeUnsortedApps().first().size)
+    assertEquals(0, appDao.observeAppsInFolder("comms").first().size)
+    assertEquals(0, appDao.observeDockApps().first().size)
+
+    val hidden = appDao.observeHiddenApps().first()
+    assertEquals(1, hidden.size)
+    assertEquals(secretApp.componentKey, hidden.first().componentKey)
+    // Full snapshot preserves hidden items across package rescans
+    assertEquals(2, appDao.getAllIncludingHidden().size)
+
+    // Unhide restores folder & dock visibility cleanly
+    appDao.setAppsHidden(listOf(secretApp.componentKey), false)
+    assertEquals(0, appDao.observeHiddenApps().first().size)
+    assertEquals(1, appDao.observeAppsInFolder("comms").first().size)
+    assertEquals(1, appDao.observeDockApps().first().size)
+
+    // Salted SHA-256 PIN verification
+    val salt = VaultSecurity.generateSalt()
+    val hash = VaultSecurity.hashPin("4829", salt)
+    assertFalse(hash == "4829")
+    assertTrue(VaultSecurity.verifyPin("4829", salt, hash))
+    assertFalse(VaultSecurity.verifyPin("0000", salt, hash))
+  }
+
+  @Test
+  fun `verify dashboard cards telemetry reader and status badge persistence`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // 1. Telemetry snapshot bounds check
+    val snapshot = DeviceTelemetryReader.readSnapshot(context)
+    assertTrue(snapshot.batteryPercent in 0..100)
+    assertTrue(snapshot.ramTotalGb >= 0f)
+    assertTrue(snapshot.storageTotalGb >= 0f)
+    assertTrue(snapshot.networkLabel.isNotBlank())
+
+    // 2. Dashboard Card grid placement & BackupManager round-trip
+    val homeDao = db.homeDao()
+    val card = HomeItemEntity(
+      itemId = "dash_tel_1",
+      pageId = "p0",
+      itemType = DashboardCardType.TELEMETRY.itemType,
+      refId = "telemetry",
+      gridRow = 0,
+      gridCol = 0,
+      rowSpan = DashboardCardType.TELEMETRY.defaultRowSpan,
+      colSpan = DashboardCardType.TELEMETRY.defaultColSpan
+    )
+    homeDao.upsertItem(card)
+    val loadedCard = homeDao.observeAllHomeItems().first().find { it.itemId == "dash_tel_1" }
+    assertEquals(DashboardCardType.TELEMETRY.itemType, loadedCard?.itemType)
+
+    val cfg = GridConfig(
+      badgeMode = NotificationBadgeMode.DOT.name,
+      showDockInboxBadge = false
+    )
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = listOf(card),
+      shelfItems = emptyList(),
+      gridConfig = cfg,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(NotificationBadgeMode.DOT.name, parsed.gridConfig?.badgeMode)
+    assertEquals(false, parsed.gridConfig?.showDockInboxBadge)
+    assertEquals(DashboardCardType.TELEMETRY.itemType, parsed.homeItems.first().itemType)
+
+    // 3. Status alert increment & clear lifecycle
+    val settings = SettingsDataStore(context)
+    settings.clearAllAppAlerts()
+    settings.incrementAppAlert("com.termux")
+    settings.incrementAppAlert("com.termux")
+    settings.incrementAppAlert("org.mozilla.firefox")
+
+    var alerts = settings.appAlertCountsFlow.first()
+    assertEquals(2, alerts["com.termux"])
+    assertEquals(1, alerts["org.mozilla.firefox"])
+
+    settings.clearAppAlert("com.termux")
+    alerts = settings.appAlertCountsFlow.first()
+    assertEquals(null, alerts["com.termux"])
+    assertEquals(1, alerts["org.mozilla.firefox"])
+
+    settings.clearAllAppAlerts()
+    assertEquals(0, settings.appAlertCountsFlow.first().size)
+  }
+
+  @Test
+  fun `verify notification listener filters ongoing and summary notifications`() {
+    val entries = listOf(
+      "com.whatsapp" to Notification.FLAG_AUTO_CANCEL,
+      "com.whatsapp" to Notification.FLAG_AUTO_CANCEL,
+      "com.whatsapp" to Notification.FLAG_GROUP_SUMMARY,
+      "com.spotify.music" to Notification.FLAG_ONGOING_EVENT,
+      "org.thoughtcrime.securesms" to 0,
+      "com.aistudio.blackouthome.vxkzt" to 0
+    )
+
+    val counts = BlackoutNotificationListenerService.aggregateNotificationFlags(
+      entries = entries,
+      ownPackage = "com.aistudio.blackouthome.vxkzt"
+    )
+
+    assertEquals(2, counts["com.whatsapp"])
+    assertEquals(null, counts["com.spotify.music"])
+    assertEquals(1, counts["org.thoughtcrime.securesms"])
+    assertEquals(null, counts["com.aistudio.blackouthome.vxkzt"])
   }
 }

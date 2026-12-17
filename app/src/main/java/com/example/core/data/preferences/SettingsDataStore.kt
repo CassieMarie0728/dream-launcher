@@ -10,12 +10,20 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.theme.AllThemePresets
+import com.example.core.theme.FontPreset
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
+import com.example.core.theme.IconShapeMask
+import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
+import com.example.core.theme.WallpaperMode
+import com.example.core.theme.NotificationBadgeMode
+import com.example.core.security.VaultSecurity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONObject
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "blackout_launcher_settings")
 
@@ -45,6 +53,29 @@ class SettingsDataStore(private val context: Context) {
         val SWIPE_UP_GESTURE = stringPreferencesKey("swipe_up_gesture")
         val SWIPE_DOWN_GESTURE = stringPreferencesKey("swipe_down_gesture")
         val DOUBLE_TAP_GESTURE = stringPreferencesKey("double_tap_gesture")
+        val FONT_PRESET = stringPreferencesKey("font_preset")
+        val ICON_PACK_PACKAGE = stringPreferencesKey("icon_pack_package")
+        val ICON_TREATMENT = stringPreferencesKey("icon_treatment")
+        val ICON_SHAPE_MASK = stringPreferencesKey("icon_shape_mask")
+        val WALLPAPER_MODE = stringPreferencesKey("wallpaper_mode")
+        val CUSTOM_WALLPAPER_PATH = stringPreferencesKey("custom_wallpaper_path")
+        val WALLPAPER_BLUR_DP = floatPreferencesKey("wallpaper_blur_dp")
+        val WALLPAPER_GRAYSCALE = booleanPreferencesKey("wallpaper_grayscale")
+        val WALLPAPER_VIGNETTE = floatPreferencesKey("wallpaper_vignette")
+        val VAULT_PIN_HASH = stringPreferencesKey("vault_pin_hash")
+        val VAULT_PIN_SALT = stringPreferencesKey("vault_pin_salt")
+        val BADGE_MODE = stringPreferencesKey("badge_mode")
+        val SHOW_DOCK_INBOX_BADGE = booleanPreferencesKey("show_dock_inbox_badge")
+        val APP_ALERT_COUNTS_JSON = stringPreferencesKey("app_alert_counts_json")
+    }
+
+    val appAlertCountsFlow: Flow<Map<String, Int>> = context.dataStore.data.map { prefs ->
+        parseAlertCounts(prefs[PreferencesKeys.APP_ALERT_COUNTS_JSON])
+    }
+
+    val hasVaultPinFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        !prefs[PreferencesKeys.VAULT_PIN_HASH].isNullOrBlank() &&
+            !prefs[PreferencesKeys.VAULT_PIN_SALT].isNullOrBlank()
     }
 
     val gridConfigFlow: Flow<GridConfig> = context.dataStore.data.map { prefs ->
@@ -68,7 +99,18 @@ class SettingsDataStore(private val context: Context) {
             wallpaperDimAlpha = prefs[PreferencesKeys.WALLPAPER_DIM_ALPHA] ?: 0f,
             swipeUpGesture = prefs[PreferencesKeys.SWIPE_UP_GESTURE] ?: HomeGestureAction.OPEN_DRAWER.name,
             swipeDownGesture = prefs[PreferencesKeys.SWIPE_DOWN_GESTURE] ?: HomeGestureAction.OPEN_SHELF.name,
-            doubleTapGesture = prefs[PreferencesKeys.DOUBLE_TAP_GESTURE] ?: HomeGestureAction.OPEN_QUICK_MENU.name
+            doubleTapGesture = prefs[PreferencesKeys.DOUBLE_TAP_GESTURE] ?: HomeGestureAction.OPEN_QUICK_MENU.name,
+            fontPreset = prefs[PreferencesKeys.FONT_PRESET] ?: FontPreset.SYSTEM.name,
+            iconPackPackage = prefs[PreferencesKeys.ICON_PACK_PACKAGE]?.takeIf { it.isNotBlank() },
+            iconTreatment = prefs[PreferencesKeys.ICON_TREATMENT] ?: IconStyleTreatment.ORIGINAL.name,
+            iconShapeMask = prefs[PreferencesKeys.ICON_SHAPE_MASK] ?: IconShapeMask.DEFAULT.name,
+            wallpaperMode = prefs[PreferencesKeys.WALLPAPER_MODE] ?: WallpaperMode.SOLID.name,
+            customWallpaperPath = prefs[PreferencesKeys.CUSTOM_WALLPAPER_PATH]?.takeIf { it.isNotBlank() },
+            wallpaperBlurDp = prefs[PreferencesKeys.WALLPAPER_BLUR_DP] ?: 0f,
+            wallpaperGrayscale = prefs[PreferencesKeys.WALLPAPER_GRAYSCALE] ?: false,
+            wallpaperVignette = prefs[PreferencesKeys.WALLPAPER_VIGNETTE] ?: 0.25f,
+            badgeMode = prefs[PreferencesKeys.BADGE_MODE] ?: NotificationBadgeMode.COUNT.name,
+            showDockInboxBadge = prefs[PreferencesKeys.SHOW_DOCK_INBOX_BADGE] ?: true
         )
     }
 
@@ -153,6 +195,97 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.SWIPE_UP_GESTURE] = config.swipeUpGesture
             prefs[PreferencesKeys.SWIPE_DOWN_GESTURE] = config.swipeDownGesture
             prefs[PreferencesKeys.DOUBLE_TAP_GESTURE] = config.doubleTapGesture
+            prefs[PreferencesKeys.FONT_PRESET] = config.fontPreset
+            prefs[PreferencesKeys.ICON_PACK_PACKAGE] = config.iconPackPackage ?: ""
+            prefs[PreferencesKeys.ICON_TREATMENT] = config.iconTreatment
+            prefs[PreferencesKeys.ICON_SHAPE_MASK] = config.iconShapeMask
+            prefs[PreferencesKeys.WALLPAPER_MODE] = config.wallpaperMode
+            prefs[PreferencesKeys.CUSTOM_WALLPAPER_PATH] = config.customWallpaperPath ?: ""
+            prefs[PreferencesKeys.WALLPAPER_BLUR_DP] = config.wallpaperBlurDp
+            prefs[PreferencesKeys.WALLPAPER_GRAYSCALE] = config.wallpaperGrayscale
+            prefs[PreferencesKeys.WALLPAPER_VIGNETTE] = config.wallpaperVignette
+            prefs[PreferencesKeys.BADGE_MODE] = config.badgeMode
+            prefs[PreferencesKeys.SHOW_DOCK_INBOX_BADGE] = config.showDockInboxBadge
         }
+    }
+
+    suspend fun incrementAppAlert(packageName: String) {
+        if (packageName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val map = parseAlertCounts(prefs[PreferencesKeys.APP_ALERT_COUNTS_JSON]).toMutableMap()
+            map[packageName] = (map[packageName] ?: 0) + 1
+            prefs[PreferencesKeys.APP_ALERT_COUNTS_JSON] = encodeAlertCounts(map)
+        }
+    }
+
+    suspend fun setAppAlert(packageName: String, count: Int) {
+        if (packageName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val map = parseAlertCounts(prefs[PreferencesKeys.APP_ALERT_COUNTS_JSON]).toMutableMap()
+            if (count <= 0) map.remove(packageName) else map[packageName] = count
+            prefs[PreferencesKeys.APP_ALERT_COUNTS_JSON] = encodeAlertCounts(map)
+        }
+    }
+
+    suspend fun clearAppAlert(packageName: String) {
+        if (packageName.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val map = parseAlertCounts(prefs[PreferencesKeys.APP_ALERT_COUNTS_JSON]).toMutableMap()
+            if (map.remove(packageName) != null) {
+                prefs[PreferencesKeys.APP_ALERT_COUNTS_JSON] = encodeAlertCounts(map)
+            }
+        }
+    }
+
+    suspend fun clearAllAppAlerts() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(PreferencesKeys.APP_ALERT_COUNTS_JSON)
+        }
+    }
+
+    private fun parseAlertCounts(raw: String?): Map<String, Int> {
+        if (raw.isNullOrBlank()) return emptyMap()
+        return try {
+            val json = JSONObject(raw)
+            val result = mutableMapOf<String, Int>()
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val pkg = keys.next()
+                val count = json.optInt(pkg, 0)
+                if (count > 0) result[pkg] = count
+            }
+            result
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    private fun encodeAlertCounts(map: Map<String, Int>): String {
+        val json = JSONObject()
+        map.forEach { (pkg, count) ->
+            if (count > 0) json.put(pkg, count)
+        }
+        return json.toString()
+    }
+
+    suspend fun setVaultPin(pin: String?) {
+        context.dataStore.edit { prefs ->
+            if (pin.isNullOrBlank()) {
+                prefs.remove(PreferencesKeys.VAULT_PIN_HASH)
+                prefs.remove(PreferencesKeys.VAULT_PIN_SALT)
+            } else {
+                val salt = VaultSecurity.generateSalt()
+                val hash = VaultSecurity.hashPin(pin, salt)
+                prefs[PreferencesKeys.VAULT_PIN_SALT] = salt
+                prefs[PreferencesKeys.VAULT_PIN_HASH] = hash
+            }
+        }
+    }
+
+    suspend fun verifyVaultPin(pin: String): Boolean {
+        val prefs = context.dataStore.data.first()
+        val salt = prefs[PreferencesKeys.VAULT_PIN_SALT] ?: return true
+        val expectedHash = prefs[PreferencesKeys.VAULT_PIN_HASH] ?: return true
+        return VaultSecurity.verifyPin(pin, salt, expectedHash)
     }
 }

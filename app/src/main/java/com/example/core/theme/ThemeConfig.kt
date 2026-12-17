@@ -8,12 +8,103 @@ enum class HomeGestureAction(val label: String) {
     OPEN_QUICK_MENU("Open Quick Menu"),
     OPEN_PAGE_MANAGER("Open Page Manager"),
     OPEN_SETTINGS("Open Settings"),
+    OPEN_HIDDEN_VAULT("Open Hidden Vault"),
     TOGGLE_LAYOUT_LOCK("Toggle Layout Lock");
 
     companion object {
         fun fromName(name: String?): HomeGestureAction {
             return entries.find { it.name == name } ?: NONE
         }
+    }
+}
+
+enum class FontPreset(val label: String, val subtitle: String) {
+    SYSTEM("System Default", "Clean Android sans-serif"),
+    SPACE_GROTESK("Space Grotesk", "Sharp geometric tactical UI"),
+    JETBRAINS_MONO("JetBrains Mono", "Terminal HUD monospace"),
+    OSWALD("Oswald Condensed", "Heavy editorial impact"),
+    RAJDHANI("Rajdhani HUD", "Angular cybernetic readout");
+
+    companion object {
+        fun fromName(name: String?): FontPreset = entries.find { it.name == name } ?: SYSTEM
+    }
+}
+
+enum class IconStyleTreatment(val label: String, val subtitle: String) {
+    ORIGINAL("Original / Pack", "Full color or active icon pack"),
+    MONOCHROME_ASH("Monochrome Ash", "Desaturated tactical grayscale"),
+    BLOOD_OATH_DUOTONE("Blood Oath Duotone", "Crimson & Obsidian duotone tint"),
+    OBSIDIAN_BADGE("Obsidian Frame", "Dark encased stealth tile");
+
+    companion object {
+        fun fromName(name: String?): IconStyleTreatment = entries.find { it.name == name } ?: ORIGINAL
+    }
+}
+
+enum class IconShapeMask(val label: String) {
+    DEFAULT("Original"),
+    CIRCLE("Circle"),
+    SQUIRCLE("Squircle"),
+    CUT_CORNER("Cut Corner"),
+    HEX("Hexagon");
+
+    companion object {
+        fun fromName(name: String?): IconShapeMask = entries.find { it.name == name } ?: DEFAULT
+    }
+}
+
+enum class WallpaperMode(val label: String, val subtitle: String) {
+    SOLID("Theme Solid (OLED)", "Pure preset backdrop for battery & stealth"),
+    SYSTEM("System / Live Wallpaper", "Android wallpaper behind scrim"),
+    CUSTOM("Custom Image", "Pick from gallery with blur & effects");
+
+    companion object {
+        fun fromName(name: String?): WallpaperMode = entries.find { it.name == name } ?: SOLID
+    }
+}
+
+enum class NotificationBadgeMode(val label: String, val subtitle: String) {
+    OFF("Off", "Hide all numeric and dot badges"),
+    DOT("Tactical Dot", "Minimal crimson dot on flagged apps, folders & dock"),
+    COUNT("Count & Status", "Show unread counts, inbox backlog & folder alerts");
+
+    companion object {
+        fun fromName(name: String?): NotificationBadgeMode = entries.find { it.name == name } ?: COUNT
+    }
+}
+
+enum class DashboardCardType(
+    val itemType: String,
+    val title: String,
+    val subtitle: String,
+    val defaultRowSpan: Int,
+    val defaultColSpan: Int
+) {
+    TELEMETRY(
+        itemType = "DASHBOARD_TELEMETRY",
+        title = "System Telemetry Card",
+        subtitle = "Live Battery, RAM, Storage & Link readout (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
+    ),
+    EVICTION(
+        itemType = "DASHBOARD_EVICTION",
+        title = "Eviction & Vault HUD Card",
+        subtitle = "Live Unsorted Inbox backlog, sorted progress & Vault trigger (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
+    ),
+    SHELF(
+        itemType = "DASHBOARD_SHELF",
+        title = "Home Shelf Feed Card",
+        subtitle = "Pinned notes, URLs & quick Shelf capture on Home (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
+    );
+
+    companion object {
+        fun fromItemType(itemType: String?): DashboardCardType? =
+            entries.find { it.itemType == itemType }
     }
 }
 
@@ -37,7 +128,18 @@ data class GridConfig(
     val wallpaperDimAlpha: Float = 0f,
     val swipeUpGesture: String = HomeGestureAction.OPEN_DRAWER.name,
     val swipeDownGesture: String = HomeGestureAction.OPEN_SHELF.name,
-    val doubleTapGesture: String = HomeGestureAction.OPEN_QUICK_MENU.name
+    val doubleTapGesture: String = HomeGestureAction.OPEN_QUICK_MENU.name,
+    val fontPreset: String = FontPreset.SYSTEM.name,
+    val iconPackPackage: String? = null,
+    val iconTreatment: String = IconStyleTreatment.ORIGINAL.name,
+    val iconShapeMask: String = IconShapeMask.DEFAULT.name,
+    val wallpaperMode: String = WallpaperMode.SOLID.name,
+    val customWallpaperPath: String? = null,
+    val wallpaperBlurDp: Float = 0f,
+    val wallpaperGrayscale: Boolean = false,
+    val wallpaperVignette: Float = 0.25f,
+    val badgeMode: String = NotificationBadgeMode.COUNT.name,
+    val showDockInboxBadge: Boolean = true
 )
 
 data class ThemePreset(

@@ -41,11 +41,17 @@ import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
+import com.example.core.data.local.ShelfItemEntity
+import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
+import com.example.core.theme.NotificationBadgeMode
 import com.example.core.widgets.GridCollisionHelper
 import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
 import com.example.feature.home.widgets.ClockWidgetSlot
+import com.example.feature.home.widgets.EvictionHudDashboardCard
+import com.example.feature.home.widgets.ShelfFeedDashboardCard
+import com.example.feature.home.widgets.TelemetryDashboardCard
 import com.example.feature.home.widgets.WidgetHostCell
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.GhostSkinWhite
@@ -62,6 +68,11 @@ fun StrictGridPage(
     foldersMap: Map<String, FolderEntity>,
     folderAppsMap: Map<String, List<AppEntry>>,
     config: GridConfig,
+    appAlertCounts: Map<String, Int>,
+    totalAppsCount: Int,
+    unsortedAppsCount: Int,
+    foldersCount: Int,
+    shelfItems: List<ShelfItemEntity>,
     isRearrangeMode: Boolean,
     onDraggingChanged: (Boolean) -> Unit,
     onMoveOrSwapItem: (HomeItemEntity, targetRow: Int, targetCol: Int) -> Boolean,
@@ -76,12 +87,18 @@ fun StrictGridPage(
     onClockClick: () -> Unit,
     onWidgetLongClick: (HomeItemEntity) -> Unit,
     onRebindWidgetClick: (HomeItemEntity) -> Unit,
+    onOpenDrawerUnsorted: () -> Unit,
+    onOpenDrawerFolders: () -> Unit,
+    onOpenShelf: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onOpenVault: () -> Unit,
     onEmptyCellLongClick: (row: Int, col: Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val canDragItems = isRearrangeMode && !config.isLayoutLocked
+    val activeBadgeMode = remember(config.badgeMode) { NotificationBadgeMode.fromName(config.badgeMode) }
 
     var draggingItemId by remember(page.pageId, canDragItems) { mutableStateOf<String?>(null) }
     var dragOffset by remember(page.pageId, canDragItems) { mutableStateOf(Offset.Zero) }
@@ -343,6 +360,35 @@ fun StrictGridPage(
                         )
                     }
 
+                    DashboardCardType.TELEMETRY.itemType -> {
+                        TelemetryDashboardCard(
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.EVICTION.itemType -> {
+                        val activeAlerts = appAlertCounts.values.sum()
+                        EvictionHudDashboardCard(
+                            totalAppsCount = totalAppsCount,
+                            unsortedAppsCount = unsortedAppsCount,
+                            foldersCount = foldersCount,
+                            activeAlertCount = activeAlerts,
+                            onOpenUnsorted = { if (!isRearrangeMode) onOpenDrawerUnsorted() },
+                            onOpenFolders = { if (!isRearrangeMode) onOpenDrawerFolders() },
+                            onOpenVault = { if (!isRearrangeMode) onOpenVault() },
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.SHELF.itemType -> {
+                        ShelfFeedDashboardCard(
+                            shelfItems = shelfItems,
+                            onOpenShelf = { if (!isRearrangeMode) onOpenShelf() },
+                            onOpenUrl = { url -> if (!isRearrangeMode) onOpenUrl(url) },
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
                     "WIDGET" -> {
                         val widgetId = item.refId.toIntOrNull() ?: -1
                         WidgetHostCell(
@@ -362,12 +408,15 @@ fun StrictGridPage(
                         val folder = foldersMap[item.refId]
                         if (folder != null) {
                             val appsInFolder = folderAppsMap[folder.folderId] ?: emptyList()
+                            val folderAlertCount = appsInFolder.sumOf { appAlertCounts[it.packageName] ?: 0 }
                             FolderIconItem(
                                 folder = folder,
                                 appsInside = appsInFolder,
                                 iconSizeDp = config.iconSizeDp,
                                 labelSizeSp = config.labelSizeSp,
                                 showLabel = config.showHomeLabels,
+                                alertCount = folderAlertCount,
+                                badgeMode = activeBadgeMode,
                                 onClick = { if (!isRearrangeMode) onFolderClick(folder) },
                                 onLongClick = { if (!isRearrangeMode) onFolderHomeItemLongClick(item, folder) }
                             )
@@ -382,6 +431,8 @@ fun StrictGridPage(
                                 iconSizeDp = config.iconSizeDp,
                                 labelSizeSp = config.labelSizeSp,
                                 showLabel = config.showHomeLabels,
+                                alertCount = appAlertCounts[app.packageName] ?: 0,
+                                badgeMode = activeBadgeMode,
                                 onClick = { if (!isRearrangeMode) onAppClick(app) },
                                 onLongClick = { if (!isRearrangeMode) onAppHomeItemLongClick(item, app) }
                             )

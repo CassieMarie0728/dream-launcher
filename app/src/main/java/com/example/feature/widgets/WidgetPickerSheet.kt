@@ -26,7 +26,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
+import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BloodOathRed
@@ -63,6 +67,7 @@ import com.example.ui.theme.GunmetalGray
 fun WidgetPickerSheet(
     gridConfig: GridConfig,
     onPickBuiltInClock: () -> Unit,
+    onPickDashboardCard: (DashboardCardType) -> Unit,
     onPickAndroidWidget: (AppWidgetProviderInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -211,6 +216,63 @@ fun WidgetPickerSheet(
                                         color = AftermathAsh,
                                         fontSize = 11.sp
                                     )
+                                }
+                            }
+                        }
+                    }
+
+                    // Built-in Tactical Dashboard Cards
+                    DashboardCardType.entries.forEach { cardType ->
+                        val q = searchQuery.trim().lowercase()
+                        if (q.isBlank() || cardType.title.lowercase().contains(q) || cardType.subtitle.lowercase().contains(q)) {
+                            item(key = "card_${cardType.name}") {
+                                val cardIcon = when (cardType) {
+                                    DashboardCardType.TELEMETRY -> Icons.Default.Memory
+                                    DashboardCardType.EVICTION -> Icons.Default.Dashboard
+                                    DashboardCardType.SHELF -> Icons.Default.Bookmarks
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(CutCornerShape(10.dp))
+                                        .background(Color(0xFF171214))
+                                        .border(1.dp, BloodOathRed.copy(alpha = 0.7f), CutCornerShape(10.dp))
+                                        .clickable {
+                                            onPickDashboardCard(cardType)
+                                            onDismiss()
+                                        }
+                                        .padding(14.dp)
+                                        .testTag("pick_dashboard_${cardType.name.lowercase()}"),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clip(CutCornerShape(8.dp))
+                                            .background(BloodOathRed.copy(alpha = 0.2f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = cardIcon,
+                                            contentDescription = null,
+                                            tint = BloodOathRed,
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = cardType.title,
+                                            color = GhostSkinWhite,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "Dashboard Card • ${cardType.subtitle}",
+                                            color = AftermathAsh,
+                                            fontSize = 11.sp
+                                        )
+                                    }
                                 }
                             }
                         }

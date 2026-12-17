@@ -8,8 +8,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
@@ -19,15 +22,35 @@ import android.net.Uri
 import android.os.Process
 import android.util.LruCache
 import com.example.core.data.local.AppEntry
+import com.example.core.theme.IconShapeMask
+import com.example.core.theme.IconStyleTreatment
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.security.MessageDigest
 
-class IconCache(private val context: Context) {
+class IconCache(
+    private val context: Context,
+    private val iconPackManager: IconPackManager = IconPackManager(context)
+) {
 
     private val targetSizePx = 168
+
+    @Volatile
+    private var activeIconPackPackage: String? = null
+
+    @Volatile
+    private var activeTreatment: IconStyleTreatment = IconStyleTreatment.ORIGINAL
+
+    @Volatile
+    private var activeShapeMask: IconShapeMask = IconShapeMask.DEFAULT
+
+    private val _styleSignature = MutableStateFlow("none|ORIGINAL|DEFAULT")
+    val styleSignature: StateFlow<String> = _styleSignature.asStateFlow()
 
     // ~32 MB in-memory LRU cache
     private val memoryCache: LruCache<String, Bitmap> = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
@@ -44,11 +67,31 @@ class IconCache(private val context: Context) {
         if (!exists()) mkdirs()
     }
 
+    private val wallpaperDir = File(context.filesDir, "wallpapers").apply {
+        if (!exists()) mkdirs()
+    }
+
+    fun updateIconStyling(
+        iconPackPackage: String?,
+        treatment: IconStyleTreatment,
+        shapeMask: IconShapeMask
+    ) {
+        val normalizedPack = iconPackPackage?.takeIf { it.isNotBlank() }
+        val nextSig = "${normalizedPack ?: "none"}|${treatment.name}|${shapeMask.name}"
+        if (nextSig != _styleSignature.value) {
+            activeIconPackPackage = normalizedPack
+            activeTreatment = treatment
+            activeShapeMask = shapeMask
+            _styleSignature.value = nextSig
+        }
+    }
+
     private fun cacheKeyFor(app: AppEntry): String {
+        val sig = _styleSignature.value
         return if (!app.customIconUri.isNullOrBlank()) {
-            "${app.componentKey}::${app.customIconUri}"
+            "${app.componentKey}::${app.customIconUri}::$sig"
         } else {
-            app.componentKey
+            "${app.componentKey}::$sig"
         }
     }
 
@@ -61,10 +104,19 @@ class IconCache(private val context: Context) {
     }
 
     fun invalidateApp(componentKey: String) {
-        // Evict any cached entries matching componentKey
         val snapshot = memoryCache.snapshot().keys
         for (k in snapshot) {
             if (k == componentKey || k.startsWith("$componentKey::")) {
+                memoryCache.remove(k)
+            }
+        }
+    }
+
+    fun invalidatePackage(packageName: String) {
+        val prefix = "$packageName/"
+        val snapshot = memoryCache.snapshot().keys
+        for (k in snapshot) {
+            if (k.startsWith(prefix)) {
                 memoryCache.remove(k)
             }
         }
@@ -84,26 +136,41 @@ class IconCache(private val context: Context) {
         }
     }
 
+    suspend fun saveCustomWallpaperFromUri(uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            val raw = input.use { BitmapFactory.decodeStream(it) } ?: return@withContext null
+            // Cap max dimension cleanly for smooth GPU rendering on S24 FE
+            val maxDim = 2400
+            val finalBitmap = if (raw.width > maxDim || raw.height > maxDim) {
+                val ratio = minOf(maxDim.toFloat() / raw.width, maxDim.toFloat() / raw.height)
+                Bitmap.createScaledBitmap(
+                    raw,
+                    (raw.width * ratio).toInt().coerceAtLeast(1),
+                    (raw.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+            } else raw
+            val file = File(wallpaperDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
+            wallpaperDir.listFiles()?.forEach { old -> if (old.name.startsWith("custom_wallpaper_")) old.delete() }
+            FileOutputStream(file).use { out ->
+                finalBitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            }
+            file.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     suspend fun getOrLoadIcon(app: AppEntry): Bitmap = withContext(Dispatchers.IO) {
         val key = cacheKeyFor(app)
         memoryCache.get(key)?.let { return@withContext it }
 
-        // Check custom icon path first
-        if (!app.customIconUri.isNullOrBlank()) {
-            val customFile = File(app.customIconUri)
-            if (customFile.exists()) {
-                try {
-                    val customBmp = BitmapFactory.decodeFile(customFile.absolutePath)
-                    if (customBmp != null) {
-                        memoryCache.put(key, customBmp)
-                        return@withContext customBmp
-                    }
-                } catch (_: Exception) {
-                }
-            }
-        }
+        val currentPack = activeIconPackPackage
+        val currentTreatment = activeTreatment
+        val currentShape = activeShapeMask
 
-        // Check disk cache
+        // 1. Check disk cache for this exact styled key
         val diskFile = File(diskCacheDir, "${hashKey(key)}.png")
         if (diskFile.exists()) {
             try {
@@ -117,17 +184,55 @@ class IconCache(private val context: Context) {
             }
         }
 
-        // Resolve from system or create tactical web/app fallback
-        val resolved = if (!app.webUrl.isNullOrBlank()) {
-            createTacticalWebIcon(app.customLabel ?: app.label, app.webUrl)
-        } else {
-            resolveSystemIcon(app) ?: createTacticalFallbackIcon(app.customLabel ?: app.label, app.componentKey)
+        // 2. Resolve base icon (custom user photo -> external icon pack -> system icon -> tactical fallback)
+        var baseBitmap: Bitmap? = null
+        if (!app.customIconUri.isNullOrBlank()) {
+            val customFile = File(app.customIconUri)
+            if (customFile.exists()) {
+                try {
+                    baseBitmap = BitmapFactory.decodeFile(customFile.absolutePath)
+                } catch (_: Exception) {
+                }
+            }
         }
 
-        memoryCache.put(key, resolved)
-        saveToDisk(diskFile, resolved)
+        if (baseBitmap == null) {
+            baseBitmap = if (!app.webUrl.isNullOrBlank()) {
+                createTacticalWebIcon(app.customLabel ?: app.label, app.webUrl)
+            } else {
+                resolvePackOrSystemIcon(app, currentPack)
+                    ?: createTacticalFallbackIcon(app.customLabel ?: app.label, app.componentKey)
+            }
+        }
 
-        resolved
+        // 3. Apply tactical icon treatment and shape mask
+        var styled = applyIconTreatment(baseBitmap, currentTreatment)
+        styled = applyShapeMask(styled, currentShape)
+
+        memoryCache.put(key, styled)
+        saveToDisk(diskFile, styled)
+
+        styled
+    }
+
+    private fun resolvePackOrSystemIcon(app: AppEntry, packPackage: String?): Bitmap? {
+        val parts = app.componentKey.split("/")
+        val pkg = parts.getOrNull(0)
+        val act = parts.getOrNull(1)
+
+        if (packPackage != null && pkg != null && act != null) {
+            val packDrawable = iconPackManager.resolvePackDrawable(packPackage, pkg, act)
+            if (packDrawable != null) {
+                return drawableToBitmap(packDrawable)
+            }
+        }
+
+        val systemBitmap = resolveSystemIcon(app) ?: return null
+        if (packPackage != null) {
+            val masked = iconPackManager.applyPackMaskIfAvailable(packPackage, systemBitmap, targetSizePx)
+            if (masked != null) return masked
+        }
+        return systemBitmap
     }
 
     private fun resolveSystemIcon(app: AppEntry): Bitmap? {
@@ -156,6 +261,126 @@ class IconCache(private val context: Context) {
         } catch (_: Exception) {
         }
         return null
+    }
+
+    fun applyIconTreatment(source: Bitmap, treatment: IconStyleTreatment): Bitmap {
+        if (treatment == IconStyleTreatment.ORIGINAL) return source
+
+        val out = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+
+        when (treatment) {
+            IconStyleTreatment.MONOCHROME_ASH -> {
+                val cm = ColorMatrix().apply {
+                    setSaturation(0f)
+                }
+                val contrast = ColorMatrix(
+                    floatArrayOf(
+                        1.15f, 0f, 0f, 0f, 10f,
+                        0f, 1.15f, 0f, 0f, 10f,
+                        0f, 0f, 1.15f, 0f, 10f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+                cm.postConcat(contrast)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    colorFilter = ColorMatrixColorFilter(cm)
+                }
+                val scaled = Bitmap.createScaledBitmap(source, targetSizePx, targetSizePx, true)
+                canvas.drawBitmap(scaled, 0f, 0f, paint)
+            }
+
+            IconStyleTreatment.BLOOD_OATH_DUOTONE -> {
+                // Desaturate + push reds while keeping deep obsidian shadows
+                val gray = ColorMatrix().apply { setSaturation(0f) }
+                val crimson = ColorMatrix(
+                    floatArrayOf(
+                        1.25f, 0f, 0f, 0f, 22f,
+                        0.28f, 0f, 0f, 0f, -10f,
+                        0.28f, 0f, 0f, 0f, -10f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+                gray.postConcat(crimson)
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    colorFilter = ColorMatrixColorFilter(gray)
+                }
+                val scaled = Bitmap.createScaledBitmap(source, targetSizePx, targetSizePx, true)
+                canvas.drawBitmap(scaled, 0f, 0f, paint)
+            }
+
+            IconStyleTreatment.OBSIDIAN_BADGE -> {
+                val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.rgb(16, 18, 20)
+                }
+                val rect = RectF(4f, 4f, targetSizePx - 4f, targetSizePx - 4f)
+                canvas.drawRoundRect(rect, 32f, 32f, bgPaint)
+
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 3f
+                    color = Color.rgb(78, 75, 81)
+                }
+                canvas.drawRoundRect(rect, 32f, 32f, borderPaint)
+
+                val innerSize = (targetSizePx * 0.72f).toInt()
+                val pad = (targetSizePx - innerSize) / 2f
+                val scaled = Bitmap.createScaledBitmap(source, innerSize, innerSize, true)
+                canvas.drawBitmap(scaled, pad, pad, Paint(Paint.ANTI_ALIAS_FLAG))
+            }
+
+            IconStyleTreatment.ORIGINAL -> return source
+        }
+        return out
+    }
+
+    fun applyShapeMask(source: Bitmap, mask: IconShapeMask): Bitmap {
+        if (mask == IconShapeMask.DEFAULT) return source
+
+        val out = Bitmap.createBitmap(targetSizePx, targetSizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val w = targetSizePx.toFloat()
+        val h = targetSizePx.toFloat()
+        val path = Path()
+
+        when (mask) {
+            IconShapeMask.CIRCLE -> {
+                path.addCircle(w / 2f, h / 2f, (w / 2f) - 2f, Path.Direction.CW)
+            }
+            IconShapeMask.SQUIRCLE -> {
+                path.addRoundRect(RectF(2f, 2f, w - 2f, h - 2f), w * 0.24f, h * 0.24f, Path.Direction.CW)
+            }
+            IconShapeMask.CUT_CORNER -> {
+                val cut = w * 0.22f
+                path.moveTo(cut, 2f)
+                path.lineTo(w - cut, 2f)
+                path.lineTo(w - 2f, cut)
+                path.lineTo(w - 2f, h - cut)
+                path.lineTo(w - cut, h - 2f)
+                path.lineTo(cut, h - 2f)
+                path.lineTo(2f, h - cut)
+                path.lineTo(2f, cut)
+                path.close()
+            }
+            IconShapeMask.HEX -> {
+                path.moveTo(w * 0.5f, 2f)
+                path.lineTo(w - 4f, h * 0.25f)
+                path.lineTo(w - 4f, h * 0.75f)
+                path.lineTo(w * 0.5f, h - 2f)
+                path.lineTo(4f, h * 0.75f)
+                path.lineTo(4f, h * 0.25f)
+                path.close()
+            }
+            IconShapeMask.DEFAULT -> return source
+        }
+
+        canvas.save()
+        canvas.clipPath(path)
+        val scaled = if (source.width == targetSizePx && source.height == targetSizePx) source
+        else Bitmap.createScaledBitmap(source, targetSizePx, targetSizePx, true)
+        canvas.drawBitmap(scaled, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
+        canvas.restore()
+        return out
     }
 
     private fun drawableToBitmap(drawable: Drawable): Bitmap {

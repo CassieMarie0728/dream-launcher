@@ -3,13 +3,14 @@ package com.example.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
+import com.example.core.theme.FontPreset
 import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
 
 @Composable
 fun BlackoutHomeTheme(
     preset: ThemePreset = VoidBlackPreset,
+    fontPreset: FontPreset = FontPreset.SYSTEM,
     content: @Composable () -> Unit
 ) {
     val bgColor = parseHexColor(preset.bgHex, VoidBlack)
@@ -37,7 +38,7 @@ fun BlackoutHomeTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = buildBlackoutTypography(fontPreset),
         content = content
     )
 }

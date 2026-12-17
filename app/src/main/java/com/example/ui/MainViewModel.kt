@@ -3,6 +3,7 @@ package com.example.ui
 import android.app.Activity
 import android.app.Application
 import android.appwidget.AppWidgetProviderInfo
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.LauncherApp
@@ -15,10 +16,16 @@ import com.example.core.data.local.ShelfItemEntity
 import com.example.core.data.repository.BackupManager
 import com.example.core.data.repository.BackupPreviewReport
 import com.example.core.data.repository.UndoAction
+import com.example.core.icons.InstalledIconPack
+import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
+import com.example.core.theme.IconShapeMask
+import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
+import com.example.core.theme.WallpaperMode
 import com.example.core.widgets.GridCollisionHelper
+import com.example.notifications.BlackoutNotificationListenerService
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +66,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val allApps: StateFlow<List<AppEntry>> = repo.allApps
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val hiddenApps: StateFlow<List<AppEntry>> = repo.hiddenApps
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val hasVaultPin: StateFlow<Boolean> = settings.hasVaultPinFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    val appAlertCounts: StateFlow<Map<String, Int>> = combine(
+        settings.appAlertCountsFlow,
+        BlackoutNotificationListenerService.liveNotificationCounts
+    ) { manualOrInstallAlerts, systemNotifications ->
+        val merged = manualOrInstallAlerts.toMutableMap()
+        systemNotifications.forEach { (pkg, count) ->
+            if (count > 0) {
+                merged[pkg] = (merged[pkg] ?: 0) + count
+            }
+        }
+        merged
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private val _isNotificationListenerEnabled = MutableStateFlow(
+        BlackoutNotificationListenerService.isNotificationAccessEnabled(application)
+    )
+    val isNotificationListenerEnabled: StateFlow<Boolean> = _isNotificationListenerEnabled.asStateFlow()
+
     val dockApps: StateFlow<List<AppEntry>> = repo.dockApps
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -87,8 +118,85 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _lastUndoAction = MutableStateFlow<UndoAction?>(null)
     val lastUndoAction: StateFlow<UndoAction?> = _lastUndoAction.asStateFlow()
 
+    private val _installedIconPacks = MutableStateFlow<List<InstalledIconPack>>(emptyList())
+    val installedIconPacks: StateFlow<List<InstalledIconPack>> = _installedIconPacks.asStateFlow()
+
     private var pendingWidgetPlacement: PendingWidgetPlacement? = null
     private var isReconfiguringExistingWidget = false
+
+    init {
+        viewModelScope.launch {
+            gridConfig.collect { cfg ->
+                container.iconCache.updateIconStyling(
+                    iconPackPackage = cfg.iconPackPackage,
+                    treatment = IconStyleTreatment.fromName(cfg.iconTreatment),
+                    shapeMask = IconShapeMask.fromName(cfg.iconShapeMask)
+                )
+            }
+        }
+        refreshIconPacks()
+        refreshNotificationListenerStatus()
+    }
+
+    fun refreshNotificationListenerStatus() {
+        _isNotificationListenerEnabled.value =
+            BlackoutNotificationListenerService.isNotificationAccessEnabled(getApplication())
+    }
+
+    fun openNotificationAccessSettings() {
+        BlackoutNotificationListenerService.openNotificationAccessSettings(getApplication())
+    }
+
+    fun refreshIconPacks() {
+        viewModelScope.launch {
+            _installedIconPacks.value = container.iconPackManager.scanInstalledIconPacks()
+        }
+    }
+
+    fun setCustomWallpaperFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val savedPath = container.iconCache.saveCustomWallpaperFromUri(uri)
+            if (savedPath != null) {
+                val updated = gridConfig.value.copy(
+                    wallpaperMode = WallpaperMode.CUSTOM.name,
+                    customWallpaperPath = savedPath
+                )
+                settings.updateGridConfig(updated)
+            }
+        }
+    }
+
+    fun clearCustomWallpaper() {
+        viewModelScope.launch {
+            val updated = gridConfig.value.copy(
+                wallpaperMode = WallpaperMode.SOLID.name,
+                customWallpaperPath = null
+            )
+            settings.updateGridConfig(updated)
+        }
+    }
+
+    fun hideAppsToVault(keys: List<String>) {
+        viewModelScope.launch {
+            repo.hideAppsToVault(keys)
+        }
+    }
+
+    fun unhideAppsFromVault(keys: List<String>) {
+        viewModelScope.launch {
+            repo.unhideAppsFromVault(keys)
+        }
+    }
+
+    fun setVaultPin(pin: String?) {
+        viewModelScope.launch {
+            settings.setVaultPin(pin)
+        }
+    }
+
+    suspend fun verifyVaultPin(pin: String): Boolean {
+        return settings.verifyVaultPin(pin)
+    }
 
     fun moveAppsToFolderAndEvict(keys: List<String>, folderId: String) {
         viewModelScope.launch {
@@ -297,6 +405,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
+    fun placeDashboardCardOnPage(
+        cardType: DashboardCardType,
+        pageId: String,
+        preferredRow: Int,
+        preferredCol: Int
+    ): Boolean {
+        val cfg = gridConfig.value
+        val itemsOnPage = allHomeItems.value.filter { it.pageId == pageId }
+        val slot = GridCollisionHelper.findBestSlotForSpan(
+            itemsOnPage = itemsOnPage,
+            gridRows = cfg.rows,
+            gridCols = cfg.columns,
+            preferredRow = preferredRow,
+            preferredCol = preferredCol,
+            desiredRowSpan = cardType.defaultRowSpan.coerceAtMost(cfg.rows),
+            desiredColSpan = cardType.defaultColSpan.coerceAtMost(cfg.columns)
+        ) ?: return false
+
+        viewModelScope.launch {
+            repo.addItemToPage(
+                HomeItemEntity(
+                    itemId = UUID.randomUUID().toString(),
+                    pageId = pageId,
+                    itemType = cardType.itemType,
+                    refId = cardType.name.lowercase(),
+                    gridRow = slot.row,
+                    gridCol = slot.col,
+                    rowSpan = slot.rowSpan,
+                    colSpan = slot.colSpan
+                )
+            )
+        }
+        return true
+    }
+
     fun prepareNativeWidgetPlacement(
         providerInfo: AppWidgetProviderInfo,
         pageId: String,
@@ -448,7 +591,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun launchApp(app: AppEntry) {
         viewModelScope.launch {
+            settings.clearAppAlert(app.packageName)
             repo.launchApp(app)
+        }
+    }
+
+    fun flagAppAlert(packageName: String) {
+        viewModelScope.launch {
+            settings.incrementAppAlert(packageName)
+        }
+    }
+
+    fun clearAppAlert(packageName: String) {
+        viewModelScope.launch {
+            settings.clearAppAlert(packageName)
+        }
+    }
+
+    fun clearAllAppAlerts() {
+        viewModelScope.launch {
+            settings.clearAllAppAlerts()
         }
     }
 
@@ -596,7 +758,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     suspend fun generateBackupJson(): String {
         return BackupManager.exportToJson(
-            apps = allApps.value,
+            apps = allApps.value + hiddenApps.value,
             folders = folders.value,
             pages = homePages.value,
             homeItems = allHomeItems.value,

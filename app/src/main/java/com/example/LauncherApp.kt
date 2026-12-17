@@ -17,6 +17,9 @@ class LauncherApp : Application() {
         super.onCreate()
         container = AppContainer(this)
 
+        // Register live install/uninstall/update package callback
+        container.packageSyncObserver.register()
+
         // Perform initial package scanning off UI thread
         applicationScope.launch {
             try {

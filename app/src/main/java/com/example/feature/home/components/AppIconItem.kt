@@ -3,6 +3,7 @@ package com.example.feature.home.components
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
 import com.example.core.data.local.AppEntry
+import com.example.core.theme.NotificationBadgeMode
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.GhostSkinWhite
 
@@ -46,26 +49,39 @@ fun AppIconItem(
     labelSizeSp: Float = 11f,
     showLabel: Boolean = true,
     badgeText: String? = null,
+    alertCount: Int = 0,
+    badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var bitmap by remember(app.componentKey, app.customIconUri) {
-        val appInstance = context.applicationContext as? LauncherApp
-        mutableStateOf(appInstance?.container?.iconCache?.getFromMemory(app))
+    val iconCache = remember(context) {
+        (context.applicationContext as? LauncherApp)?.container?.iconCache
+    }
+    val styleSig = if (iconCache != null) {
+        iconCache.styleSignature.collectAsState().value
+    } else ""
+
+    var bitmap by remember(app.componentKey, app.customIconUri, styleSig) {
+        mutableStateOf(iconCache?.getFromMemory(app))
     }
 
-    LaunchedEffect(app.componentKey, app.customIconUri) {
-        val appInstance = context.applicationContext as? LauncherApp
-        val loaded = appInstance?.container?.iconCache?.getOrLoadIcon(app)
+    LaunchedEffect(app.componentKey, app.customIconUri, styleSig) {
+        val loaded = iconCache?.getOrLoadIcon(app)
         if (loaded != null) {
             bitmap = loaded
         }
     }
 
     val displayLabel = app.customLabel ?: app.label
-    val effectiveBadge = badgeText ?: if (!app.webUrl.isNullOrBlank()) "WEB" else null
+    val showDotBadge = alertCount > 0 && badgeMode == NotificationBadgeMode.DOT
+    val effectiveBadge = when {
+        badgeText != null -> badgeText
+        alertCount > 0 && badgeMode == NotificationBadgeMode.COUNT -> if (alertCount > 99) "99+" else alertCount.toString()
+        !app.webUrl.isNullOrBlank() -> "WEB"
+        else -> null
+    }
 
     Column(
         modifier = modifier
@@ -97,7 +113,15 @@ fun AppIconItem(
                 )
             }
 
-            if (effectiveBadge != null) {
+            if (showDotBadge) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(10.dp)
+                        .background(BloodOathRed, CircleShape)
+                        .border(1.dp, GhostSkinWhite, CircleShape)
+                )
+            } else if (effectiveBadge != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
