@@ -16,5 +16,13 @@ data class FolderEntity(
     val bgOpacity: Float = 0.88f,
     val blurEnabled: Boolean = true,
     val innerColumns: Int = 4,
-    val showLabelsInside: Boolean = true
+    val showLabelsInside: Boolean = true,
+    val coverMode: String = "GRID_2X2", // GRID_2X2, STACKED, SINGLE_APP, SYMBOL, CUSTOM_IMAGE, ICON_PACK
+    val coverSymbol: String? = null,
+    val coverPackIconName: String? = null, // "packPackage::drawableName"
+    val cornerRadiusDp: Float = 14f,
+    val openingStyle: String = "CARD", // COMPACT_POPUP, CARD, FULL_PAGE
+    val sortMode: String = "ALPHABETICAL", // ALPHABETICAL, MANUAL
+    val manualOrderKeys: String? = null, // comma-separated componentKeys
+    val parentFolderId: String? = null
 )

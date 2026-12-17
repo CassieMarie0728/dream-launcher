@@ -34,6 +34,7 @@ class AppContainer(private val context: Context) {
             context = context,
             appDao = database.appDao(),
             folderDao = database.folderDao(),
+            folderMemberDao = database.folderMemberDao(),
             homeDao = database.homeDao(),
             shelfDao = database.shelfDao()
         )

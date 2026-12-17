@@ -10,6 +10,7 @@ import com.example.LauncherApp
 import com.example.MainActivity
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
+import com.example.core.data.local.FolderMemberEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.ShelfItemEntity
@@ -96,6 +97,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val folders: StateFlow<List<FolderEntity>> = repo.folders
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val folderMembers: StateFlow<List<FolderMemberEntity>> = repo.folderMembers
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val homePages: StateFlow<List<HomePageEntity>> = repo.homePages
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -111,8 +115,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val unsortedAppsCount: StateFlow<Int> = db.appDao().observeUnsortedAppsCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
-    val folderAppsMap: StateFlow<Map<String, List<AppEntry>>> = allApps.combine(folders) { apps, _ ->
-        apps.filter { it.folderId != null }.groupBy { it.folderId!! }
+    val folderAppsMap: StateFlow<Map<String, List<AppEntry>>> = combine(
+        allApps,
+        folders,
+        folderMembers
+    ) { apps, folderList, members ->
+        val appsByKey = apps.associateBy { it.componentKey }
+        val extraByFolder = members.groupBy { it.folderId }
+        val primaryByFolder = apps.filter { it.folderId != null }.groupBy { it.folderId!! }
+
+        folderList.associate { folder ->
+            val primary = primaryByFolder[folder.folderId].orEmpty()
+            val extra = extraByFolder[folder.folderId].orEmpty()
+                .mapNotNull { appsByKey[it.componentKey] }
+            val combined = (primary + extra).distinctBy { it.componentKey }
+
+            val sorted = if (folder.sortMode.equals("MANUAL", ignoreCase = true) && !folder.manualOrderKeys.isNullOrBlank()) {
+                val orderIndex = folder.manualOrderKeys.split(",")
+                    .mapIndexed { idx, k -> k.trim() to idx }
+                    .toMap()
+                combined.sortedWith(
+                    compareBy<AppEntry>(
+                        { orderIndex[it.componentKey] ?: Int.MAX_VALUE },
+                        { (it.customLabel ?: it.label).lowercase() }
+                    )
+                )
+            } else {
+                combined.sortedBy { (it.customLabel ?: it.label).lowercase() }
+            }
+            folder.folderId to sorted
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     private val _lastUndoAction = MutableStateFlow<UndoAction?>(null)
@@ -237,6 +269,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateFolder(folder: FolderEntity) {
         viewModelScope.launch {
             repo.updateFolder(folder)
+        }
+    }
+
+    fun createSubFolder(parentFolderId: String, name: String) {
+        viewModelScope.launch {
+            val parent = folders.value.find { it.folderId == parentFolderId }
+            repo.createFolder(
+                name = name.ifBlank { "Sub-Folder" },
+                shapeStyle = parent?.shapeStyle ?: "CUT_CORNER",
+                accentColorHex = parent?.accentColorHex ?: "#981518",
+                backgroundColorHex = parent?.backgroundColorHex ?: "#0B0F0F",
+                innerColumns = parent?.innerColumns ?: 4,
+                parentFolderId = parentFolderId
+            )
+        }
+    }
+
+    fun createIndependentFolderCopy(sourceFolderId: String, onCreated: (FolderEntity) -> Unit = {}) {
+        viewModelScope.launch {
+            val created = repo.createIndependentFolderCopy(sourceFolderId)
+            if (created != null) {
+                onCreated(created)
+            }
+        }
+    }
+
+    fun linkAppsToFolder(keys: List<String>, folderId: String) {
+        viewModelScope.launch {
+            repo.linkAppsToFolder(keys, folderId)
+        }
+    }
+
+    fun removeAppFromFolder(componentKey: String, folderId: String) {
+        viewModelScope.launch {
+            repo.removeAppFromFolder(componentKey, folderId)
+        }
+    }
+
+    fun updateFolderSortMode(folder: FolderEntity, sortMode: String) {
+        viewModelScope.launch {
+            val keysIfSwitchingToManual = if (sortMode == "MANUAL" && folder.manualOrderKeys.isNullOrBlank()) {
+                folderAppsMap.value[folder.folderId]?.joinToString(",") { it.componentKey }
+            } else {
+                folder.manualOrderKeys
+            }
+            repo.updateFolder(folder.copy(sortMode = sortMode, manualOrderKeys = keysIfSwitchingToManual))
+        }
+    }
+
+    fun updateFolderManualOrder(folder: FolderEntity, orderedKeys: List<String>) {
+        viewModelScope.launch {
+            repo.updateFolder(
+                folder.copy(
+                    sortMode = "MANUAL",
+                    manualOrderKeys = orderedKeys.joinToString(",")
+                )
+            )
         }
     }
 
@@ -764,7 +853,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             homeItems = allHomeItems.value,
             shelfItems = shelfItems.value,
             gridConfig = gridConfig.value,
-            themePresetId = themePreset.value.id
+            themePresetId = themePreset.value.id,
+            folderMembers = folderMembers.value
         )
     }
 

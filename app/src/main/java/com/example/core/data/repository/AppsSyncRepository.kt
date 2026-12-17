@@ -14,6 +14,8 @@ import com.example.core.data.local.AppDao
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderDao
 import com.example.core.data.local.FolderEntity
+import com.example.core.data.local.FolderMemberDao
+import com.example.core.data.local.FolderMemberEntity
 import com.example.core.data.local.HomeDao
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
@@ -42,6 +44,7 @@ class AppsSyncRepository(
     private val context: Context,
     private val appDao: AppDao,
     private val folderDao: FolderDao,
+    private val folderMemberDao: FolderMemberDao,
     private val homeDao: HomeDao,
     private val shelfDao: ShelfDao
 ) {
@@ -50,6 +53,7 @@ class AppsSyncRepository(
     val hiddenApps: Flow<List<AppEntry>> = appDao.observeHiddenApps()
     val dockApps: Flow<List<AppEntry>> = appDao.observeDockApps()
     val folders: Flow<List<FolderEntity>> = folderDao.observeAllFolders()
+    val folderMembers: Flow<List<FolderMemberEntity>> = folderMemberDao.observeAllMembers()
     val homePages: Flow<List<HomePageEntity>> = homeDao.observeAllPages()
     val shelfItems: Flow<List<ShelfItemEntity>> = shelfDao.observeActiveShelfItems()
 
@@ -231,6 +235,7 @@ class AppsSyncRepository(
         val existing = appDao.getPackageEntries(packageName, userSerial)
         for (entry in existing) {
             homeDao.deleteItemsByRef(entry.componentKey)
+            folderMemberDao.deleteAllForApp(entry.componentKey)
         }
         appDao.deletePackageForUser(packageName, userSerial)
     }
@@ -410,7 +415,8 @@ class AppsSyncRepository(
         shapeStyle: String = "CUT_CORNER",
         accentColorHex: String = "#981518",
         backgroundColorHex: String = "#0B0F0F",
-        innerColumns: Int = 4
+        innerColumns: Int = 4,
+        parentFolderId: String? = null
     ): String = withContext(Dispatchers.IO) {
         val folderId = UUID.randomUUID().toString()
         val folder = FolderEntity(
@@ -421,10 +427,63 @@ class AppsSyncRepository(
             badgeStyle = "DOT",
             accentColorHex = accentColorHex,
             backgroundColorHex = backgroundColorHex,
-            innerColumns = innerColumns
+            innerColumns = innerColumns,
+            parentFolderId = parentFolderId
         )
         folderDao.upsert(folder)
         folderId
+    }
+
+    suspend fun linkAppsToFolder(keys: List<String>, targetFolderId: String) = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext
+        val apps = appDao.getByKeys(keys)
+        val unfiledKeys = apps.filter { it.folderId == null }.map { it.componentKey }
+        if (unfiledKeys.isNotEmpty()) {
+            appDao.moveAppsToFolderAndEvict(unfiledKeys, targetFolderId)
+        }
+        val extraMembers = apps.filter { it.folderId != null && it.folderId != targetFolderId }
+            .map { FolderMemberEntity(folderId = targetFolderId, componentKey = it.componentKey) }
+        if (extraMembers.isNotEmpty()) {
+            folderMemberDao.upsertAll(extraMembers)
+        }
+    }
+
+    suspend fun removeAppFromFolder(componentKey: String, folderId: String) = withContext(Dispatchers.IO) {
+        folderMemberDao.deleteFromFolder(folderId, listOf(componentKey))
+        val app = appDao.getByKey(componentKey) ?: return@withContext
+        if (app.folderId == folderId) {
+            val remainingMemberships = folderMemberDao.getMembershipsForApp(componentKey)
+                .filter { it.folderId != folderId }
+            val nextPrimary = remainingMemberships.firstOrNull()?.folderId
+            if (nextPrimary != null) {
+                appDao.moveAppsToFolderAndEvict(listOf(componentKey), nextPrimary)
+                folderMemberDao.deleteFromFolder(nextPrimary, listOf(componentKey))
+            } else {
+                appDao.evictAppsBackToUnsorted(listOf(componentKey))
+            }
+        }
+    }
+
+    suspend fun createIndependentFolderCopy(sourceFolderId: String): FolderEntity? = withContext(Dispatchers.IO) {
+        val source = folderDao.getFolderById(sourceFolderId) ?: return@withContext null
+        val newFolderId = UUID.randomUUID().toString()
+        val copy = source.copy(
+            folderId = newFolderId,
+            name = "${source.name} Copy"
+        )
+        folderDao.upsert(copy)
+
+        val primaryKeys = appDao.observeAppsInFolder(sourceFolderId).first().map { it.componentKey }
+        val extraKeys = folderMemberDao.getMembersForFolder(sourceFolderId).map { it.componentKey }
+        val allKeys = (primaryKeys + extraKeys).distinct()
+        if (allKeys.isNotEmpty()) {
+            folderMemberDao.upsertAll(
+                allKeys.mapIndexed { idx, key ->
+                    FolderMemberEntity(folderId = newFolderId, componentKey = key, sortOrder = idx)
+                }
+            )
+        }
+        copy
     }
 
     suspend fun updateFolder(folder: FolderEntity) = withContext(Dispatchers.IO) {
@@ -437,8 +496,23 @@ class AppsSyncRepository(
         val keys = appsInFolder.map { it.componentKey }
         val homeItems = homeDao.observeAllHomeItems().first().filter { it.refId == folderId }
 
-        if (keys.isNotEmpty()) {
-            appDao.evictAppsBackToUnsorted(keys)
+        // Detach any nested child sub-folders up to the deleted folder's parent
+        val allFolders = folderDao.observeAllFolders().first()
+        val children = allFolders.filter { it.parentFolderId == folderId }
+        if (children.isNotEmpty()) {
+            folderDao.upsertAll(children.map { it.copy(parentFolderId = folder.parentFolderId) })
+        }
+
+        folderMemberDao.deleteAllForFolder(folderId)
+
+        for (app in appsInFolder) {
+            val otherFolder = folderMemberDao.getMembershipsForApp(app.componentKey).firstOrNull()?.folderId
+            if (otherFolder != null) {
+                appDao.moveAppsToFolderAndEvict(listOf(app.componentKey), otherFolder)
+                folderMemberDao.deleteFromFolder(otherFolder, listOf(app.componentKey))
+            } else {
+                appDao.evictAppsBackToUnsorted(listOf(app.componentKey))
+            }
         }
         homeDao.deleteItemsByRef(folderId)
         folderDao.deleteById(folderId)
@@ -598,6 +672,9 @@ class AppsSyncRepository(
     suspend fun restoreFromBackup(parsed: BackupManager.ParsedBackup) = withContext(Dispatchers.IO) {
         if (parsed.folders.isNotEmpty()) {
             folderDao.upsertAll(parsed.folders)
+        }
+        if (parsed.folderMembers.isNotEmpty()) {
+            folderMemberDao.upsertAll(parsed.folderMembers)
         }
 
         // Restore app folder assignments, notes, aliases, custom labels, dock pins, and web links

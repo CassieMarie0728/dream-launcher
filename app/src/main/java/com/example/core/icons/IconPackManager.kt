@@ -77,6 +77,22 @@ class IconPackManager(private val context: Context) {
         return loadDrawableByName(res, packPackage, drawableName)
     }
 
+    fun listPackDrawables(packPackage: String, limit: Int = 180): List<String> {
+        val res = getPackResources(packPackage) ?: return emptyList()
+        val filter = getOrLoadFilter(packPackage, res)
+        return filter.componentMap.values
+            .asSequence()
+            .filter { it.isNotBlank() }
+            .distinct()
+            .take(limit)
+            .toList()
+    }
+
+    fun loadPackDrawableByName(packPackage: String, drawableName: String): Drawable? {
+        val res = getPackResources(packPackage) ?: return null
+        return loadDrawableByName(res, packPackage, drawableName)
+    }
+
     fun applyPackMaskIfAvailable(
         packPackage: String,
         baseBitmap: Bitmap,

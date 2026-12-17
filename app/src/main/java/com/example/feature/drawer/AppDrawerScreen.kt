@@ -189,11 +189,12 @@ fun AppDrawerScreen(
 
     val filteredFolders by remember(folders, searchQuery) {
         derivedStateOf {
+            val ordered = folders.sortedBy { if (it.parentFolderId == null) 0 else 1 }
             if (searchQuery.isBlank()) {
-                folders
+                ordered
             } else {
                 val q = searchQuery.trim().lowercase()
-                folders.filter { it.name.lowercase().contains(q) }
+                ordered.filter { it.name.lowercase().contains(q) }
             }
         }
     }
@@ -424,9 +425,11 @@ fun AppDrawerScreen(
                     ) { folder ->
                         val appsInFolder = folderAppsMap[folder.folderId] ?: emptyList()
                         val folderAlertCount = appsInFolder.sumOf { appAlertCounts[it.packageName] ?: 0 }
+                        val subCount = folders.count { it.parentFolderId == folder.folderId }
                         FolderIconItem(
                             folder = folder,
                             appsInside = appsInFolder,
+                            subFoldersCount = subCount,
                             iconSizeDp = 64f,
                             labelSizeSp = 12f,
                             showLabel = true,

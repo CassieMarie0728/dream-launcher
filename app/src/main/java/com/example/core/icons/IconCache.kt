@@ -136,6 +136,58 @@ class IconCache(
         }
     }
 
+    suspend fun saveFolderCoverFromUri(folderId: String, uri: Uri): String? = withContext(Dispatchers.IO) {
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            val raw = input.use { BitmapFactory.decodeStream(it) } ?: return@withContext null
+            val scaled = Bitmap.createScaledBitmap(raw, 256, 256, true)
+            val file = File(customIconsDir, "folder_${hashKey(folderId)}_${System.currentTimeMillis()}.png")
+            customIconsDir.listFiles()?.forEach { old ->
+                if (old.name.startsWith("folder_${hashKey(folderId)}_")) old.delete()
+            }
+            saveToDisk(file, scaled)
+            memoryCache.put("folder_cover::${file.absolutePath}", scaled)
+            file.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun loadFolderCoverBitmap(path: String?): Bitmap? = withContext(Dispatchers.IO) {
+        if (path.isNullOrBlank()) return@withContext null
+        val cacheKey = "folder_cover::$path"
+        memoryCache.get(cacheKey)?.let { return@withContext it }
+        try {
+            val file = File(path)
+            if (file.exists()) {
+                val bmp = BitmapFactory.decodeFile(file.absolutePath)
+                if (bmp != null) {
+                    memoryCache.put(cacheKey, bmp)
+                    return@withContext bmp
+                }
+            }
+        } catch (_: Exception) {
+        }
+        null
+    }
+
+    suspend fun listPackDrawables(packPackage: String, limit: Int = 180): List<String> =
+        withContext(Dispatchers.IO) {
+            iconPackManager.listPackDrawables(packPackage, limit)
+        }
+
+    suspend fun loadPackIconBitmap(packSpec: String?): Bitmap? = withContext(Dispatchers.IO) {
+        if (packSpec.isNullOrBlank() || !packSpec.contains("::")) return@withContext null
+        val cacheKey = "pack_icon::$packSpec"
+        memoryCache.get(cacheKey)?.let { return@withContext it }
+        val packPkg = packSpec.substringBefore("::")
+        val drawableName = packSpec.substringAfter("::")
+        val drawable = iconPackManager.loadPackDrawableByName(packPkg, drawableName) ?: return@withContext null
+        val bmp = drawableToBitmap(drawable)
+        memoryCache.put(cacheKey, bmp)
+        bmp
+    }
+
     suspend fun saveCustomWallpaperFromUri(uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
             val input = context.contentResolver.openInputStream(uri) ?: return@withContext null

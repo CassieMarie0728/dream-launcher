@@ -213,6 +213,7 @@ fun MainScreen(viewModel: MainViewModel) {
     var contextualAppAction by remember { mutableStateOf<Pair<AppEntry, HomeItemEntity?>?>(null) }
     var contextualFolderAction by remember { mutableStateOf<Pair<FolderEntity, HomeItemEntity?>?>(null) }
     var showFolderPickerForSingleApp by remember { mutableStateOf(false) }
+    var linkSingleAppInsteadOfMove by remember { mutableStateOf(false) }
 
     // Target empty cell from long press
     var targetedEmptyCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
@@ -600,35 +601,62 @@ fun MainScreen(viewModel: MainViewModel) {
 
             // Folder Content Overlay Dialog
             if (activeFolderOverlay != null) {
-                val folder = activeFolderOverlay!!
-                val appsInside = folderAppsMap[folder.folderId] ?: emptyList()
+                val initial = foldersMap[activeFolderOverlay!!.folderId] ?: activeFolderOverlay!!
 
                 FolderOverlayDialog(
-                    folder = folder,
-                    appsInside = appsInside,
+                    initialFolder = initial,
+                    allFolders = folders,
+                    folderAppsMap = folderAppsMap,
+                    appAlertCounts = appAlertCounts,
+                    badgeMode = NotificationBadgeMode.fromName(gridConfig.badgeMode),
                     isListView = gridConfig.drawerViewMode == "LIST",
                     onToggleViewMode = { viewModel.toggleDrawerViewMode() },
                     onAppClick = { app -> viewModel.launchApp(app) },
-                    onAppReturnToUnsorted = { app ->
-                        viewModel.evictAppsBackToUnsorted(listOf(app.componentKey))
+                    onRemoveAppFromFolder = { app, targetFolder ->
+                        viewModel.removeAppFromFolder(app.componentKey, targetFolder.folderId)
                     },
                     onMoveAppToAnotherFolder = { app ->
                         contextualAppAction = app to null
+                        linkSingleAppInsteadOfMove = false
+                        showFolderPickerForSingleApp = true
+                    },
+                    onLinkAppToAnotherFolder = { app ->
+                        contextualAppAction = app to null
+                        linkSingleAppInsteadOfMove = true
                         showFolderPickerForSingleApp = true
                     },
                     onInspectApp = { app -> activeAppInspector = app },
                     onOpenInspector = { f ->
                         activeFolderOverlay = null
-                        activeFolderInspector = f
+                        activeFolderInspector = foldersMap[f.folderId] ?: f
+                    },
+                    onToggleSortMode = { f, nextSort ->
+                        viewModel.updateFolderSortMode(f, nextSort)
+                    },
+                    onUpdateManualOrder = { f, keys ->
+                        viewModel.updateFolderManualOrder(f, keys)
+                    },
+                    onCreateSubFolder = { parentId, subName ->
+                        viewModel.createSubFolder(parentId, subName)
+                        Toast.makeText(context, "Sub-folder \"$subName\" created", Toast.LENGTH_SHORT).show()
                     },
                     onDismiss = { activeFolderOverlay = null }
                 )
             }
 
             if (activeFolderInspector != null) {
+                val targetFolder = foldersMap[activeFolderInspector!!.folderId] ?: activeFolderInspector!!
                 FolderInspectorSheet(
-                    folder = activeFolderInspector!!,
+                    folder = targetFolder,
+                    allFolders = folders,
+                    appsInside = folderAppsMap[targetFolder.folderId] ?: emptyList(),
+                    installedIconPacks = installedIconPacks,
                     onSave = { updated -> viewModel.updateFolder(updated) },
+                    onCreateIndependentCopy = { source ->
+                        viewModel.createIndependentFolderCopy(source.folderId) { copy ->
+                            Toast.makeText(context, "Created independent copy \"${copy.name}\"", Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onDelete = { f -> viewModel.deleteFolder(f.folderId) },
                     onDismiss = { activeFolderInspector = null }
                 )
@@ -974,6 +1002,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                 tint = BloodOathRed,
                                 title = "Move to Folder & Evict"
                             ) {
+                                linkSingleAppInsteadOfMove = false
                                 showFolderPickerForSingleApp = true
                             }
 
@@ -1055,9 +1084,20 @@ fun MainScreen(viewModel: MainViewModel) {
                             ContextRow(
                                 icon = Icons.Default.Tune,
                                 tint = BloodOathRed,
-                                title = "Customize Folder Style & Grid"
+                                title = "Customize Folder Style & Cover"
                             ) {
                                 activeFolderInspector = folder
+                                contextualFolderAction = null
+                            }
+
+                            ContextRow(
+                                icon = Icons.Default.Add,
+                                tint = AftermathAsh,
+                                title = "Create Independent Copy"
+                            ) {
+                                viewModel.createIndependentFolderCopy(folder.folderId) { copy ->
+                                    Toast.makeText(context, "Created \"${copy.name}\"", Toast.LENGTH_SHORT).show()
+                                }
                                 contextualFolderAction = null
                             }
 
@@ -1134,16 +1174,26 @@ fun MainScreen(viewModel: MainViewModel) {
                     folders = folders,
                     targetKeys = listOf(app.componentKey),
                     onSelectFolder = { folderId ->
-                        viewModel.moveAppsToFolderAndEvict(listOf(app.componentKey), folderId)
+                        if (linkSingleAppInsteadOfMove) {
+                            viewModel.linkAppsToFolder(listOf(app.componentKey), folderId)
+                            Toast.makeText(context, "Linked to folder", Toast.LENGTH_SHORT).show()
+                        } else {
+                            viewModel.moveAppsToFolderAndEvict(listOf(app.componentKey), folderId)
+                        }
                         showFolderPickerForSingleApp = false
+                        linkSingleAppInsteadOfMove = false
                         contextualAppAction = null
                     },
                     onCreateNewFolder = { name ->
                         viewModel.createFolderAndMove(listOf(app.componentKey), name)
                         showFolderPickerForSingleApp = false
+                        linkSingleAppInsteadOfMove = false
                         contextualAppAction = null
                     },
-                    onDismiss = { showFolderPickerForSingleApp = false }
+                    onDismiss = {
+                        showFolderPickerForSingleApp = false
+                        linkSingleAppInsteadOfMove = false
+                    }
                 )
             }
         }

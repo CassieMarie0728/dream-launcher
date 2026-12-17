@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
+import com.example.core.data.local.FolderMemberEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.LauncherDatabase
@@ -25,6 +26,10 @@ import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.WallpaperMode
 import com.example.core.widgets.GridCollisionHelper
+import com.example.feature.folders.FolderCoverCatalog
+import com.example.feature.folders.FolderCoverMode
+import com.example.feature.folders.FolderOpeningStyle
+import com.example.feature.folders.FolderSortMode
 import com.example.notifications.BlackoutNotificationListenerService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -495,5 +500,72 @@ class ExampleRobolectricTest {
     assertEquals(null, counts["com.spotify.music"])
     assertEquals(1, counts["org.thoughtcrime.securesms"])
     assertEquals(null, counts["com.aistudio.blackouthome.vxkzt"])
+  }
+
+  @Test
+  fun `verify folder covers opening styles manual order members and nesting cycle guard`() = runBlocking {
+    val rootFolder = FolderEntity(
+      folderId = "f_root",
+      name = "Root Ops",
+      coverMode = FolderCoverMode.STACKED.id,
+      coverSymbol = "TERMINAL",
+      coverPackIconName = "com.pack.red::ic_ops",
+      backgroundColorHex = "#101720",
+      cornerRadiusDp = 22f,
+      openingStyle = FolderOpeningStyle.FULL_PAGE.id,
+      sortMode = FolderSortMode.MANUAL.id,
+      manualOrderKeys = "pkg.b/act/0,pkg.a/act/0"
+    )
+    val subFolder = FolderEntity(
+      folderId = "f_sub",
+      name = "Sub Ops",
+      parentFolderId = "f_root"
+    )
+    val leafFolder = FolderEntity(
+      folderId = "f_leaf",
+      name = "Leaf Ops",
+      parentFolderId = "f_sub"
+    )
+    val allFolders = listOf(rootFolder, subFolder, leafFolder)
+
+    // Cycle protection: root cannot become a child of itself or its descendants
+    assertTrue(FolderCoverCatalog.wouldCreateCycle("f_root", "f_root", allFolders))
+    assertTrue(FolderCoverCatalog.wouldCreateCycle("f_root", "f_leaf", allFolders))
+    assertFalse(FolderCoverCatalog.wouldCreateCycle("f_leaf", "f_root", allFolders))
+
+    // DAO & Backup round trip for folder styling + independent members
+    db.folderDao().upsertAll(allFolders)
+    val memberDao = db.folderMemberDao()
+    val member = FolderMemberEntity(folderId = "f_sub", componentKey = "pkg.a/act/0", sortOrder = 0)
+    memberDao.upsert(member)
+
+    val loadedMembers = memberDao.getMembersForFolder("f_sub")
+    assertEquals(1, loadedMembers.size)
+    assertEquals("pkg.a/act/0", loadedMembers.first().componentKey)
+
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = allFolders,
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = GridConfig(),
+      themePresetId = "void_black",
+      folderMembers = loadedMembers
+    )
+    val parsed = BackupManager.parseBackup(json)
+    val parsedRoot = parsed.folders.find { it.folderId == "f_root" }
+    assertNotNull(parsedRoot)
+    assertEquals(FolderCoverMode.STACKED.id, parsedRoot?.coverMode)
+    assertEquals("TERMINAL", parsedRoot?.coverSymbol)
+    assertEquals("com.pack.red::ic_ops", parsedRoot?.coverPackIconName)
+    assertEquals("#101720", parsedRoot?.backgroundColorHex)
+    assertEquals(22f, parsedRoot?.cornerRadiusDp)
+    assertEquals(FolderOpeningStyle.FULL_PAGE.id, parsedRoot?.openingStyle)
+    assertEquals(FolderSortMode.MANUAL.id, parsedRoot?.sortMode)
+    assertEquals("pkg.b/act/0,pkg.a/act/0", parsedRoot?.manualOrderKeys)
+    assertEquals("f_root", parsed.folders.find { it.folderId == "f_sub" }?.parentFolderId)
+    assertEquals(1, parsed.folderMembers.size)
+    assertEquals("pkg.a/act/0", parsed.folderMembers.first().componentKey)
   }
 }

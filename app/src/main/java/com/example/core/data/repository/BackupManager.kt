@@ -2,6 +2,7 @@ package com.example.core.data.repository
 
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
+import com.example.core.data.local.FolderMemberEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.ShelfItemEntity
@@ -33,7 +34,8 @@ object BackupManager {
         homeItems: List<HomeItemEntity>,
         shelfItems: List<ShelfItemEntity>,
         gridConfig: GridConfig,
-        themePresetId: String
+        themePresetId: String,
+        folderMembers: List<FolderMemberEntity> = emptyList()
     ): String {
         val root = JSONObject()
         root.put("version", BACKUP_VERSION)
@@ -92,9 +94,27 @@ object BackupManager {
                 put("blurEnabled", f.blurEnabled)
                 put("innerColumns", f.innerColumns)
                 put("showLabelsInside", f.showLabelsInside)
+                put("coverMode", f.coverMode)
+                put("coverSymbol", f.coverSymbol ?: JSONObject.NULL)
+                put("coverPackIconName", f.coverPackIconName ?: JSONObject.NULL)
+                put("cornerRadiusDp", f.cornerRadiusDp.toDouble())
+                put("openingStyle", f.openingStyle)
+                put("sortMode", f.sortMode)
+                put("manualOrderKeys", f.manualOrderKeys ?: JSONObject.NULL)
+                put("parentFolderId", f.parentFolderId ?: JSONObject.NULL)
             })
         }
         root.put("folders", foldersArr)
+
+        val membersArr = JSONArray()
+        folderMembers.forEach { m ->
+            membersArr.put(JSONObject().apply {
+                put("folderId", m.folderId)
+                put("componentKey", m.componentKey)
+                put("sortOrder", m.sortOrder)
+            })
+        }
+        root.put("folderMembers", membersArr)
 
         // Customized / Assigned Apps & Web Links
         val appsArr = JSONArray()
@@ -224,7 +244,8 @@ object BackupManager {
         val appRecords: List<AppEntry>,
         val pages: List<HomePageEntity>,
         val homeItems: List<HomeItemEntity>,
-        val shelfItems: List<ShelfItemEntity>
+        val shelfItems: List<ShelfItemEntity>,
+        val folderMembers: List<FolderMemberEntity> = emptyList()
     )
 
     fun parseBackup(jsonString: String): ParsedBackup {
@@ -283,7 +304,28 @@ object BackupManager {
                     bgOpacity = f.optDouble("bgOpacity", 0.88).toFloat(),
                     blurEnabled = f.optBoolean("blurEnabled", true),
                     innerColumns = f.optInt("innerColumns", 4),
-                    showLabelsInside = f.optBoolean("showLabelsInside", true)
+                    showLabelsInside = f.optBoolean("showLabelsInside", true),
+                    coverMode = f.optString("coverMode", "GRID_2X2"),
+                    coverSymbol = f.optString("coverSymbol").takeIf { it.isNotBlank() && it != "null" },
+                    coverPackIconName = f.optString("coverPackIconName").takeIf { it.isNotBlank() && it != "null" },
+                    cornerRadiusDp = f.optDouble("cornerRadiusDp", 14.0).toFloat(),
+                    openingStyle = f.optString("openingStyle", "CARD"),
+                    sortMode = f.optString("sortMode", "ALPHABETICAL"),
+                    manualOrderKeys = f.optString("manualOrderKeys").takeIf { it.isNotBlank() && it != "null" },
+                    parentFolderId = f.optString("parentFolderId").takeIf { it.isNotBlank() && it != "null" }
+                )
+            )
+        }
+
+        val folderMembers = mutableListOf<FolderMemberEntity>()
+        val membersArr = root.optJSONArray("folderMembers") ?: JSONArray()
+        for (i in 0 until membersArr.length()) {
+            val m = membersArr.getJSONObject(i)
+            folderMembers.add(
+                FolderMemberEntity(
+                    folderId = m.getString("folderId"),
+                    componentKey = m.getString("componentKey"),
+                    sortOrder = m.optInt("sortOrder", i)
                 )
             )
         }
@@ -376,7 +418,8 @@ object BackupManager {
             appRecords = appRecords,
             pages = pages,
             homeItems = homeItems,
-            shelfItems = shelfItems
+            shelfItems = shelfItems,
+            folderMembers = folderMembers
         )
     }
 }

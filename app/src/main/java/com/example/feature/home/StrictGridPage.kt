@@ -409,9 +409,11 @@ fun StrictGridPage(
                         if (folder != null) {
                             val appsInFolder = folderAppsMap[folder.folderId] ?: emptyList()
                             val folderAlertCount = appsInFolder.sumOf { appAlertCounts[it.packageName] ?: 0 }
+                            val subCount = foldersMap.values.count { it.parentFolderId == folder.folderId }
                             FolderIconItem(
                                 folder = folder,
                                 appsInside = appsInFolder,
+                                subFoldersCount = subCount,
                                 iconSizeDp = config.iconSizeDp,
                                 labelSizeSp = config.labelSizeSp,
                                 showLabel = config.showHomeLabels,
