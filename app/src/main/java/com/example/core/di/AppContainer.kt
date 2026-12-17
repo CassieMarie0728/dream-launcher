@@ -1,0 +1,30 @@
+package com.example.core.di
+
+import android.content.Context
+import com.example.core.data.local.LauncherDatabase
+import com.example.core.data.preferences.SettingsDataStore
+import com.example.core.data.repository.AppsSyncRepository
+import com.example.core.icons.IconCache
+
+class AppContainer(private val context: Context) {
+    val database: LauncherDatabase by lazy {
+        LauncherDatabase.getInstance(context)
+    }
+
+    val iconCache: IconCache by lazy {
+        IconCache(context)
+    }
+
+    val settingsDataStore: SettingsDataStore by lazy {
+        SettingsDataStore(context)
+    }
+
+    val appsSyncRepository: AppsSyncRepository by lazy {
+        AppsSyncRepository(
+            context = context,
+            appDao = database.appDao(),
+            folderDao = database.folderDao(),
+            homeDao = database.homeDao()
+        )
+    }
+}

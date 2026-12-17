@@ -1,0 +1,25 @@
+package com.example.core.data.local
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "apps")
+data class AppEntry(
+    @PrimaryKey val componentKey: String, // "pkg/activity/userSerial"
+    val packageName: String,
+    val activityName: String,
+    val userSerial: Long = 0L,
+    val label: String,
+    val labelLower: String, // pre-lowercased for instant search
+    val isPwaOrShortcut: Boolean = false,
+    val shortcutId: String? = null,
+    val customLabel: String? = null,
+    val customIconUri: String? = null,
+    val folderId: String? = null,
+    val isEvictedFromMainDrawer: Boolean = false, // true once placed in a folder
+    val isHidden: Boolean = false,
+    val lastInstalledAt: Long = 0L,
+    val usageCount: Int = 0,
+    val pinnedToDock: Boolean = false,
+    val dockOrder: Int = -1
+)

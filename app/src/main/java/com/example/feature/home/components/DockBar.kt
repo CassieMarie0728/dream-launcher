@@ -1,0 +1,101 @@
+package com.example.feature.home.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.example.core.data.local.AppEntry
+import com.example.ui.theme.BloodOathRed
+import com.example.ui.theme.DarkTitaniumSurface
+import com.example.ui.theme.GhostSkinWhite
+import com.example.ui.theme.GunmetalGray
+
+@Composable
+fun DockBar(
+    dockApps: List<AppEntry>,
+    iconSizeDp: Float = 48f,
+    onAppClick: (AppEntry) -> Unit,
+    onAppLongClick: (AppEntry) -> Unit,
+    onOpenDrawer: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(CutCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        DarkTitaniumSurface.copy(alpha = 0.90f),
+                        Color(0xFF0B0F0F).copy(alpha = 0.95f)
+                    )
+                )
+            )
+            .border(1.dp, GunmetalGray.copy(alpha = 0.6f), CutCornerShape(16.dp))
+            .padding(vertical = 6.dp, horizontal = 8.dp)
+            .testTag("home_dock_bar")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Render up to 4 pinned dock apps
+            dockApps.take(4).forEach { app ->
+                Box(
+                    modifier = Modifier.size(54.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppIconItem(
+                        app = app,
+                        iconSizeDp = iconSizeDp,
+                        showLabel = false,
+                        onClick = { onAppClick(app) },
+                        onLongClick = { onAppLongClick(app) }
+                    )
+                }
+            }
+
+            // Always present Drawer Button
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(CutCornerShape(10.dp))
+                    .background(BloodOathRed.copy(alpha = 0.22f))
+                    .border(1.dp, BloodOathRed.copy(alpha = 0.8f), CutCornerShape(10.dp))
+                    .clickable(onClick = onOpenDrawer)
+                    .testTag("dock_drawer_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Apps,
+                    contentDescription = "Open App Drawer",
+                    tint = GhostSkinWhite,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+        }
+    }
+}

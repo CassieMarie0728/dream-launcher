@@ -1,0 +1,64 @@
+package com.example.core.data.local
+
+import androidx.room.Dao
+import androidx.room.Query
+import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface AppDao {
+    // Default drawer view: sorted apps vanish from here immediately
+    @Query("SELECT * FROM apps WHERE isEvictedFromMainDrawer = 0 AND isHidden = 0 ORDER BY labelLower ASC")
+    fun observeUnsortedApps(): Flow<List<AppEntry>>
+
+    // Toggleable full list for sanity checks or finding anything fast
+    @Query("SELECT * FROM apps WHERE isHidden = 0 ORDER BY labelLower ASC")
+    fun observeAllApps(): Flow<List<AppEntry>>
+
+    @Query("SELECT * FROM apps WHERE folderId = :folderId AND isHidden = 0 ORDER BY labelLower ASC")
+    fun observeAppsInFolder(folderId: String): Flow<List<AppEntry>>
+
+    @Query("SELECT * FROM apps WHERE pinnedToDock = 1 AND isHidden = 0 ORDER BY dockOrder ASC")
+    fun observeDockApps(): Flow<List<AppEntry>>
+
+    // Bulk move + instant eviction in one SQL statement
+    @Query("UPDATE apps SET folderId = :folderId, isEvictedFromMainDrawer = 1 WHERE componentKey IN (:keys)")
+    suspend fun moveAppsToFolderAndEvict(keys: List<String>, folderId: String)
+
+    // One-tap return to Unsorted
+    @Query("UPDATE apps SET folderId = NULL, isEvictedFromMainDrawer = 0 WHERE componentKey IN (:keys)")
+    suspend fun evictAppsBackToUnsorted(keys: List<String>)
+
+    @Query("UPDATE apps SET pinnedToDock = :pinned, dockOrder = :order WHERE componentKey = :key")
+    suspend fun updateDockStatus(key: String, pinned: Boolean, order: Int)
+
+    @Query("UPDATE apps SET usageCount = usageCount + 1 WHERE componentKey = :key")
+    suspend fun incrementUsage(key: String)
+
+    @Query("UPDATE apps SET customLabel = :label WHERE componentKey = :key")
+    suspend fun updateCustomLabel(key: String, label: String?)
+
+    @Query("SELECT COUNT(*) FROM apps WHERE isHidden = 0")
+    fun observeTotalAppsCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM apps WHERE isEvictedFromMainDrawer = 0 AND isHidden = 0")
+    fun observeUnsortedAppsCount(): Flow<Int>
+
+    @Query("SELECT * FROM apps WHERE componentKey = :key LIMIT 1")
+    suspend fun getByKey(key: String): AppEntry?
+
+    @Query("SELECT * FROM apps WHERE componentKey IN (:keys)")
+    suspend fun getByKeys(keys: List<String>): List<AppEntry>
+
+    @Upsert
+    suspend fun upsertAll(entries: List<AppEntry>)
+
+    @Upsert
+    suspend fun upsert(entry: AppEntry)
+
+    @Query("DELETE FROM apps WHERE componentKey = :componentKey")
+    suspend fun deleteByKey(componentKey: String)
+
+    @Query("DELETE FROM apps")
+    suspend fun deleteAll()
+}
