@@ -29,6 +29,7 @@ jobs:
           project-path: .
           gradle-task: assembleDebug
           output-path: app-debug.apk
+          ruby-version: '3.3'
           bundler-version: '2.7.2'
 
       - name: Upload debug APK
