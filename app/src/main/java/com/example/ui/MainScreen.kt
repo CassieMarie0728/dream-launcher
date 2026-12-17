@@ -1,6 +1,13 @@
 package com.example.ui
 
+import android.app.Activity
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,7 +23,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,23 +30,27 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.SwipeUp
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +60,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -57,7 +68,11 @@ import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.HomeItemEntity
+import com.example.core.theme.HomeGestureAction
+import com.example.feature.apps.AppInspectorSheet
+import com.example.feature.apps.SwipeUpActionPickerDialog
 import com.example.feature.drawer.AppDrawerScreen
+import com.example.feature.drawer.DrawerTab
 import com.example.feature.drawer.FolderPickerModal
 import com.example.feature.folders.FolderInspectorSheet
 import com.example.feature.folders.FolderOverlayDialog
@@ -66,6 +81,10 @@ import com.example.feature.home.components.DockBar
 import com.example.feature.pages.PageManagerSheet
 import com.example.feature.quickmenu.HomeQuickMenuSheet
 import com.example.feature.settings.SettingsScreen
+import com.example.feature.shelf.HomeShelfScreen
+import com.example.feature.weblinks.WebLinkCreatorDialog
+import com.example.feature.widgets.WidgetPickerSheet
+import com.example.feature.widgets.WidgetResizeDialog
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BlackoutHomeTheme
 import com.example.ui.theme.BloodOathRed
@@ -78,6 +97,9 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen(viewModel: MainViewModel) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+
     val themePreset by viewModel.themePreset.collectAsState()
     val gridConfig by viewModel.gridConfig.collectAsState()
     val unsortedApps by viewModel.unsortedApps.collectAsState()
@@ -86,33 +108,114 @@ fun MainScreen(viewModel: MainViewModel) {
     val folders by viewModel.folders.collectAsState()
     val homePages by viewModel.homePages.collectAsState()
     val allHomeItems by viewModel.allHomeItems.collectAsState()
+    val shelfItems by viewModel.shelfItems.collectAsState()
     val totalAppsCount by viewModel.totalAppsCount.collectAsState()
     val unsortedAppsCount by viewModel.unsortedAppsCount.collectAsState()
     val folderAppsMap by viewModel.folderAppsMap.collectAsState()
+    val lastUndoAction by viewModel.lastUndoAction.collectAsState()
 
     val appsMap = remember(allApps) { allApps.associateBy { it.componentKey } }
     val foldersMap = remember(folders) { folders.associateBy { it.folderId } }
 
     val coroutineScope = rememberCoroutineScope()
+    val defaultPageIndex = remember(homePages) {
+        homePages.indexOfFirst { it.isDefaultLanding }.takeIf { it >= 0 } ?: 0
+    }
     val pagerState = rememberPagerState(
-        initialPage = 0,
+        initialPage = defaultPageIndex,
         pageCount = { homePages.size.coerceAtLeast(1) }
     )
 
+    var didInitPage by remember { mutableStateOf(false) }
+    LaunchedEffect(homePages.size) {
+        if (!didInitPage && homePages.isNotEmpty()) {
+            didInitPage = true
+            if (defaultPageIndex in homePages.indices) {
+                pagerState.scrollToPage(defaultPageIndex)
+            }
+        }
+    }
+
+    // Bind permission launcher for native Android widgets
+    val widgetBindLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        viewModel.handleWidgetBindPermissionResult(
+            granted = result.resultCode == Activity.RESULT_OK,
+            activity = activity
+        )
+    }
+
     // UI state sheets
     var isDrawerOpen by remember { mutableStateOf(false) }
+    var drawerInitialTab by remember { mutableStateOf(DrawerTab.UNSORTED) }
+    var drawerFocusSearch by remember { mutableStateOf(false) }
+    var isShelfOpen by remember { mutableStateOf(false) }
     var activeFolderOverlay by remember { mutableStateOf<FolderEntity?>(null) }
     var activeFolderInspector by remember { mutableStateOf<FolderEntity?>(null) }
+    var activeAppInspector by remember { mutableStateOf<AppEntry?>(null) }
     var isQuickMenuOpen by remember { mutableStateOf(false) }
     var isPageManagerOpen by remember { mutableStateOf(false) }
     var isSettingsOpen by remember { mutableStateOf(false) }
 
-    // Contextual App Actions Bottom Sheet
-    var contextualAppAction by remember { mutableStateOf<AppEntry?>(null) }
+    // Rearrange / Drag-and-drop & Swipe-Up action states
+    var isRearrangeMode by remember { mutableStateOf(false) }
+    var isDraggingHomeItem by remember { mutableStateOf(false) }
+    var activeSwipeUpPickerItem by remember { mutableStateOf<HomeItemEntity?>(null) }
+
+    LaunchedEffect(gridConfig.isLayoutLocked) {
+        if (gridConfig.isLayoutLocked && isRearrangeMode) {
+            isRearrangeMode = false
+            isDraggingHomeItem = false
+        }
+    }
+
+    BackHandler(enabled = isRearrangeMode) {
+        isRearrangeMode = false
+        isDraggingHomeItem = false
+    }
+
+    // Widget sheets
+    var isWidgetPickerOpen by remember { mutableStateOf(false) }
+    var replacingWidgetItem by remember { mutableStateOf<HomeItemEntity?>(null) }
+    var activeWidgetResizeItem by remember { mutableStateOf<HomeItemEntity?>(null) }
+
+    // Web link creator state
+    var showWebLinkCreator by remember { mutableStateOf(false) }
+    var webLinkInitialTitle by remember { mutableStateOf("") }
+    var webLinkInitialUrl by remember { mutableStateOf("") }
+
+    // Contextual App / HomeItem Actions Bottom Sheet
+    var contextualAppAction by remember { mutableStateOf<Pair<AppEntry, HomeItemEntity?>?>(null) }
+    var contextualFolderAction by remember { mutableStateOf<Pair<FolderEntity, HomeItemEntity?>?>(null) }
     var showFolderPickerForSingleApp by remember { mutableStateOf(false) }
 
     // Target empty cell from long press
     var targetedEmptyCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    fun executeHomeGesture(action: HomeGestureAction) {
+        when (action) {
+            HomeGestureAction.NONE -> {}
+            HomeGestureAction.OPEN_DRAWER -> {
+                drawerInitialTab = DrawerTab.UNSORTED
+                drawerFocusSearch = false
+                isDrawerOpen = true
+            }
+            HomeGestureAction.OPEN_DRAWER_SEARCH -> {
+                drawerInitialTab = DrawerTab.ALL
+                drawerFocusSearch = true
+                isDrawerOpen = true
+            }
+            HomeGestureAction.OPEN_SHELF -> isShelfOpen = true
+            HomeGestureAction.OPEN_QUICK_MENU -> isQuickMenuOpen = true
+            HomeGestureAction.OPEN_PAGE_MANAGER -> isPageManagerOpen = true
+            HomeGestureAction.OPEN_SETTINGS -> isSettingsOpen = true
+            HomeGestureAction.TOGGLE_LAYOUT_LOCK -> viewModel.toggleLayoutLocked()
+        }
+    }
+
+    val drawerEnter = if (gridConfig.reducedMotion) EnterTransition.None else (slideInVertically(initialOffsetY = { it }) + fadeIn())
+    val drawerExit = if (gridConfig.reducedMotion) ExitTransition.None else (slideOutVertically(targetOffsetY = { it }) + fadeOut())
 
     BlackoutHomeTheme(preset = themePreset) {
         Box(
@@ -121,7 +224,6 @@ fun MainScreen(viewModel: MainViewModel) {
                 .background(parseHexColor(themePreset.bgHex, VoidBlack))
                 .testTag("blackout_home_root")
         ) {
-            // Optional Subtle Texture Overlay (Grunge Metal / Static Grain)
             if (themePreset.textureOverlay != "NONE") {
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val step = if (themePreset.textureOverlay == "STATIC_GRAIN") 6f else 18f
@@ -141,21 +243,27 @@ fun MainScreen(viewModel: MainViewModel) {
                 }
             }
 
-            // Main Home Screen Layout
+            if (gridConfig.wallpaperDimAlpha > 0.01f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = gridConfig.wallpaperDimAlpha))
+                )
+            }
+
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
-                // Top Indicator row if multiple pages
-                if (homePages.size > 1) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 2.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 2.dp, start = 16.dp, end = 16.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (homePages.size > 1) {
                         homePages.indices.forEach { index ->
                             val isSelected = pagerState.currentPage == index
                             Box(
@@ -170,11 +278,60 @@ fun MainScreen(viewModel: MainViewModel) {
                             )
                         }
                     }
+                    if (gridConfig.isLayoutLocked) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = Icons.Default.Lock,
+                            contentDescription = "Layout Locked",
+                            tint = BloodOathRed.copy(alpha = 0.7f),
+                            modifier = Modifier.size(12.dp)
+                        )
+                    }
                 }
 
-                // Horizontal Pager with Strict Grid Math
+                AnimatedVisibility(visible = isRearrangeMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                            .clip(CutCornerShape(8.dp))
+                            .background(DarkTitaniumSurface.copy(alpha = 0.92f))
+                            .border(1.dp, BloodOathRed, CutCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "REARRANGE GRID MODE",
+                                color = GhostSkinWhite,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                text = "Drag icons, folders, or widgets to move or swap",
+                                color = AftermathAsh,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Button(
+                            onClick = {
+                                isRearrangeMode = false
+                                isDraggingHomeItem = false
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                            shape = CutCornerShape(6.dp)
+                        ) {
+                            Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("DONE", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
                 HorizontalPager(
                     state = pagerState,
+                    userScrollEnabled = !isDraggingHomeItem,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -190,15 +347,45 @@ fun MainScreen(viewModel: MainViewModel) {
                             foldersMap = foldersMap,
                             folderAppsMap = folderAppsMap,
                             config = gridConfig,
+                            isRearrangeMode = isRearrangeMode,
+                            onDraggingChanged = { dragging -> isDraggingHomeItem = dragging },
+                            onMoveOrSwapItem = { source, row, col ->
+                                viewModel.moveOrSwapHomeItem(source, row, col)
+                            },
+                            onSwipeUpItem = { item ->
+                                viewModel.triggerHomeItemSwipeUp(item)
+                            },
+                            onHomeSwipeUp = {
+                                executeHomeGesture(HomeGestureAction.fromName(gridConfig.swipeUpGesture))
+                            },
+                            onHomeSwipeDown = {
+                                executeHomeGesture(HomeGestureAction.fromName(gridConfig.swipeDownGesture))
+                            },
+                            onHomeDoubleTap = {
+                                executeHomeGesture(HomeGestureAction.fromName(gridConfig.doubleTapGesture))
+                            },
                             onAppClick = { app -> viewModel.launchApp(app) },
-                            onAppLongClick = { app -> contextualAppAction = app },
+                            onAppHomeItemLongClick = { homeItem, app ->
+                                contextualAppAction = app to homeItem
+                            },
                             onFolderClick = { folder -> activeFolderOverlay = folder },
-                            onFolderLongClick = { folder -> activeFolderInspector = folder },
-                            onItemLongClick = { item ->
-                                val app = appsMap[item.refId]
-                                if (app != null) contextualAppAction = app
+                            onFolderHomeItemLongClick = { homeItem, folder ->
+                                contextualFolderAction = folder to homeItem
                             },
                             onClockClick = { viewModel.cycleClockStyle() },
+                            onWidgetLongClick = { homeItem ->
+                                if (!gridConfig.isLayoutLocked) {
+                                    activeWidgetResizeItem = homeItem
+                                } else {
+                                    Toast.makeText(context, "Home layout is locked", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onRebindWidgetClick = { homeItem ->
+                                if (!gridConfig.isLayoutLocked) {
+                                    replacingWidgetItem = homeItem
+                                    isWidgetPickerOpen = true
+                                }
+                            },
                             onEmptyCellLongClick = { row, col ->
                                 targetedEmptyCell = row to col
                                 isQuickMenuOpen = true
@@ -207,14 +394,19 @@ fun MainScreen(viewModel: MainViewModel) {
                     }
                 }
 
-                // Dock Bar
                 if (gridConfig.showDock) {
                     DockBar(
                         dockApps = dockApps,
                         iconSizeDp = gridConfig.iconSizeDp.coerceAtMost(50f),
+                        shelfCount = shelfItems.size,
                         onAppClick = { app -> viewModel.launchApp(app) },
-                        onAppLongClick = { app -> contextualAppAction = app },
-                        onOpenDrawer = { isDrawerOpen = true }
+                        onAppLongClick = { app -> contextualAppAction = app to null },
+                        onOpenShelf = { isShelfOpen = true },
+                        onOpenDrawer = {
+                            drawerInitialTab = DrawerTab.UNSORTED
+                            drawerFocusSearch = false
+                            isDrawerOpen = true
+                        }
                     )
                 }
             }
@@ -222,21 +414,31 @@ fun MainScreen(viewModel: MainViewModel) {
             // App Drawer Overlay Screen
             AnimatedVisibility(
                 visible = isDrawerOpen,
-                enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-                exit = slideOutVertically(targetOffsetY = { it }) + fadeOut()
+                enter = drawerEnter,
+                exit = drawerExit
             ) {
                 AppDrawerScreen(
                     unsortedApps = unsortedApps,
                     allApps = allApps,
                     folders = folders,
                     folderAppsMap = folderAppsMap,
+                    gridConfig = gridConfig,
+                    lastUndoAction = lastUndoAction,
+                    onToggleViewMode = { viewModel.toggleDrawerViewMode() },
+                    onUndo = { viewModel.performUndo() },
+                    onDismissUndo = { viewModel.dismissUndo() },
+                    onOpenWebLinkCreator = {
+                        webLinkInitialTitle = ""
+                        webLinkInitialUrl = ""
+                        showWebLinkCreator = true
+                    },
                     onAppClick = { app ->
                         viewModel.launchApp(app)
                         isDrawerOpen = false
                     },
-                    onAppLongClick = { app -> contextualAppAction = app },
+                    onAppLongClick = { app -> contextualAppAction = app to null },
                     onFolderClick = { folder -> activeFolderOverlay = folder },
-                    onFolderLongClick = { folder -> activeFolderInspector = folder },
+                    onFolderLongClick = { folder -> contextualFolderAction = folder to null },
                     onMoveAppsToFolder = { keys, folderId ->
                         viewModel.moveAppsToFolderAndEvict(keys, folderId)
                     },
@@ -246,7 +448,34 @@ fun MainScreen(viewModel: MainViewModel) {
                     onCreateFolderAndMove = { keys, folderName ->
                         viewModel.createFolderAndMove(keys, folderName)
                     },
-                    onCloseDrawer = { isDrawerOpen = false }
+                    onCloseDrawer = {
+                        isDrawerOpen = false
+                        drawerFocusSearch = false
+                    },
+                    initialTab = drawerInitialTab,
+                    focusSearchOnOpen = drawerFocusSearch
+                )
+            }
+
+            // Home Shelf Screen
+            AnimatedVisibility(
+                visible = isShelfOpen,
+                enter = drawerEnter,
+                exit = drawerExit
+            ) {
+                HomeShelfScreen(
+                    items = shelfItems,
+                    onAddShelfItem = { title, content, url -> viewModel.addShelfItem(title, content, url) },
+                    onTogglePin = { item -> viewModel.toggleShelfPin(item) },
+                    onArchive = { id -> viewModel.archiveShelfItem(id) },
+                    onDelete = { id -> viewModel.deleteShelfItem(id) },
+                    onOpenUrl = { url -> viewModel.openUrl(url) },
+                    onPromoteUrlToLink = { title, url ->
+                        webLinkInitialTitle = title
+                        webLinkInitialUrl = url
+                        showWebLinkCreator = true
+                    },
+                    onClose = { isShelfOpen = false }
                 )
             }
 
@@ -258,14 +487,17 @@ fun MainScreen(viewModel: MainViewModel) {
                 FolderOverlayDialog(
                     folder = folder,
                     appsInside = appsInside,
+                    isListView = gridConfig.drawerViewMode == "LIST",
+                    onToggleViewMode = { viewModel.toggleDrawerViewMode() },
                     onAppClick = { app -> viewModel.launchApp(app) },
                     onAppReturnToUnsorted = { app ->
                         viewModel.evictAppsBackToUnsorted(listOf(app.componentKey))
                     },
                     onMoveAppToAnotherFolder = { app ->
-                        contextualAppAction = app
+                        contextualAppAction = app to null
                         showFolderPickerForSingleApp = true
                     },
+                    onInspectApp = { app -> activeAppInspector = app },
                     onOpenInspector = { f ->
                         activeFolderOverlay = null
                         activeFolderInspector = f
@@ -274,7 +506,6 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
 
-            // Folder Style Inspector Sheet
             if (activeFolderInspector != null) {
                 FolderInspectorSheet(
                     folder = activeFolderInspector!!,
@@ -284,12 +515,151 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
 
-            // Quick Menu Sheet
+            if (activeAppInspector != null) {
+                val target = activeAppInspector!!
+                AppInspectorSheet(
+                    app = target,
+                    onSave = { customLabel, notes, aliases, customIconUri ->
+                        viewModel.updateAppMetadata(
+                            componentKey = target.componentKey,
+                            customLabel = customLabel,
+                            notes = notes,
+                            aliases = aliases,
+                            customIconUri = customIconUri
+                        )
+                    },
+                    onDismiss = { activeAppInspector = null }
+                )
+            }
+
+            if (showWebLinkCreator) {
+                WebLinkCreatorDialog(
+                    folders = folders,
+                    initialTitle = webLinkInitialTitle,
+                    initialUrl = webLinkInitialUrl,
+                    onCreateWebLink = { title, url, folderId, pinToHome ->
+                        val curPage = if (pinToHome) homePages.getOrNull(pagerState.currentPage) else null
+                        val cell = targetedEmptyCell ?: (3 to 0)
+                        viewModel.createWebLink(
+                            title = title,
+                            url = url,
+                            folderId = folderId,
+                            pageIdToPlace = curPage?.pageId,
+                            row = cell.first,
+                            col = cell.second
+                        )
+                    },
+                    onDismiss = { showWebLinkCreator = false }
+                )
+            }
+
+            // Android Widget Picker Sheet
+            if (isWidgetPickerOpen) {
+                val currentPage = homePages.getOrNull(pagerState.currentPage)
+                WidgetPickerSheet(
+                    gridConfig = gridConfig,
+                    onPickBuiltInClock = {
+                        if (currentPage != null) {
+                            val cell = targetedEmptyCell ?: (0 to 0)
+                            val placed = viewModel.placeBuiltInClockOnPage(currentPage.pageId, cell.first, cell.second)
+                            if (!placed) {
+                                Toast.makeText(context, "Not enough free grid space on this page", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        replacingWidgetItem = null
+                    },
+                    onPickAndroidWidget = { providerInfo ->
+                        if (currentPage != null) {
+                            val cell = targetedEmptyCell ?: (0 to 0)
+                            val pending = viewModel.prepareNativeWidgetPlacement(
+                                providerInfo = providerInfo,
+                                pageId = currentPage.pageId,
+                                preferredRow = cell.first,
+                                preferredCol = cell.second,
+                                replacingItem = replacingWidgetItem
+                            )
+                            if (pending == null) {
+                                Toast.makeText(context, "No free space on this page for that widget", Toast.LENGTH_SHORT).show()
+                            } else {
+                                val allowed = viewModel.widgetManager.tryBindWidget(
+                                    pending.appWidgetId,
+                                    providerInfo.provider
+                                )
+                                if (allowed) {
+                                    viewModel.proceedAfterWidgetBound(pending, activity)
+                                } else {
+                                    val bindIntent = viewModel.widgetManager.createBindIntent(
+                                        pending.appWidgetId,
+                                        providerInfo.provider
+                                    )
+                                    widgetBindLauncher.launch(bindIntent)
+                                }
+                            }
+                        }
+                        replacingWidgetItem = null
+                    },
+                    onDismiss = {
+                        isWidgetPickerOpen = false
+                        replacingWidgetItem = null
+                    }
+                )
+            }
+
+            // Widget Resize, Move & Remove Dialog
+            if (activeWidgetResizeItem != null) {
+                val widgetItem = activeWidgetResizeItem!!
+                val itemsOnPage = allHomeItems.filter { it.pageId == widgetItem.pageId }
+                val nativeWidgetId = widgetItem.refId.toIntOrNull() ?: -1
+                val providerInfo = if (widgetItem.itemType == "WIDGET" && nativeWidgetId > 0) {
+                    viewModel.widgetManager.getAppWidgetInfo(nativeWidgetId)
+                } else null
+
+                WidgetResizeDialog(
+                    widgetItem = widgetItem,
+                    itemsOnPage = itemsOnPage,
+                    gridConfig = gridConfig,
+                    hasConfigureActivity = providerInfo?.configure != null,
+                    onSaveGeometry = { updated -> viewModel.updateHomeItemGeometry(updated) },
+                    onReconfigureWidget = {
+                        if (nativeWidgetId > 0) {
+                            viewModel.reconfigureExistingWidget(nativeWidgetId, activity)
+                        }
+                    },
+                    onCycleClockStyle = { viewModel.cycleClockStyle() },
+                    onRemoveWidget = { viewModel.removeWidgetItem(widgetItem) },
+                    onDismiss = { activeWidgetResizeItem = null }
+                )
+            }
+
             if (isQuickMenuOpen) {
                 HomeQuickMenuSheet(
-                    onAddWidgetClock = { viewModel.cycleClockStyle() },
+                    isLayoutLocked = gridConfig.isLayoutLocked,
+                    isRearrangeMode = isRearrangeMode,
+                    onToggleLayoutLocked = { viewModel.toggleLayoutLocked() },
+                    onToggleRearrangeMode = {
+                        if (gridConfig.isLayoutLocked) {
+                            viewModel.toggleLayoutLocked()
+                            isRearrangeMode = true
+                        } else {
+                            isRearrangeMode = !isRearrangeMode
+                        }
+                    },
+                    onOpenShelf = { isShelfOpen = true },
+                    onAddWebLink = {
+                        webLinkInitialTitle = ""
+                        webLinkInitialUrl = ""
+                        showWebLinkCreator = true
+                    },
+                    onAddWidgetClock = {
+                        replacingWidgetItem = null
+                        isWidgetPickerOpen = true
+                    },
                     onManagePages = { isPageManagerOpen = true },
-                    onOpenFolders = { isDrawerOpen = true },
+                    onOpenFolders = {
+                        drawerInitialTab = DrawerTab.FOLDERS
+                        drawerFocusSearch = false
+                        isDrawerOpen = true
+                    },
                     onOpenThemes = { isSettingsOpen = true },
                     onOpenGridTuning = { isSettingsOpen = true },
                     onOpenSettings = { isSettingsOpen = true },
@@ -297,7 +667,6 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
 
-            // Page Manager Sheet
             if (isPageManagerOpen) {
                 PageManagerSheet(
                     pages = homePages,
@@ -307,12 +676,13 @@ fun MainScreen(viewModel: MainViewModel) {
                         coroutineScope.launch { pagerState.animateScrollToPage(index) }
                     },
                     onAddPage = { viewModel.addHomePage() },
-                    onDeletePage = { id -> viewModel.deleteHomePage(id) },
+                    onMovePage = { id, delta -> viewModel.moveHomePage(id, delta) },
+                    onSetDefaultLanding = { id -> viewModel.setDefaultLandingPage(id) },
+                    onDeletePage = { id, migrate -> viewModel.deleteHomePage(id, migrate) },
                     onDismiss = { isPageManagerOpen = false }
                 )
             }
 
-            // Full Settings Screen
             if (isSettingsOpen) {
                 SettingsScreen(
                     currentTheme = themePreset,
@@ -328,13 +698,15 @@ fun MainScreen(viewModel: MainViewModel) {
                     onSeedStressApps = { viewModel.seedStressTestApps() },
                     onClearStressApps = { viewModel.clearStressTestApps() },
                     onClearIconCache = { viewModel.clearIconCache() },
+                    onGenerateBackupJson = { viewModel.generateBackupJson() },
+                    onInspectBackupJson = { json -> viewModel.inspectBackupJson(json) },
+                    onApplyBackupJson = { json -> viewModel.applyBackupJson(json) },
                     onClose = { isSettingsOpen = false }
                 )
             }
 
-            // Contextual Single-App Action Sheet
-            if (contextualAppAction != null) {
-                val app = contextualAppAction!!
+            if (contextualAppAction != null && !showFolderPickerForSingleApp) {
+                val (app, homeItem) = contextualAppAction!!
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -353,24 +725,63 @@ fun MainScreen(viewModel: MainViewModel) {
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Text(
-                                text = app.label.uppercase(),
+                                text = (app.customLabel ?: app.label).uppercase(),
                                 color = GhostSkinWhite,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
-                                text = "${app.packageName} • ${if (app.isEvictedFromMainDrawer) "Sorted in folder" else "Unsorted"}",
+                                text = "${app.webUrl ?: app.packageName} • ${if (app.isEvictedFromMainDrawer) "Sorted in folder" else "Unsorted"}",
                                 color = AftermathAsh,
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(top = 2.dp, bottom = 14.dp)
                             )
 
-                            // Action: Add to Current Home Page
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(CutCornerShape(6.dp))
-                                    .clickable {
+                            ContextRow(
+                                icon = Icons.Default.Tune,
+                                tint = BloodOathRed,
+                                title = "Edit Name, Notes, Aliases & Icon"
+                            ) {
+                                activeAppInspector = app
+                                contextualAppAction = null
+                            }
+
+                            if (homeItem != null) {
+                                ContextRow(
+                                    icon = Icons.Default.SwipeUp,
+                                    tint = BloodOathRed,
+                                    title = if (homeItem.swipeUpTargetKey != null) "Edit Swipe-Up Action (Armed)" else "Set Swipe-Up Action"
+                                ) {
+                                    activeSwipeUpPickerItem = homeItem
+                                    contextualAppAction = null
+                                }
+                            }
+
+                            if (!gridConfig.isLayoutLocked) {
+                                if (homeItem != null) {
+                                    ContextRow(
+                                        icon = Icons.Default.OpenWith,
+                                        tint = BloodOathRed,
+                                        title = "Move / Swap on Home Grid"
+                                    ) {
+                                        isRearrangeMode = true
+                                        contextualAppAction = null
+                                    }
+
+                                    ContextRow(
+                                        icon = Icons.Default.Delete,
+                                        tint = BloodOathRed,
+                                        title = "Remove from Home Page"
+                                    ) {
+                                        viewModel.removeItemFromHome(homeItem.itemId)
+                                        contextualAppAction = null
+                                    }
+                                } else {
+                                    ContextRow(
+                                        icon = Icons.Default.Add,
+                                        tint = BloodOathRed,
+                                        title = "Place on Current Home Page"
+                                    ) {
                                         val curPage = homePages.getOrNull(pagerState.currentPage)
                                         if (curPage != null) {
                                             val cell = targetedEmptyCell ?: (3 to 0)
@@ -378,71 +789,146 @@ fun MainScreen(viewModel: MainViewModel) {
                                         }
                                         contextualAppAction = null
                                     }
-                                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(imageVector = Icons.Default.Add, contentDescription = null, tint = BloodOathRed)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text("Add to Current Home Page", color = GhostSkinWhite, fontSize = 13.sp)
+                                }
                             }
 
-                            // Action: Move to Folder
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(CutCornerShape(6.dp))
-                                    .clickable {
-                                        showFolderPickerForSingleApp = true
-                                    }
-                                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            ContextRow(
+                                icon = Icons.Default.DriveFileMove,
+                                tint = BloodOathRed,
+                                title = "Move to Folder & Evict"
                             ) {
-                                Icon(imageVector = Icons.Default.DriveFileMove, contentDescription = null, tint = BloodOathRed)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text("Move to Folder & Evict", color = GhostSkinWhite, fontSize = 13.sp)
+                                showFolderPickerForSingleApp = true
                             }
 
-                            // Action: Pin / Unpin Dock
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(CutCornerShape(6.dp))
-                                    .clickable {
-                                        viewModel.toggleDockPin(app)
-                                        contextualAppAction = null
-                                    }
-                                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            ContextRow(
+                                icon = Icons.Default.Bookmark,
+                                tint = BloodOathRed,
+                                title = if (app.pinnedToDock) "Unpin from Dock" else "Pin to Dock"
                             ) {
-                                Icon(imageVector = Icons.Default.Bookmark, contentDescription = null, tint = BloodOathRed)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(if (app.pinnedToDock) "Unpin from Dock" else "Pin to Dock", color = GhostSkinWhite, fontSize = 13.sp)
+                                viewModel.toggleDockPin(app)
+                                contextualAppAction = null
                             }
 
-                            // Action: App System Details
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(CutCornerShape(6.dp))
-                                    .clickable {
-                                        viewModel.openAppDetails(app)
-                                        contextualAppAction = null
-                                    }
-                                    .padding(vertical = 10.dp, horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(imageVector = Icons.Default.Info, contentDescription = null, tint = AftermathAsh)
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text("App System Info", color = GhostSkinWhite, fontSize = 13.sp)
+                            if (app.webUrl == null) {
+                                ContextRow(
+                                    icon = Icons.Default.Info,
+                                    tint = AftermathAsh,
+                                    title = "App System Info"
+                                ) {
+                                    viewModel.openAppDetails(app)
+                                    contextualAppAction = null
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // Folder Picker modal for single app
+            if (contextualFolderAction != null) {
+                val (folder, homeItem) = contextualFolderAction!!
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.75f))
+                        .clickable { contextualFolderAction = null },
+                    contentAlignment = Alignment.BottomCenter
+                ) {
+                    Surface(
+                        color = DarkTitaniumSurface,
+                        shape = CutCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = false) {}
+                            .navigationBarsPadding()
+                    ) {
+                        Column(modifier = Modifier.padding(20.dp)) {
+                            Text(
+                                text = folder.name.uppercase(),
+                                color = GhostSkinWhite,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(bottom = 12.dp)
+                            )
+
+                            ContextRow(
+                                icon = Icons.Default.Tune,
+                                tint = BloodOathRed,
+                                title = "Customize Folder Style & Grid"
+                            ) {
+                                activeFolderInspector = folder
+                                contextualFolderAction = null
+                            }
+
+                            if (homeItem != null) {
+                                ContextRow(
+                                    icon = Icons.Default.SwipeUp,
+                                    tint = BloodOathRed,
+                                    title = if (homeItem.swipeUpTargetKey != null) "Edit Swipe-Up Action (Armed)" else "Set Swipe-Up Action"
+                                ) {
+                                    activeSwipeUpPickerItem = homeItem
+                                    contextualFolderAction = null
+                                }
+                            }
+
+                            if (!gridConfig.isLayoutLocked) {
+                                if (homeItem != null) {
+                                    ContextRow(
+                                        icon = Icons.Default.OpenWith,
+                                        tint = BloodOathRed,
+                                        title = "Move / Swap on Home Grid"
+                                    ) {
+                                        isRearrangeMode = true
+                                        contextualFolderAction = null
+                                    }
+
+                                    ContextRow(
+                                        icon = Icons.Default.Delete,
+                                        tint = BloodOathRed,
+                                        title = "Remove Linked Placement from Home"
+                                    ) {
+                                        viewModel.removeItemFromHome(homeItem.itemId)
+                                        contextualFolderAction = null
+                                    }
+                                } else {
+                                    ContextRow(
+                                        icon = Icons.Default.Add,
+                                        tint = BloodOathRed,
+                                        title = "Place Linked Folder on Current Home Page"
+                                    ) {
+                                        val curPage = homePages.getOrNull(pagerState.currentPage)
+                                        if (curPage != null) {
+                                            val cell = targetedEmptyCell ?: (3 to 1)
+                                            viewModel.addFolderToHomePage(curPage.pageId, folder.folderId, cell.first, cell.second)
+                                        }
+                                        contextualFolderAction = null
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeSwipeUpPickerItem != null) {
+                val targetHomeItem = activeSwipeUpPickerItem!!
+                val displayName = when (targetHomeItem.itemType) {
+                    "FOLDER" -> foldersMap[targetHomeItem.refId]?.name ?: "Folder"
+                    else -> appsMap[targetHomeItem.refId]?.let { it.customLabel ?: it.label } ?: "Item"
+                }
+                SwipeUpActionPickerDialog(
+                    homeItem = targetHomeItem,
+                    itemTitle = displayName,
+                    allApps = allApps,
+                    onSelectTarget = { key ->
+                        viewModel.setHomeItemSwipeUpAction(targetHomeItem, key)
+                    },
+                    onDismiss = { activeSwipeUpPickerItem = null }
+                )
+            }
+
             if (showFolderPickerForSingleApp && contextualAppAction != null) {
-                val app = contextualAppAction!!
+                val (app, _) = contextualAppAction!!
                 FolderPickerModal(
                     folders = folders,
                     targetKeys = listOf(app.componentKey),
@@ -460,5 +946,26 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ContextRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tint: Color,
+    title: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CutCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(title, color = GhostSkinWhite, fontSize = 13.sp)
     }
 }

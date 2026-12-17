@@ -16,20 +16,24 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DriveFileMove
-import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.theme.getFolderShape
+import com.example.feature.drawer.DrawerAppListRow
 import com.example.feature.home.components.AppIconItem
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BloodOathRed
@@ -60,15 +65,32 @@ import com.example.ui.theme.parseHexColor
 fun FolderOverlayDialog(
     folder: FolderEntity,
     appsInside: List<AppEntry>,
+    isListView: Boolean,
+    onToggleViewMode: () -> Unit,
     onAppClick: (AppEntry) -> Unit,
     onAppReturnToUnsorted: (AppEntry) -> Unit,
     onMoveAppToAnotherFolder: (AppEntry) -> Unit,
+    onInspectApp: (AppEntry) -> Unit,
     onOpenInspector: (FolderEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
 
     var selectedAppForAction by remember { mutableStateOf<AppEntry?>(null) }
+    var folderSearchQuery by remember { mutableStateOf("") }
+
+    val filteredApps = remember(appsInside, folderSearchQuery) {
+        if (folderSearchQuery.isBlank()) appsInside
+        else {
+            val q = folderSearchQuery.trim().lowercase()
+            appsInside.filter {
+                it.labelLower.contains(q) ||
+                    (it.customLabel?.lowercase()?.contains(q) == true) ||
+                    (it.searchAliases?.lowercase()?.contains(q) == true) ||
+                    (it.notes?.lowercase()?.contains(q) == true)
+            }
+        }
+    }
 
     val shape = remember(folder.shapeStyle) { getFolderShape(folder.shapeStyle, 20f) }
     val bgColor = remember(folder.backgroundColorHex, folder.bgOpacity) {
@@ -106,7 +128,7 @@ fun FolderOverlayDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = folder.name.uppercase(),
                             color = GhostSkinWhite,
@@ -115,13 +137,20 @@ fun FolderOverlayDialog(
                             letterSpacing = 1.sp
                         )
                         Text(
-                            text = "${appsInside.size} apps inside",
+                            text = "${appsInside.size} items • Folder Scope",
                             color = AftermathAsh,
                             fontSize = 11.sp
                         )
                     }
 
                     Row {
+                        IconButton(onClick = onToggleViewMode) {
+                            Icon(
+                                imageVector = if (isListView) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList,
+                                contentDescription = "Toggle Folder Grid/List",
+                                tint = GhostSkinWhite
+                            )
+                        }
                         IconButton(onClick = { onOpenInspector(folder) }) {
                             Icon(
                                 imageVector = Icons.Default.Tune,
@@ -139,10 +168,36 @@ fun FolderOverlayDialog(
                     }
                 }
 
+                // Folder-only Search Bar when folder has items
+                if (appsInside.size > 4) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = folderSearchQuery,
+                        onValueChange = { folderSearchQuery = it },
+                        placeholder = {
+                            Text("Search inside ${folder.name}...", color = AftermathAsh.copy(alpha = 0.7f), fontSize = 12.sp)
+                        },
+                        leadingIcon = {
+                            Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = accentColor, modifier = Modifier.size(18.dp))
+                        },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = GhostSkinWhite,
+                            unfocusedTextColor = GhostSkinWhite,
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = GunmetalGray.copy(alpha = 0.5f)
+                        ),
+                        shape = CutCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Inner Grid
-                if (appsInside.isEmpty()) {
+                // Inner Grid or List
+                if (filteredApps.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -150,10 +205,31 @@ fun FolderOverlayDialog(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Empty folder. Long-press apps in drawer to move them here.",
+                            text = if (appsInside.isEmpty()) "Empty folder. Long-press apps in drawer to move them here." else "No matches in ${folder.name}.",
                             color = AftermathAsh,
                             fontSize = 12.sp
                         )
+                    }
+                } else if (isListView) {
+                    LazyColumn(
+                        contentPadding = PaddingValues(vertical = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height((filteredApps.size * 72).coerceAtMost(360).dp)
+                    ) {
+                        items(filteredApps, key = { it.componentKey }) { app ->
+                            DrawerAppListRow(
+                                app = app,
+                                folderName = null,
+                                isSelected = false,
+                                onClick = {
+                                    onAppClick(app)
+                                    onDismiss()
+                                },
+                                onLongClick = { selectedAppForAction = app }
+                            )
+                        }
                     }
                 } else {
                     LazyVerticalGrid(
@@ -163,10 +239,10 @@ fun FolderOverlayDialog(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height((kotlin.math.ceil(appsInside.size / folder.innerColumns.toDouble()) * 84).coerceAtMost(360.0).dp)
+                            .height((kotlin.math.ceil(filteredApps.size / folder.innerColumns.toDouble()) * 84).coerceAtMost(360.0).dp)
                     ) {
                         items(
-                            items = appsInside,
+                            items = filteredApps,
                             key = { it.componentKey }
                         ) { app ->
                             AppIconItem(
@@ -205,18 +281,16 @@ fun FolderOverlayDialog(
                     modifier = Modifier
                         .fillMaxWidth(0.8f)
                         .clickable(enabled = false) {}
-                        .padding(16.dp)
                 ) {
-                    Column {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = app.label,
+                            text = app.customLabel ?: app.label,
                             color = GhostSkinWhite,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(bottom = 12.dp)
                         )
 
-                        // 1. Return to Unsorted
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -233,7 +307,6 @@ fun FolderOverlayDialog(
                             Text("Return to Unsorted", color = GhostSkinWhite, fontSize = 13.sp)
                         }
 
-                        // 2. Move to Another Folder
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -248,6 +321,23 @@ fun FolderOverlayDialog(
                             Icon(imageVector = Icons.Default.DriveFileMove, contentDescription = null, tint = AftermathAsh)
                             Spacer(modifier = Modifier.width(10.dp))
                             Text("Move to Another Folder", color = GhostSkinWhite, fontSize = 13.sp)
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CutCornerShape(6.dp))
+                                .clickable {
+                                    onInspectApp(app)
+                                    selectedAppForAction = null
+                                    onDismiss()
+                                }
+                                .padding(vertical = 10.dp, horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(imageVector = Icons.Default.Tune, contentDescription = null, tint = AftermathAsh)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text("Edit Name, Notes & Icon", color = GhostSkinWhite, fontSize = 13.sp)
                         }
                     }
                 }

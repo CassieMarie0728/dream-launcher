@@ -5,9 +5,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,14 +18,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -53,10 +51,12 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ClockWidgetSlot(
     style: String = "DIGITAL_TACTICAL",
     onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var currentTime by remember { mutableStateOf(Date()) }
@@ -101,7 +101,10 @@ fun ClockWidgetSlot(
                 )
             )
             .border(1.dp, GunmetalGray.copy(alpha = 0.6f), CutCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .testTag("clock_widget_slot"),
         contentAlignment = Alignment.Center
     ) {
@@ -178,7 +181,7 @@ fun ClockWidgetSlot(
                 }
             }
 
-            else -> { // "DIGITAL_TACTICAL"
+            else -> {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -214,7 +217,6 @@ fun ClockWidgetSlot(
                         )
                     }
 
-                    // Tactical indicator tag
                     Column(
                         horizontalAlignment = Alignment.End,
                         verticalArrangement = Arrangement.Center
@@ -242,7 +244,7 @@ fun ClockWidgetSlot(
                                 modifier = Modifier.padding(end = 4.dp)
                             )
                             Text(
-                                text = "TAP TO CONFIGURE",
+                                text = "HOLD TO RESIZE",
                                 color = AftermathAsh.copy(alpha = 0.6f),
                                 fontSize = 9.sp
                             )

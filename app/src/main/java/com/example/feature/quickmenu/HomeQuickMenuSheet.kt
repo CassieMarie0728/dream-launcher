@@ -15,14 +15,20 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridOn
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
@@ -47,6 +53,12 @@ import com.example.ui.theme.GunmetalGray
 
 @Composable
 fun HomeQuickMenuSheet(
+    isLayoutLocked: Boolean,
+    isRearrangeMode: Boolean,
+    onToggleLayoutLocked: () -> Unit,
+    onToggleRearrangeMode: () -> Unit,
+    onOpenShelf: () -> Unit,
+    onAddWebLink: () -> Unit,
     onAddWidgetClock: () -> Unit,
     onManagePages: () -> Unit,
     onOpenFolders: () -> Unit,
@@ -76,8 +88,8 @@ fun HomeQuickMenuSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(20.dp)
+                    .verticalScroll(rememberScrollState())
             ) {
-                // Header
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -85,15 +97,15 @@ fun HomeQuickMenuSheet(
                 ) {
                     Column {
                         Text(
-                            text = "BLACKOUT QUICK CONTROLS",
+                            text = "CHAOS COMMAND QUICK MENU",
                             color = GhostSkinWhite,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = 1.sp
                         )
                         Text(
-                            text = "Tactical workspace configuration",
-                            color = AftermathAsh,
+                            text = if (isLayoutLocked) "Home layout is LOCKED" else "Tactical workspace configuration",
+                            color = if (isLayoutLocked) BloodOathRed else AftermathAsh,
                             fontSize = 11.sp
                         )
                     }
@@ -102,12 +114,56 @@ fun HomeQuickMenuSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+
+                QuickMenuItem(
+                    icon = if (isLayoutLocked) Icons.Default.Lock else Icons.Default.LockOpen,
+                    title = if (isLayoutLocked) "Unlock Home Layout" else "Lock Home Layout",
+                    subtitle = if (isLayoutLocked) "Allow removing or placing Home items" else "Prevent accidental Home page changes",
+                    accentColor = BloodOathRed,
+                    onClick = {
+                        onToggleLayoutLocked()
+                        onDismiss()
+                    }
+                )
+
+                QuickMenuItem(
+                    icon = Icons.Default.OpenWith,
+                    title = if (isRearrangeMode) "Exit Rearrange Mode" else "Rearrange Home Grid",
+                    subtitle = if (isLayoutLocked) "Unlocks layout and lets you drag & swap items" else "Drag icons, folders, and widgets on the grid",
+                    accentColor = BloodOathRed,
+                    onClick = {
+                        onToggleRearrangeMode()
+                        onDismiss()
+                    }
+                )
+
+                QuickMenuItem(
+                    icon = Icons.Default.Bookmarks,
+                    title = "Open Home Shelf",
+                    subtitle = "Notes, rabbit holes, and Android Share links",
+                    accentColor = BloodOathRed,
+                    onClick = {
+                        onOpenShelf()
+                        onDismiss()
+                    }
+                )
+
+                QuickMenuItem(
+                    icon = Icons.Default.Language,
+                    title = "Add Website Shortcut",
+                    subtitle = "Create named URL shortcut on Home or Folder",
+                    accentColor = BloodOathRed,
+                    onClick = {
+                        onAddWebLink()
+                        onDismiss()
+                    }
+                )
 
                 QuickMenuItem(
                     icon = Icons.Default.AccessTime,
-                    title = "Clock Slot & Widgets",
-                    subtitle = "Cycle Digital, Typewriter, Cyber Nixie styles",
+                    title = "Add Android Widget / Clock",
+                    subtitle = "Bind system & app widgets or add Blackout Clock",
                     accentColor = BloodOathRed,
                     onClick = {
                         onAddWidgetClock()
@@ -118,7 +174,7 @@ fun HomeQuickMenuSheet(
                 QuickMenuItem(
                     icon = Icons.Default.Layers,
                     title = "Manage Home Pages",
-                    subtitle = "Add, reorder, or delete HorizontalPager pages",
+                    subtitle = "Add, reorder, set default landing, or delete",
                     accentColor = BloodOathRed,
                     onClick = {
                         onManagePages()
@@ -139,30 +195,8 @@ fun HomeQuickMenuSheet(
 
                 QuickMenuItem(
                     icon = Icons.Default.Palette,
-                    title = "Theme & Aesthetic Presets",
-                    subtitle = "Void Black, Gunmetal, Stealth Clean + grain",
-                    accentColor = BloodOathRed,
-                    onClick = {
-                        onOpenThemes()
-                        onDismiss()
-                    }
-                )
-
-                QuickMenuItem(
-                    icon = Icons.Default.GridOn,
-                    title = "Strict Grid & Padding Sliders",
-                    subtitle = "Live tuning for cols x rows, gap, and icon size",
-                    accentColor = BloodOathRed,
-                    onClick = {
-                        onOpenGridTuning()
-                        onDismiss()
-                    }
-                )
-
-                QuickMenuItem(
-                    icon = Icons.Default.Settings,
-                    title = "Full Launcher Settings",
-                    subtitle = "Switch Settings layout style, stress test 1000+ apps",
+                    title = "Theme, Grid & Backups",
+                    subtitle = "Presets, Grid/List drawer, JSON export & restore",
                     accentColor = BloodOathRed,
                     onClick = {
                         onOpenSettings()

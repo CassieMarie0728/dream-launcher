@@ -14,5 +14,6 @@ data class HomeItemEntity(
     val rowSpan: Int = 1,
     val colSpan: Int = 1,
     val customLabel: String? = null,
-    val overrideBadgeStyle: String? = null
+    val overrideBadgeStyle: String? = null,
+    val swipeUpTargetKey: String? = null // optional componentKey or "OPEN_FIRST_IN_FOLDER"
 )

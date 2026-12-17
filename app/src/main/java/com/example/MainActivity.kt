@@ -11,6 +11,10 @@ import com.example.ui.MainViewModel
 
 class MainActivity : ComponentActivity() {
 
+    companion object {
+        const val REQUEST_CODE_CONFIGURE_WIDGET = 1091
+    }
+
     private val viewModel: MainViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -22,9 +26,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as? LauncherApp)?.container?.widgetHostManager?.startListening()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        (application as? LauncherApp)?.container?.widgetHostManager?.stopListening()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // Returning to home screen from another app or Home button press
+    }
+
+    @Deprecated("Required for AppWidgetHost.startAppWidgetConfigureActivityForResult")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CODE_CONFIGURE_WIDGET) {
+            viewModel.onWidgetConfigureResult(resultCode == RESULT_OK)
+        }
     }
 }

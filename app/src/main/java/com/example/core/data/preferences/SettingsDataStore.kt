@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.theme.AllThemePresets
 import com.example.core.theme.GridConfig
+import com.example.core.theme.HomeGestureAction
 import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
 import kotlinx.coroutines.flow.Flow
@@ -34,6 +35,16 @@ class SettingsDataStore(private val context: Context) {
         val CLOCK_WIDGET_STYLE = stringPreferencesKey("clock_widget_style")
         val SETTINGS_LAYOUT_STYLE = stringPreferencesKey("settings_layout_style")
         val TEXTURE_OVERLAY = stringPreferencesKey("texture_overlay")
+        val DRAWER_VIEW_MODE = stringPreferencesKey("drawer_view_mode")
+        val DRAWER_COLUMNS = intPreferencesKey("drawer_columns")
+        val SHOW_DRAWER_LABELS = booleanPreferencesKey("show_drawer_labels")
+        val SHOW_ALPHA_JUMP_RAIL = booleanPreferencesKey("show_alpha_jump_rail")
+        val IS_LAYOUT_LOCKED = booleanPreferencesKey("is_layout_locked")
+        val REDUCED_MOTION = booleanPreferencesKey("reduced_motion")
+        val WALLPAPER_DIM_ALPHA = floatPreferencesKey("wallpaper_dim_alpha")
+        val SWIPE_UP_GESTURE = stringPreferencesKey("swipe_up_gesture")
+        val SWIPE_DOWN_GESTURE = stringPreferencesKey("swipe_down_gesture")
+        val DOUBLE_TAP_GESTURE = stringPreferencesKey("double_tap_gesture")
     }
 
     val gridConfigFlow: Flow<GridConfig> = context.dataStore.data.map { prefs ->
@@ -47,7 +58,17 @@ class SettingsDataStore(private val context: Context) {
             labelSizeSp = prefs[PreferencesKeys.LABEL_SIZE_SP] ?: 11f,
             showHomeLabels = prefs[PreferencesKeys.SHOW_HOME_LABELS] ?: true,
             showDock = prefs[PreferencesKeys.SHOW_DOCK] ?: true,
-            clockWidgetStyle = prefs[PreferencesKeys.CLOCK_WIDGET_STYLE] ?: "DIGITAL_TACTICAL"
+            clockWidgetStyle = prefs[PreferencesKeys.CLOCK_WIDGET_STYLE] ?: "DIGITAL_TACTICAL",
+            drawerViewMode = prefs[PreferencesKeys.DRAWER_VIEW_MODE] ?: "GRID",
+            drawerColumns = prefs[PreferencesKeys.DRAWER_COLUMNS] ?: 4,
+            showDrawerLabels = prefs[PreferencesKeys.SHOW_DRAWER_LABELS] ?: true,
+            showAlphaJumpRail = prefs[PreferencesKeys.SHOW_ALPHA_JUMP_RAIL] ?: true,
+            isLayoutLocked = prefs[PreferencesKeys.IS_LAYOUT_LOCKED] ?: false,
+            reducedMotion = prefs[PreferencesKeys.REDUCED_MOTION] ?: false,
+            wallpaperDimAlpha = prefs[PreferencesKeys.WALLPAPER_DIM_ALPHA] ?: 0f,
+            swipeUpGesture = prefs[PreferencesKeys.SWIPE_UP_GESTURE] ?: HomeGestureAction.OPEN_DRAWER.name,
+            swipeDownGesture = prefs[PreferencesKeys.SWIPE_DOWN_GESTURE] ?: HomeGestureAction.OPEN_SHELF.name,
+            doubleTapGesture = prefs[PreferencesKeys.DOUBLE_TAP_GESTURE] ?: HomeGestureAction.OPEN_QUICK_MENU.name
         )
     }
 
@@ -91,6 +112,25 @@ class SettingsDataStore(private val context: Context) {
         }
     }
 
+    suspend fun updateDrawerViewMode(mode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.DRAWER_VIEW_MODE] = mode
+        }
+    }
+
+    suspend fun updateDrawerColumns(cols: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.DRAWER_COLUMNS] = cols.coerceIn(3, 6)
+        }
+    }
+
+    suspend fun toggleLayoutLocked() {
+        context.dataStore.edit { prefs ->
+            val current = prefs[PreferencesKeys.IS_LAYOUT_LOCKED] ?: false
+            prefs[PreferencesKeys.IS_LAYOUT_LOCKED] = !current
+        }
+    }
+
     suspend fun updateGridConfig(config: GridConfig) {
         context.dataStore.edit { prefs ->
             prefs[PreferencesKeys.COLUMNS] = config.columns
@@ -103,6 +143,16 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.SHOW_HOME_LABELS] = config.showHomeLabels
             prefs[PreferencesKeys.SHOW_DOCK] = config.showDock
             prefs[PreferencesKeys.CLOCK_WIDGET_STYLE] = config.clockWidgetStyle
+            prefs[PreferencesKeys.DRAWER_VIEW_MODE] = config.drawerViewMode
+            prefs[PreferencesKeys.DRAWER_COLUMNS] = config.drawerColumns
+            prefs[PreferencesKeys.SHOW_DRAWER_LABELS] = config.showDrawerLabels
+            prefs[PreferencesKeys.SHOW_ALPHA_JUMP_RAIL] = config.showAlphaJumpRail
+            prefs[PreferencesKeys.IS_LAYOUT_LOCKED] = config.isLayoutLocked
+            prefs[PreferencesKeys.REDUCED_MOTION] = config.reducedMotion
+            prefs[PreferencesKeys.WALLPAPER_DIM_ALPHA] = config.wallpaperDimAlpha
+            prefs[PreferencesKeys.SWIPE_UP_GESTURE] = config.swipeUpGesture
+            prefs[PreferencesKeys.SWIPE_DOWN_GESTURE] = config.swipeDownGesture
+            prefs[PreferencesKeys.DOUBLE_TAP_GESTURE] = config.doubleTapGesture
         }
     }
 }

@@ -5,6 +5,7 @@ import com.example.core.data.local.LauncherDatabase
 import com.example.core.data.preferences.SettingsDataStore
 import com.example.core.data.repository.AppsSyncRepository
 import com.example.core.icons.IconCache
+import com.example.core.widgets.BlackoutWidgetHostManager
 
 class AppContainer(private val context: Context) {
     val database: LauncherDatabase by lazy {
@@ -19,12 +20,17 @@ class AppContainer(private val context: Context) {
         SettingsDataStore(context)
     }
 
+    val widgetHostManager: BlackoutWidgetHostManager by lazy {
+        BlackoutWidgetHostManager(context)
+    }
+
     val appsSyncRepository: AppsSyncRepository by lazy {
         AppsSyncRepository(
             context = context,
             appDao = database.appDao(),
             folderDao = database.folderDao(),
-            homeDao = database.homeDao()
+            homeDao = database.homeDao(),
+            shelfDao = database.shelfDao()
         )
     }
 }

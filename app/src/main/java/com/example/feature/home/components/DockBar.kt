@@ -7,14 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -34,8 +33,10 @@ import com.example.ui.theme.GunmetalGray
 fun DockBar(
     dockApps: List<AppEntry>,
     iconSizeDp: Float = 48f,
+    shelfCount: Int = 0,
     onAppClick: (AppEntry) -> Unit,
     onAppLongClick: (AppEntry) -> Unit,
+    onOpenShelf: () -> Unit,
     onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -62,6 +63,25 @@ fun DockBar(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Shelf Quick Launch Button
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CutCornerShape(10.dp))
+                    .background(GunmetalGray.copy(alpha = 0.25f))
+                    .border(1.dp, GunmetalGray.copy(alpha = 0.7f), CutCornerShape(10.dp))
+                    .clickable(onClick = onOpenShelf)
+                    .testTag("dock_shelf_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Bookmarks,
+                    contentDescription = "Open Home Shelf ($shelfCount)",
+                    tint = if (shelfCount > 0) BloodOathRed else GhostSkinWhite,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
             // Render up to 4 pinned dock apps
             dockApps.take(4).forEach { app ->
                 Box(

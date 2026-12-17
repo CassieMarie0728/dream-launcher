@@ -44,6 +44,19 @@
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT" />
             </intent-filter>
         </activity>
+
+        <!-- Captures text & URLs shared from Android's Share sheet into Home Shelf -->
+        <activity
+            android:name=".receivers.ShareToShelfActivity"
+            android:exported="true"
+            android:label="Save to Blackout Shelf"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>

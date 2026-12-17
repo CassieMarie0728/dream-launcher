@@ -1,22 +1,43 @@
 package com.example.ui
 
+import android.app.Activity
 import android.app.Application
+import android.appwidget.AppWidgetProviderInfo
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.LauncherApp
+import com.example.MainActivity
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
-import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.HomeItemEntity
+import com.example.core.data.local.HomePageEntity
+import com.example.core.data.local.ShelfItemEntity
+import com.example.core.data.repository.BackupManager
+import com.example.core.data.repository.BackupPreviewReport
+import com.example.core.data.repository.UndoAction
 import com.example.core.theme.GridConfig
 import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
+import com.example.core.widgets.GridCollisionHelper
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+data class PendingWidgetPlacement(
+    val appWidgetId: Int,
+    val providerInfo: AppWidgetProviderInfo,
+    val pageId: String,
+    val gridRow: Int,
+    val gridCol: Int,
+    val rowSpan: Int,
+    val colSpan: Int,
+    val replacingItemId: String? = null
+)
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -24,6 +45,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = container.appsSyncRepository
     private val db = container.database
     private val settings = container.settingsDataStore
+    val widgetManager = container.widgetHostManager
 
     val themePreset: StateFlow<ThemePreset> = settings.themePresetFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VoidBlackPreset)
@@ -49,6 +71,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val allHomeItems: StateFlow<List<HomeItemEntity>> = db.homeDao().observeAllHomeItems()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val shelfItems: StateFlow<List<ShelfItemEntity>> = repo.shelfItems
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val totalAppsCount: StateFlow<Int> = db.appDao().observeTotalAppsCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
@@ -59,15 +84,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         apps.filter { it.folderId != null }.groupBy { it.folderId!! }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    private val _lastUndoAction = MutableStateFlow<UndoAction?>(null)
+    val lastUndoAction: StateFlow<UndoAction?> = _lastUndoAction.asStateFlow()
+
+    private var pendingWidgetPlacement: PendingWidgetPlacement? = null
+    private var isReconfiguringExistingWidget = false
+
     fun moveAppsToFolderAndEvict(keys: List<String>, folderId: String) {
         viewModelScope.launch {
-            repo.moveAppsToFolderAndEvict(keys, folderId)
+            val undo = repo.moveAppsToFolderAndEvictWithUndo(keys, folderId)
+            _lastUndoAction.value = undo
         }
     }
 
     fun evictAppsBackToUnsorted(keys: List<String>) {
         viewModelScope.launch {
-            repo.evictAppsBackToUnsorted(keys)
+            val undo = repo.evictAppsBackToUnsortedWithUndo(keys)
+            _lastUndoAction.value = undo
         }
     }
 
@@ -75,9 +108,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val folderId = repo.createFolder(folderName)
             if (keys.isNotEmpty()) {
-                repo.moveAppsToFolderAndEvict(keys, folderId)
+                val undo = repo.moveAppsToFolderAndEvictWithUndo(keys, folderId)
+                _lastUndoAction.value = undo
             }
         }
+    }
+
+    fun performUndo() {
+        val action = _lastUndoAction.value ?: return
+        viewModelScope.launch {
+            repo.performUndo(action)
+            _lastUndoAction.value = null
+        }
+    }
+
+    fun dismissUndo() {
+        _lastUndoAction.value = null
     }
 
     fun updateFolder(folder: FolderEntity) {
@@ -88,8 +134,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun deleteFolder(folderId: String) {
         viewModelScope.launch {
-            repo.deleteFolder(folderId)
+            val undo = repo.deleteFolderWithUndo(folderId)
+            _lastUndoAction.value = undo
         }
+    }
+
+    fun createWebLink(
+        title: String,
+        url: String,
+        folderId: String?,
+        pageIdToPlace: String?,
+        row: Int = 3,
+        col: Int = 0
+    ) {
+        viewModelScope.launch {
+            repo.createWebLink(title, url, folderId, pageIdToPlace, row, col)
+        }
+    }
+
+    fun updateAppMetadata(
+        componentKey: String,
+        customLabel: String?,
+        notes: String?,
+        aliases: String?,
+        customIconUri: String?
+    ) {
+        viewModelScope.launch {
+            repo.updateAppMetadata(componentKey, customLabel, notes, aliases, customIconUri)
+            container.iconCache.invalidateApp(componentKey)
+        }
+    }
+
+    fun addShelfItem(title: String, content: String, url: String?) {
+        viewModelScope.launch {
+            repo.addShelfItem(title, content, url)
+        }
+    }
+
+    fun toggleShelfPin(item: ShelfItemEntity) {
+        viewModelScope.launch {
+            repo.toggleShelfPin(item)
+        }
+    }
+
+    fun archiveShelfItem(shelfId: String) {
+        viewModelScope.launch {
+            repo.archiveShelfItem(shelfId)
+        }
+    }
+
+    fun deleteShelfItem(shelfId: String) {
+        viewModelScope.launch {
+            repo.deleteShelfItem(shelfId)
+        }
+    }
+
+    fun openUrl(url: String) {
+        repo.openUrl(url)
     }
 
     fun addHomePage(label: String? = null) {
@@ -98,9 +199,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteHomePage(pageId: String) {
+    fun moveHomePage(pageId: String, delta: Int) {
         viewModelScope.launch {
-            repo.deletePage(pageId)
+            repo.movePage(pageId, delta)
+        }
+    }
+
+    fun setDefaultLandingPage(pageId: String) {
+        viewModelScope.launch {
+            repo.setDefaultLandingPage(pageId)
+        }
+    }
+
+    fun deleteHomePage(pageId: String, migrateToPage0: Boolean) {
+        viewModelScope.launch {
+            repo.deletePage(pageId, migrateToPage0)
         }
     }
 
@@ -128,6 +241,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleDrawerViewMode() {
+        viewModelScope.launch {
+            val next = if (gridConfig.value.drawerViewMode == "LIST") "GRID" else "LIST"
+            settings.updateDrawerViewMode(next)
+        }
+    }
+
+    fun toggleLayoutLocked() {
+        viewModelScope.launch {
+            settings.toggleLayoutLocked()
+        }
+    }
+
     fun cycleClockStyle() {
         viewModelScope.launch {
             val current = gridConfig.value.clockWidgetStyle
@@ -138,6 +264,163 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 else -> "DIGITAL_TACTICAL"
             }
             settings.updateClockStyle(next)
+        }
+    }
+
+    fun placeBuiltInClockOnPage(pageId: String, preferredRow: Int, preferredCol: Int): Boolean {
+        val cfg = gridConfig.value
+        val itemsOnPage = allHomeItems.value.filter { it.pageId == pageId }
+        val slot = GridCollisionHelper.findBestSlotForSpan(
+            itemsOnPage = itemsOnPage,
+            gridRows = cfg.rows,
+            gridCols = cfg.columns,
+            preferredRow = preferredRow,
+            preferredCol = preferredCol,
+            desiredRowSpan = 2,
+            desiredColSpan = cfg.columns.coerceAtMost(5)
+        ) ?: return false
+
+        viewModelScope.launch {
+            repo.addItemToPage(
+                HomeItemEntity(
+                    itemId = UUID.randomUUID().toString(),
+                    pageId = pageId,
+                    itemType = "CLOCK",
+                    refId = "built_in_clock",
+                    gridRow = slot.row,
+                    gridCol = slot.col,
+                    rowSpan = slot.rowSpan,
+                    colSpan = slot.colSpan
+                )
+            )
+        }
+        return true
+    }
+
+    fun prepareNativeWidgetPlacement(
+        providerInfo: AppWidgetProviderInfo,
+        pageId: String,
+        preferredRow: Int,
+        preferredCol: Int,
+        replacingItem: HomeItemEntity? = null
+    ): PendingWidgetPlacement? {
+        val cfg = gridConfig.value
+        val itemsOnPage = allHomeItems.value.filter {
+            it.pageId == pageId && it.itemId != replacingItem?.itemId
+        }
+        val (estCols, estRows) = widgetManager.estimateSpan(providerInfo, cfg.columns, cfg.rows)
+        val slot = GridCollisionHelper.findBestSlotForSpan(
+            itemsOnPage = itemsOnPage,
+            gridRows = cfg.rows,
+            gridCols = cfg.columns,
+            preferredRow = replacingItem?.gridRow ?: preferredRow,
+            preferredCol = replacingItem?.gridCol ?: preferredCol,
+            desiredRowSpan = replacingItem?.rowSpan ?: estRows,
+            desiredColSpan = replacingItem?.colSpan ?: estCols
+        ) ?: return null
+
+        val appWidgetId = widgetManager.allocateAppWidgetId()
+        val pending = PendingWidgetPlacement(
+            appWidgetId = appWidgetId,
+            providerInfo = providerInfo,
+            pageId = pageId,
+            gridRow = slot.row,
+            gridCol = slot.col,
+            rowSpan = slot.rowSpan,
+            colSpan = slot.colSpan,
+            replacingItemId = replacingItem?.itemId
+        )
+        pendingWidgetPlacement = pending
+        isReconfiguringExistingWidget = false
+        return pending
+    }
+
+    fun handleWidgetBindPermissionResult(granted: Boolean, activity: Activity?) {
+        val pending = pendingWidgetPlacement ?: return
+        if (!granted) {
+            widgetManager.deleteAppWidgetId(pending.appWidgetId)
+            pendingWidgetPlacement = null
+            return
+        }
+        proceedAfterWidgetBound(pending, activity)
+    }
+
+    fun proceedAfterWidgetBound(pending: PendingWidgetPlacement, activity: Activity?) {
+        if (pending.providerInfo.configure != null && activity != null) {
+            val launched = widgetManager.launchConfigureActivity(
+                activity = activity,
+                appWidgetId = pending.appWidgetId,
+                requestCode = MainActivity.REQUEST_CODE_CONFIGURE_WIDGET
+            )
+            if (!launched) {
+                commitPendingWidget()
+            }
+        } else {
+            commitPendingWidget()
+        }
+    }
+
+    fun reconfigureExistingWidget(appWidgetId: Int, activity: Activity?) {
+        if (activity == null) return
+        isReconfiguringExistingWidget = true
+        widgetManager.launchConfigureActivity(
+            activity = activity,
+            appWidgetId = appWidgetId,
+            requestCode = MainActivity.REQUEST_CODE_CONFIGURE_WIDGET
+        )
+    }
+
+    fun onWidgetConfigureResult(success: Boolean) {
+        if (isReconfiguringExistingWidget) {
+            isReconfiguringExistingWidget = false
+            return
+        }
+        val pending = pendingWidgetPlacement ?: return
+        if (success) {
+            commitPendingWidget()
+        } else {
+            widgetManager.deleteAppWidgetId(pending.appWidgetId)
+            pendingWidgetPlacement = null
+        }
+    }
+
+    private fun commitPendingWidget() {
+        val pending = pendingWidgetPlacement ?: return
+        pendingWidgetPlacement = null
+        viewModelScope.launch {
+            if (pending.replacingItemId != null) {
+                repo.removeItemFromPage(pending.replacingItemId)
+            }
+            repo.addItemToPage(
+                HomeItemEntity(
+                    itemId = UUID.randomUUID().toString(),
+                    pageId = pending.pageId,
+                    itemType = "WIDGET",
+                    refId = pending.appWidgetId.toString(),
+                    gridRow = pending.gridRow,
+                    gridCol = pending.gridCol,
+                    rowSpan = pending.rowSpan,
+                    colSpan = pending.colSpan
+                )
+            )
+        }
+    }
+
+    fun updateHomeItemGeometry(updated: HomeItemEntity) {
+        viewModelScope.launch {
+            repo.addItemToPage(updated)
+        }
+    }
+
+    fun removeWidgetItem(item: HomeItemEntity) {
+        viewModelScope.launch {
+            if (item.itemType == "WIDGET") {
+                val id = item.refId.toIntOrNull()
+                if (id != null && id > 0) {
+                    widgetManager.deleteAppWidgetId(id)
+                }
+            }
+            repo.removeItemFromPage(item.itemId)
         }
     }
 
@@ -177,13 +460,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addItemToHomePage(pageId: String, app: AppEntry, row: Int, col: Int) {
         viewModelScope.launch {
+            val itemsOnPage = allHomeItems.value.filter { it.pageId == pageId }
+            val cfg = gridConfig.value
+            val slot = GridCollisionHelper.findBestSlotForSpan(
+                itemsOnPage = itemsOnPage,
+                gridRows = cfg.rows,
+                gridCols = cfg.columns,
+                preferredRow = row,
+                preferredCol = col,
+                desiredRowSpan = 1,
+                desiredColSpan = 1
+            ) ?: return@launch
+
+            val itemType = if (app.isPwaOrShortcut || !app.webUrl.isNullOrBlank()) "SHORTCUT" else "APP"
             val item = HomeItemEntity(
                 itemId = UUID.randomUUID().toString(),
                 pageId = pageId,
-                itemType = "APP",
+                itemType = itemType,
                 refId = app.componentKey,
-                gridRow = row,
-                gridCol = col
+                gridRow = slot.row,
+                gridCol = slot.col
             )
             repo.addItemToPage(item)
         }
@@ -191,16 +487,97 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addFolderToHomePage(pageId: String, folderId: String, row: Int, col: Int) {
         viewModelScope.launch {
+            val itemsOnPage = allHomeItems.value.filter { it.pageId == pageId }
+            val cfg = gridConfig.value
+            val slot = GridCollisionHelper.findBestSlotForSpan(
+                itemsOnPage = itemsOnPage,
+                gridRows = cfg.rows,
+                gridCols = cfg.columns,
+                preferredRow = row,
+                preferredCol = col,
+                desiredRowSpan = 1,
+                desiredColSpan = 1
+            ) ?: return@launch
+
             val item = HomeItemEntity(
                 itemId = UUID.randomUUID().toString(),
                 pageId = pageId,
                 itemType = "FOLDER",
                 refId = folderId,
-                gridRow = row,
-                gridCol = col
+                gridRow = slot.row,
+                gridCol = slot.col
             )
             repo.addItemToPage(item)
         }
+    }
+
+    fun moveOrSwapHomeItem(sourceItem: HomeItemEntity, targetRow: Int, targetCol: Int): Boolean {
+        val cfg = gridConfig.value
+        val itemsOnPage = allHomeItems.value.filter { it.pageId == sourceItem.pageId }
+        val clampedRow = targetRow.coerceIn(0, (cfg.rows - sourceItem.rowSpan).coerceAtLeast(0))
+        val clampedCol = targetCol.coerceIn(0, (cfg.columns - sourceItem.colSpan).coerceAtLeast(0))
+
+        // If same spot, no-op
+        if (clampedRow == sourceItem.gridRow && clampedCol == sourceItem.gridCol) return true
+
+        // 1. Direct collision-free move
+        if (GridCollisionHelper.canPlaceOrResize(
+                itemsOnPage = itemsOnPage,
+                ignoreItemId = sourceItem.itemId,
+                gridRows = cfg.rows,
+                gridCols = cfg.columns,
+                targetRow = clampedRow,
+                targetCol = clampedCol,
+                rowSpan = sourceItem.rowSpan,
+                colSpan = sourceItem.colSpan
+            )
+        ) {
+            viewModelScope.launch {
+                repo.addItemToPage(sourceItem.copy(gridRow = clampedRow, gridCol = clampedCol))
+            }
+            return true
+        }
+
+        // 2. Atomic swap if both are 1x1 items
+        if (sourceItem.rowSpan == 1 && sourceItem.colSpan == 1) {
+            val occupant = itemsOnPage.find {
+                it.itemId != sourceItem.itemId &&
+                    it.rowSpan == 1 &&
+                    it.colSpan == 1 &&
+                    it.gridRow == clampedRow &&
+                    it.gridCol == clampedCol
+            }
+            if (occupant != null) {
+                viewModelScope.launch {
+                    repo.upsertItemsOnPage(
+                        listOf(
+                            sourceItem.copy(gridRow = clampedRow, gridCol = clampedCol),
+                            occupant.copy(gridRow = sourceItem.gridRow, gridCol = sourceItem.gridCol)
+                        )
+                    )
+                }
+                return true
+            }
+        }
+        return false
+    }
+
+    fun setHomeItemSwipeUpAction(item: HomeItemEntity, targetKey: String?) {
+        viewModelScope.launch {
+            repo.addItemToPage(item.copy(swipeUpTargetKey = targetKey))
+        }
+    }
+
+    fun triggerHomeItemSwipeUp(item: HomeItemEntity): Boolean {
+        val target = item.swipeUpTargetKey ?: return false
+        if (target == "OPEN_FIRST_IN_FOLDER" && item.itemType == "FOLDER") {
+            val firstApp = folderAppsMap.value[item.refId]?.firstOrNull() ?: return false
+            launchApp(firstApp)
+            return true
+        }
+        val app = allApps.value.find { it.componentKey == target } ?: return false
+        launchApp(app)
+        return true
     }
 
     fun removeItemFromHome(itemId: String) {
@@ -215,5 +592,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val newOrder = if (isPinned) dockApps.value.size else -1
             db.appDao().updateDockStatus(app.componentKey, isPinned, newOrder)
         }
+    }
+
+    suspend fun generateBackupJson(): String {
+        return BackupManager.exportToJson(
+            apps = allApps.value,
+            folders = folders.value,
+            pages = homePages.value,
+            homeItems = allHomeItems.value,
+            shelfItems = shelfItems.value,
+            gridConfig = gridConfig.value,
+            themePresetId = themePreset.value.id
+        )
+    }
+
+    fun inspectBackupJson(json: String): BackupPreviewReport? {
+        return try {
+            val installedKeys = allApps.value.filter { it.webUrl.isNullOrBlank() }.map { it.componentKey }.toSet()
+            BackupManager.inspectBackup(json, installedKeys)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    suspend fun applyBackupJson(json: String) {
+        val parsed = BackupManager.parseBackup(json)
+        if (parsed.themePresetId != null) {
+            settings.updateThemePreset(parsed.themePresetId)
+        }
+        if (parsed.gridConfig != null) {
+            settings.updateGridConfig(parsed.gridConfig)
+        }
+        repo.restoreFromBackup(parsed)
     }
 }

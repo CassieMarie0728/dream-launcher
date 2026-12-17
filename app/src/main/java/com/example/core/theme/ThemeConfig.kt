@@ -1,5 +1,22 @@
 package com.example.core.theme
 
+enum class HomeGestureAction(val label: String) {
+    NONE("None"),
+    OPEN_DRAWER("Open App Drawer"),
+    OPEN_DRAWER_SEARCH("Open Drawer Search"),
+    OPEN_SHELF("Open Home Shelf"),
+    OPEN_QUICK_MENU("Open Quick Menu"),
+    OPEN_PAGE_MANAGER("Open Page Manager"),
+    OPEN_SETTINGS("Open Settings"),
+    TOGGLE_LAYOUT_LOCK("Toggle Layout Lock");
+
+    companion object {
+        fun fromName(name: String?): HomeGestureAction {
+            return entries.find { it.name == name } ?: NONE
+        }
+    }
+}
+
 data class GridConfig(
     val columns: Int = 5,
     val rows: Int = 6,
@@ -10,7 +27,17 @@ data class GridConfig(
     val labelSizeSp: Float = 11f,
     val showHomeLabels: Boolean = true,
     val showDock: Boolean = true,
-    val clockWidgetStyle: String = "DIGITAL_TACTICAL" // DIGITAL_TACTICAL, TYPEWRITER, CYBER_NIXIE, NONE
+    val clockWidgetStyle: String = "DIGITAL_TACTICAL", // DIGITAL_TACTICAL, TYPEWRITER, CYBER_NIXIE, NONE
+    val drawerViewMode: String = "GRID", // GRID, LIST
+    val drawerColumns: Int = 4, // 3..6
+    val showDrawerLabels: Boolean = true,
+    val showAlphaJumpRail: Boolean = true,
+    val isLayoutLocked: Boolean = false,
+    val reducedMotion: Boolean = false,
+    val wallpaperDimAlpha: Float = 0f,
+    val swipeUpGesture: String = HomeGestureAction.OPEN_DRAWER.name,
+    val swipeDownGesture: String = HomeGestureAction.OPEN_SHELF.name,
+    val doubleTapGesture: String = HomeGestureAction.OPEN_QUICK_MENU.name
 )
 
 data class ThemePreset(

@@ -38,6 +38,15 @@ interface AppDao {
     @Query("UPDATE apps SET customLabel = :label WHERE componentKey = :key")
     suspend fun updateCustomLabel(key: String, label: String?)
 
+    @Query("UPDATE apps SET customLabel = :customLabel, notes = :notes, searchAliases = :aliases, customIconUri = :customIconUri WHERE componentKey = :key")
+    suspend fun updateAppMetadata(
+        key: String,
+        customLabel: String?,
+        notes: String?,
+        aliases: String?,
+        customIconUri: String?
+    )
+
     @Query("SELECT COUNT(*) FROM apps WHERE isHidden = 0")
     fun observeTotalAppsCount(): Flow<Int>
 

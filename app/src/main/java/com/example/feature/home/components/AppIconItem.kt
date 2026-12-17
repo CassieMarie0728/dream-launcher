@@ -1,6 +1,5 @@
 package com.example.feature.home.components
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -51,22 +51,21 @@ fun AppIconItem(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var bitmap by remember(app.componentKey) {
+    var bitmap by remember(app.componentKey, app.customIconUri) {
         val appInstance = context.applicationContext as? LauncherApp
-        mutableStateOf(appInstance?.container?.iconCache?.getFromMemory(app.componentKey))
+        mutableStateOf(appInstance?.container?.iconCache?.getFromMemory(app))
     }
 
-    LaunchedEffect(app.componentKey) {
-        if (bitmap == null) {
-            val appInstance = context.applicationContext as? LauncherApp
-            val loaded = appInstance?.container?.iconCache?.getOrLoadIcon(app)
-            if (loaded != null) {
-                bitmap = loaded
-            }
+    LaunchedEffect(app.componentKey, app.customIconUri) {
+        val appInstance = context.applicationContext as? LauncherApp
+        val loaded = appInstance?.container?.iconCache?.getOrLoadIcon(app)
+        if (loaded != null) {
+            bitmap = loaded
         }
     }
 
     val displayLabel = app.customLabel ?: app.label
+    val effectiveBadge = badgeText ?: if (!app.webUrl.isNullOrBlank()) "WEB" else null
 
     Column(
         modifier = modifier
@@ -90,7 +89,6 @@ fun AppIconItem(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                // Skeleton placeholder box
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -99,19 +97,18 @@ fun AppIconItem(
                 )
             }
 
-            // Dot or badge text
-            if (badgeText != null) {
+            if (effectiveBadge != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .background(BloodOathRed, CircleShape)
+                        .background(BloodOathRed, CutCornerShape(4.dp))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
-                        text = badgeText,
+                        text = effectiveBadge,
                         color = GhostSkinWhite,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black
                     )
                 }
             }

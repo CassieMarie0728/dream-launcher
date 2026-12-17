@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Process
 import android.os.UserManager
@@ -15,28 +14,44 @@ import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderDao
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.HomeDao
-import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.HomeItemEntity
+import com.example.core.data.local.HomePageEntity
+import com.example.core.data.local.ShelfDao
+import com.example.core.data.local.ShelfItemEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
+sealed class UndoAction(val summary: String) {
+    data class AppsMoved(
+        val previousStates: List<Pair<String, String?>>, // componentKey to previous folderId
+        val description: String
+    ) : UndoAction(description)
+
+    data class FolderDeleted(
+        val folder: FolderEntity,
+        val previousAppKeys: List<String>,
+        val previousHomeItems: List<HomeItemEntity>
+    ) : UndoAction("Deleted folder \"${folder.name}\"")
+}
+
 class AppsSyncRepository(
     private val context: Context,
     private val appDao: AppDao,
     private val folderDao: FolderDao,
-    private val homeDao: HomeDao
+    private val homeDao: HomeDao,
+    private val shelfDao: ShelfDao
 ) {
     val unsortedApps: Flow<List<AppEntry>> = appDao.observeUnsortedApps()
     val allApps: Flow<List<AppEntry>> = appDao.observeAllApps()
     val dockApps: Flow<List<AppEntry>> = appDao.observeDockApps()
     val folders: Flow<List<FolderEntity>> = folderDao.observeAllFolders()
     val homePages: Flow<List<HomePageEntity>> = homeDao.observeAllPages()
+    val shelfItems: Flow<List<ShelfItemEntity>> = shelfDao.observeActiveShelfItems()
 
     fun appsInFolder(folderId: String): Flow<List<AppEntry>> = appDao.observeAppsInFolder(folderId)
-    fun homeItemsForPage(pageId: String): Flow<List<HomeItemEntity>> = homeDao.observeItemsForPage(pageId)
 
     suspend fun syncInstalledApps(forceDemoIfEmpty: Boolean = true) = withContext(Dispatchers.IO) {
         val pm = context.packageManager
@@ -54,39 +69,40 @@ class AppsSyncRepository(
                     val activityList: List<LauncherActivityInfo> = launcherApps.getActivityList(null, profile)
                     for (info in activityList) {
                         val pkg = info.applicationInfo.packageName
-                        // Avoid listing ourselves as a child app inside our own drawer if not wanted, or keep it
                         val act = info.name
                         val label = info.label?.toString() ?: pkg
                         val key = "$pkg/$act/$userSerial"
 
                         val existing = existingAppsMap[key]
-                        val entry = AppEntry(
-                            componentKey = key,
-                            packageName = pkg,
-                            activityName = act,
-                            userSerial = userSerial,
-                            label = label,
-                            labelLower = label.lowercase(),
-                            isPwaOrShortcut = false,
-                            customLabel = existing?.customLabel,
-                            customIconUri = existing?.customIconUri,
-                            folderId = existing?.folderId,
-                            isEvictedFromMainDrawer = existing?.isEvictedFromMainDrawer ?: false,
-                            isHidden = existing?.isHidden ?: false,
-                            lastInstalledAt = System.currentTimeMillis(),
-                            usageCount = existing?.usageCount ?: 0,
-                            pinnedToDock = existing?.pinnedToDock ?: false,
-                            dockOrder = existing?.dockOrder ?: -1
+                        scannedApps.add(
+                            AppEntry(
+                                componentKey = key,
+                                packageName = pkg,
+                                activityName = act,
+                                userSerial = userSerial,
+                                label = label,
+                                labelLower = label.lowercase(),
+                                isPwaOrShortcut = false,
+                                webUrl = existing?.webUrl,
+                                customLabel = existing?.customLabel,
+                                customIconUri = existing?.customIconUri,
+                                notes = existing?.notes,
+                                searchAliases = existing?.searchAliases,
+                                folderId = existing?.folderId,
+                                isEvictedFromMainDrawer = existing?.isEvictedFromMainDrawer ?: false,
+                                isHidden = existing?.isHidden ?: false,
+                                lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
+                                usageCount = existing?.usageCount ?: 0,
+                                pinnedToDock = existing?.pinnedToDock ?: false,
+                                dockOrder = existing?.dockOrder ?: -1
+                            )
                         )
-                        scannedApps.add(entry)
                     }
                 }
             }
         } catch (_: Exception) {
-            // Fallback to PackageManager query
         }
 
-        // If LauncherApps returned nothing (e.g. restricted profile), try PM
         if (scannedApps.isEmpty()) {
             val mainIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val activities = pm.queryIntentActivities(mainIntent, 0)
@@ -105,12 +121,15 @@ class AppsSyncRepository(
                         label = label,
                         labelLower = label.lowercase(),
                         isPwaOrShortcut = false,
+                        webUrl = existing?.webUrl,
                         customLabel = existing?.customLabel,
                         customIconUri = existing?.customIconUri,
+                        notes = existing?.notes,
+                        searchAliases = existing?.searchAliases,
                         folderId = existing?.folderId,
                         isEvictedFromMainDrawer = existing?.isEvictedFromMainDrawer ?: false,
                         isHidden = existing?.isHidden ?: false,
-                        lastInstalledAt = System.currentTimeMillis(),
+                        lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
                         usageCount = existing?.usageCount ?: 0,
                         pinnedToDock = existing?.pinnedToDock ?: false,
                         dockOrder = existing?.dockOrder ?: -1
@@ -119,8 +138,6 @@ class AppsSyncRepository(
             }
         }
 
-        // If there are very few apps installed (typical in emulator or clean setup), seed realistic sample apps
-        // so the user can test high-volume 1,000+ app management, drawer scrolling, eviction, and bulk moving!
         if (scannedApps.size < 10 && forceDemoIfEmpty) {
             val demoList = generateRealisticApps(existingAppsMap)
             scannedApps.addAll(demoList)
@@ -130,7 +147,6 @@ class AppsSyncRepository(
             appDao.upsertAll(scannedApps)
         }
 
-        // Initialize default starter pages and dock if empty
         ensureStarterPagesAndDock(scannedApps)
     }
 
@@ -153,7 +169,6 @@ class AppsSyncRepository(
             )
             homeDao.upsertPages(listOf(page0, page1))
 
-            // Starter folders
             val existingFolders = folderDao.observeAllFolders().first()
             if (existingFolders.isEmpty()) {
                 val folder1 = FolderEntity(
@@ -178,7 +193,6 @@ class AppsSyncRepository(
                 )
                 folderDao.upsertAll(listOf(folder1, folder2))
 
-                // Place a few items onto Page 0
                 val clockItem = HomeItemEntity(
                     itemId = UUID.randomUUID().toString(),
                     pageId = page0Id,
@@ -202,8 +216,6 @@ class AppsSyncRepository(
                 )
 
                 val itemsToAdd = mutableListOf(clockItem, folderItem)
-
-                // Pick first 4 apps to put on Page 0
                 val topApps = availableApps.take(4)
                 topApps.forEachIndexed { index, app ->
                     itemsToAdd.add(
@@ -224,28 +236,78 @@ class AppsSyncRepository(
             }
         }
 
-        // Ensure default dock apps
         val dockApps = appDao.observeDockApps().first()
         if (dockApps.isEmpty() && availableApps.isNotEmpty()) {
             val dockCandidates = availableApps.filter { app ->
                 val p = app.packageName.lowercase()
                 p.contains("phone") || p.contains("dialer") || p.contains("contact") ||
-                        p.contains("message") || p.contains("sms") || p.contains("chat") ||
-                        p.contains("chrome") || p.contains("browser") || p.contains("camera")
+                    p.contains("message") || p.contains("sms") || p.contains("chat") ||
+                    p.contains("chrome") || p.contains("browser") || p.contains("camera")
             }.take(4).ifEmpty { availableApps.take(4) }
 
             dockCandidates.forEachIndexed { index, app ->
                 appDao.updateDockStatus(app.componentKey, true, index)
             }
         }
+
+        // Seed starter shelf item if completely empty
+        if (shelfDao.observeAllShelfItems().first().isEmpty()) {
+            shelfDao.upsert(
+                ShelfItemEntity(
+                    shelfId = UUID.randomUUID().toString(),
+                    title = "Welcome to Chaos Command Shelf",
+                    content = "Capture quick notes, unfinished rabbit holes, or share links here from Android's Share menu.",
+                    isPinned = true
+                )
+            )
+        }
     }
 
-    suspend fun moveAppsToFolderAndEvict(keys: List<String>, folderId: String) = withContext(Dispatchers.IO) {
+    suspend fun moveAppsToFolderAndEvictWithUndo(keys: List<String>, folderId: String): UndoAction? = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext null
+        val prevApps = appDao.getByKeys(keys)
+        val prevStates = prevApps.map { it.componentKey to it.folderId }
+        val folderName = folderDao.getFolderById(folderId)?.name ?: "Folder"
         appDao.moveAppsToFolderAndEvict(keys, folderId)
+        UndoAction.AppsMoved(
+            previousStates = prevStates,
+            description = "Filed ${keys.size} item${if (keys.size == 1) "" else "s"} into $folderName"
+        )
     }
 
-    suspend fun evictAppsBackToUnsorted(keys: List<String>) = withContext(Dispatchers.IO) {
+    suspend fun evictAppsBackToUnsortedWithUndo(keys: List<String>): UndoAction? = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext null
+        val prevApps = appDao.getByKeys(keys)
+        val prevStates = prevApps.map { it.componentKey to it.folderId }
         appDao.evictAppsBackToUnsorted(keys)
+        UndoAction.AppsMoved(
+            previousStates = prevStates,
+            description = "Returned ${keys.size} item${if (keys.size == 1) "" else "s"} to Unsorted"
+        )
+    }
+
+    suspend fun performUndo(action: UndoAction) = withContext(Dispatchers.IO) {
+        when (action) {
+            is UndoAction.AppsMoved -> {
+                val toUnsorted = action.previousStates.filter { it.second == null }.map { it.first }
+                if (toUnsorted.isNotEmpty()) {
+                    appDao.evictAppsBackToUnsorted(toUnsorted)
+                }
+                val byFolder = action.previousStates.filter { it.second != null }.groupBy { it.second!! }
+                byFolder.forEach { (folderId, list) ->
+                    appDao.moveAppsToFolderAndEvict(list.map { it.first }, folderId)
+                }
+            }
+            is UndoAction.FolderDeleted -> {
+                folderDao.upsert(action.folder)
+                if (action.previousAppKeys.isNotEmpty()) {
+                    appDao.moveAppsToFolderAndEvict(action.previousAppKeys, action.folder.folderId)
+                }
+                if (action.previousHomeItems.isNotEmpty()) {
+                    homeDao.upsertItems(action.previousHomeItems)
+                }
+            }
+        }
     }
 
     suspend fun createFolder(
@@ -274,16 +336,101 @@ class AppsSyncRepository(
         folderDao.upsert(folder)
     }
 
-    suspend fun deleteFolder(folderId: String) = withContext(Dispatchers.IO) {
-        // First return all apps in this folder to unsorted
+    suspend fun deleteFolderWithUndo(folderId: String): UndoAction? = withContext(Dispatchers.IO) {
+        val folder = folderDao.getFolderById(folderId) ?: return@withContext null
         val appsInFolder = appDao.observeAppsInFolder(folderId).first()
         val keys = appsInFolder.map { it.componentKey }
+        val homeItems = homeDao.observeAllHomeItems().first().filter { it.refId == folderId }
+
         if (keys.isNotEmpty()) {
             appDao.evictAppsBackToUnsorted(keys)
         }
-        // Remove folder home items
         homeDao.deleteItemsByRef(folderId)
         folderDao.deleteById(folderId)
+        UndoAction.FolderDeleted(folder, keys, homeItems)
+    }
+
+    suspend fun createWebLink(
+        title: String,
+        rawUrl: String,
+        folderId: String? = null,
+        pageId: String? = null,
+        gridRow: Int = 2,
+        gridCol: Int = 0
+    ): AppEntry = withContext(Dispatchers.IO) {
+        val normalizedUrl = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
+            rawUrl.trim()
+        } else {
+            "https://${rawUrl.trim()}"
+        }
+        val key = "web://${UUID.randomUUID()}"
+        val entry = AppEntry(
+            componentKey = key,
+            packageName = "blackout.weblink",
+            activityName = normalizedUrl,
+            label = title.trim().ifBlank { normalizedUrl },
+            labelLower = title.trim().ifBlank { normalizedUrl }.lowercase(),
+            isPwaOrShortcut = true,
+            webUrl = normalizedUrl,
+            folderId = folderId,
+            isEvictedFromMainDrawer = folderId != null,
+            lastInstalledAt = System.currentTimeMillis()
+        )
+        appDao.upsert(entry)
+
+        if (pageId != null) {
+            homeDao.upsertItem(
+                HomeItemEntity(
+                    itemId = UUID.randomUUID().toString(),
+                    pageId = pageId,
+                    itemType = "SHORTCUT",
+                    refId = key,
+                    gridRow = gridRow,
+                    gridCol = gridCol
+                )
+            )
+        }
+        entry
+    }
+
+    suspend fun updateAppMetadata(
+        componentKey: String,
+        customLabel: String?,
+        notes: String?,
+        aliases: String?,
+        customIconUri: String?
+    ) = withContext(Dispatchers.IO) {
+        appDao.updateAppMetadata(
+            key = componentKey,
+            customLabel = customLabel?.trim()?.takeIf { it.isNotEmpty() },
+            notes = notes?.trim()?.takeIf { it.isNotEmpty() },
+            aliases = aliases?.trim()?.takeIf { it.isNotEmpty() },
+            customIconUri = customIconUri?.takeIf { it.isNotBlank() }
+        )
+    }
+
+    suspend fun addShelfItem(title: String, content: String, url: String? = null, pinned: Boolean = false) = withContext(Dispatchers.IO) {
+        val item = ShelfItemEntity(
+            shelfId = UUID.randomUUID().toString(),
+            title = title.trim().ifBlank { if (!url.isNullOrBlank()) "Saved Link" else "Quick Note" },
+            content = content.trim(),
+            url = url?.trim()?.takeIf { it.isNotEmpty() },
+            isPinned = pinned,
+            createdAt = System.currentTimeMillis()
+        )
+        shelfDao.upsert(item)
+    }
+
+    suspend fun toggleShelfPin(item: ShelfItemEntity) = withContext(Dispatchers.IO) {
+        shelfDao.setPinned(item.shelfId, !item.isPinned)
+    }
+
+    suspend fun archiveShelfItem(shelfId: String) = withContext(Dispatchers.IO) {
+        shelfDao.setArchived(shelfId, true)
+    }
+
+    suspend fun deleteShelfItem(shelfId: String) = withContext(Dispatchers.IO) {
+        shelfDao.deleteById(shelfId)
     }
 
     suspend fun addPage(label: String? = null): String = withContext(Dispatchers.IO) {
@@ -300,22 +447,120 @@ class AppsSyncRepository(
         newPageId
     }
 
-    suspend fun deletePage(pageId: String) = withContext(Dispatchers.IO) {
-        homeDao.deleteItemsByPage(pageId)
+    suspend fun movePage(pageId: String, delta: Int) = withContext(Dispatchers.IO) {
+        val pages = homeDao.observeAllPages().first().sortedBy { it.pageOrder }.toMutableList()
+        val idx = pages.indexOfFirst { it.pageId == pageId }
+        val targetIdx = idx + delta
+        if (idx in pages.indices && targetIdx in pages.indices) {
+            val item = pages.removeAt(idx)
+            pages.add(targetIdx, item)
+            val reordered = pages.mapIndexed { index, p -> p.copy(pageOrder = index) }
+            homeDao.upsertPages(reordered)
+        }
+    }
+
+    suspend fun setDefaultLandingPage(pageId: String) = withContext(Dispatchers.IO) {
+        val pages = homeDao.observeAllPages().first()
+        val updated = pages.map { it.copy(isDefaultLanding = it.pageId == pageId) }
+        homeDao.upsertPages(updated)
+    }
+
+    suspend fun deletePage(pageId: String, moveItemsToPage0: Boolean = false) = withContext(Dispatchers.IO) {
+        if (moveItemsToPage0) {
+            val pages = homeDao.observeAllPages().first().sortedBy { it.pageOrder }
+            val fallbackPage = pages.firstOrNull { it.pageId != pageId }
+            if (fallbackPage != null) {
+                val items = homeDao.observeItemsForPage(pageId).first()
+                val migrated = items.map { it.copy(pageId = fallbackPage.pageId) }
+                if (migrated.isNotEmpty()) {
+                    homeDao.upsertItems(migrated)
+                }
+            } else {
+                homeDao.deleteItemsByPage(pageId)
+            }
+        } else {
+            homeDao.deleteItemsByPage(pageId)
+        }
         homeDao.deletePage(pageId)
+
+        // Normalize pageOrder
+        val remaining = homeDao.observeAllPages().first().sortedBy { it.pageOrder }
+        homeDao.upsertPages(remaining.mapIndexed { index, p -> p.copy(pageOrder = index) })
     }
 
     suspend fun addItemToPage(item: HomeItemEntity) = withContext(Dispatchers.IO) {
         homeDao.upsertItem(item)
     }
 
+    suspend fun upsertItemsOnPage(items: List<HomeItemEntity>) = withContext(Dispatchers.IO) {
+        homeDao.upsertItems(items)
+    }
+
     suspend fun removeItemFromPage(itemId: String) = withContext(Dispatchers.IO) {
         homeDao.deleteItem(itemId)
+    }
+
+    suspend fun restoreFromBackup(parsed: BackupManager.ParsedBackup) = withContext(Dispatchers.IO) {
+        if (parsed.folders.isNotEmpty()) {
+            folderDao.upsertAll(parsed.folders)
+        }
+
+        // Restore app folder assignments, notes, aliases, custom labels, dock pins, and web links
+        for (record in parsed.appRecords) {
+            val existing = appDao.getByKey(record.componentKey)
+            if (existing != null) {
+                appDao.upsert(
+                    existing.copy(
+                        customLabel = record.customLabel,
+                        customIconUri = record.customIconUri,
+                        notes = record.notes,
+                        searchAliases = record.searchAliases,
+                        folderId = record.folderId,
+                        isEvictedFromMainDrawer = record.isEvictedFromMainDrawer,
+                        isHidden = record.isHidden,
+                        pinnedToDock = record.pinnedToDock,
+                        dockOrder = record.dockOrder
+                    )
+                )
+            } else if (!record.webUrl.isNullOrBlank()) {
+                // Restore web links directly even if not scanned
+                appDao.upsert(record)
+            }
+        }
+
+        if (parsed.pages.isNotEmpty()) {
+            homeDao.clearAndInsertPages(parsed.pages)
+        }
+        if (parsed.homeItems.isNotEmpty()) {
+            homeDao.upsertItems(parsed.homeItems)
+        }
+        if (parsed.shelfItems.isNotEmpty()) {
+            shelfDao.upsertAll(parsed.shelfItems)
+        }
     }
 
     suspend fun launchApp(app: AppEntry): Boolean {
         return try {
             appDao.incrementUsage(app.componentKey)
+
+            // Handle named web links directly
+            if (!app.webUrl.isNullOrBlank()) {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(app.webUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+                return true
+            }
+
+            // Handle pinned shortcuts via LauncherApps when possible
+            if (app.isPwaOrShortcut && !app.shortcutId.isNullOrBlank()) {
+                val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+                if (launcherApps != null) {
+                    launcherApps.startShortcut(app.packageName, app.shortcutId, null, null, Process.myUserHandle())
+                    return true
+                }
+            }
+
             val parts = app.componentKey.split("/")
             if (parts.size >= 2) {
                 val pkg = parts[0]
@@ -345,8 +590,20 @@ class AppsSyncRepository(
                 }
             }
         } catch (e: Exception) {
-            Toast.makeText(context, "Cannot launch ${app.label}: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Cannot launch ${app.customLabel ?: app.label}", Toast.LENGTH_SHORT).show()
             false
+        }
+    }
+
+    fun openUrl(url: String) {
+        try {
+            val normalized = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(context, "Cannot open URL", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -464,7 +721,11 @@ class AppsSyncRepository(
                     label = label,
                     labelLower = label.lowercase(),
                     isPwaOrShortcut = false,
+                    webUrl = existing?.webUrl,
                     customLabel = existing?.customLabel,
+                    customIconUri = existing?.customIconUri,
+                    notes = existing?.notes,
+                    searchAliases = existing?.searchAliases,
                     folderId = existing?.folderId,
                     isEvictedFromMainDrawer = existing?.isEvictedFromMainDrawer ?: false,
                     isHidden = false,

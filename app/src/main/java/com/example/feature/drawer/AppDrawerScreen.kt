@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,9 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,14 +41,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -52,27 +61,34 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.LauncherApp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
+import com.example.core.data.repository.UndoAction
+import com.example.core.theme.GridConfig
 import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
 import com.example.ui.theme.AftermathAsh
@@ -81,6 +97,7 @@ import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.VoidBlack
+import kotlinx.coroutines.launch
 
 enum class DrawerTab {
     UNSORTED,
@@ -95,6 +112,12 @@ fun AppDrawerScreen(
     allApps: List<AppEntry>,
     folders: List<FolderEntity>,
     folderAppsMap: Map<String, List<AppEntry>>,
+    gridConfig: GridConfig,
+    lastUndoAction: UndoAction?,
+    onToggleViewMode: () -> Unit,
+    onUndo: () -> Unit,
+    onDismissUndo: () -> Unit,
+    onOpenWebLinkCreator: () -> Unit,
     onAppClick: (AppEntry) -> Unit,
     onAppLongClick: (AppEntry) -> Unit,
     onFolderClick: (FolderEntity) -> Unit,
@@ -103,16 +126,33 @@ fun AppDrawerScreen(
     onEvictAppsBackToUnsorted: (keys: List<String>) -> Unit,
     onCreateFolderAndMove: (keys: List<String>, folderName: String) -> Unit,
     onCloseDrawer: () -> Unit,
+    initialTab: DrawerTab = DrawerTab.UNSORTED,
+    focusSearchOnOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    var activeTab by remember { mutableStateOf(DrawerTab.UNSORTED) }
+    var activeTab by remember { mutableStateOf(initialTab) }
     var searchQuery by remember { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
+    val searchFocusRequester = remember { FocusRequester() }
+    val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(initialTab, focusSearchOnOpen) {
+        activeTab = initialTab
+        if (focusSearchOnOpen) {
+            searchFocusRequester.requestFocus()
+        }
+    }
 
     val selectedKeys = remember { mutableStateListOf<String>() }
     var showFolderPickerDialog by remember { mutableStateOf(false) }
 
-    // Intercept back button to close selection or drawer
+    val foldersById = remember(folders) { folders.associateBy { it.folderId } }
+    val isListView = gridConfig.drawerViewMode == "LIST"
+    val drawerCols = gridConfig.drawerColumns.coerceIn(3, 6)
+
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+
     BackHandler {
         if (selectedKeys.isNotEmpty()) {
             selectedKeys.clear()
@@ -130,7 +170,13 @@ fun AppDrawerScreen(
                 source
             } else {
                 val q = searchQuery.trim().lowercase()
-                source.filter { it.labelLower.contains(q) || (it.customLabel?.lowercase()?.contains(q) == true) }
+                source.filter { app ->
+                    app.labelLower.contains(q) ||
+                        (app.customLabel?.lowercase()?.contains(q) == true) ||
+                        (app.searchAliases?.lowercase()?.contains(q) == true) ||
+                        (app.notes?.lowercase()?.contains(q) == true) ||
+                        (app.webUrl?.lowercase()?.contains(q) == true)
+                }
             }
         }
     }
@@ -146,6 +192,19 @@ fun AppDrawerScreen(
         }
     }
 
+    val alphaIndexMap by remember(filteredApps) {
+        derivedStateOf {
+            val map = mutableMapOf<Char, Int>()
+            filteredApps.forEachIndexed { idx, app ->
+                val ch = (app.customLabel ?: app.label).trim().firstOrNull()?.uppercaseChar()
+                if (ch != null && ch in 'A'..'Z' && !map.containsKey(ch)) {
+                    map[ch] = idx
+                }
+            }
+            map
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -154,11 +213,11 @@ fun AppDrawerScreen(
             .testTag("app_drawer_screen")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Header: Close / Search / Stats
+            // Header: Back / Search / View Toggle / Add Web Link
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(
@@ -180,9 +239,15 @@ fun AppDrawerScreen(
                     onValueChange = { searchQuery = it },
                     placeholder = {
                         Text(
-                            text = "Search ${allApps.size} apps & PWAs...",
+                            text = if (activeTab == DrawerTab.ALL) {
+                                "Search all ${allApps.size} apps & aliases..."
+                            } else {
+                                "Search ${unsortedApps.size} unsorted..."
+                            },
                             color = AftermathAsh.copy(alpha = 0.6f),
-                            fontSize = 13.sp
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     leadingIcon = {
@@ -218,15 +283,38 @@ fun AppDrawerScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)
+                        .focusRequester(searchFocusRequester)
                         .testTag("drawer_search_input")
                 )
+
+                IconButton(
+                    onClick = onToggleViewMode,
+                    modifier = Modifier.testTag("drawer_view_mode_toggle")
+                ) {
+                    Icon(
+                        imageVector = if (isListView) Icons.Default.GridView else Icons.AutoMirrored.Filled.ViewList,
+                        contentDescription = if (isListView) "Switch to Grid View" else "Switch to List View",
+                        tint = GhostSkinWhite
+                    )
+                }
+
+                IconButton(
+                    onClick = onOpenWebLinkCreator,
+                    modifier = Modifier.testTag("drawer_add_web_link_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Language,
+                        contentDescription = "Add Web Link",
+                        tint = BloodOathRed
+                    )
+                }
             }
 
             // Segmented Tab Selector with Live Eviction Count
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
                     .clip(CutCornerShape(8.dp))
                     .background(DarkTitaniumSurface)
                     .border(1.dp, GunmetalGray.copy(alpha = 0.5f), CutCornerShape(8.dp))
@@ -259,7 +347,61 @@ fun AppDrawerScreen(
                 )
             }
 
-            // Main Content Grid
+            // Session Undo Banner
+            AnimatedVisibility(visible = lastUndoAction != null && selectedKeys.isEmpty()) {
+                if (lastUndoAction != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(CutCornerShape(8.dp))
+                            .background(Color(0xFF1E1213))
+                            .border(1.dp, BloodOathRed.copy(alpha = 0.7f), CutCornerShape(8.dp))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = lastUndoAction.summary,
+                            color = GhostSkinWhite,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(CutCornerShape(4.dp))
+                                    .background(BloodOathRed)
+                                    .clickable(onClick = onUndo)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Undo,
+                                    contentDescription = "Undo",
+                                    tint = GhostSkinWhite,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("UNDO", color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                            }
+                            Spacer(modifier = Modifier.width(6.dp))
+                            IconButton(onClick = onDismissUndo, modifier = Modifier.size(28.dp)) {
+                                Icon(
+                                    imageVector = Icons.Default.Clear,
+                                    contentDescription = "Dismiss",
+                                    tint = AftermathAsh,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Main Content Area
             if (activeTab == DrawerTab.FOLDERS) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(3),
@@ -286,7 +428,6 @@ fun AppDrawerScreen(
                         )
                     }
 
-                    // Create new folder card
                     item {
                         Box(
                             modifier = Modifier
@@ -295,9 +436,7 @@ fun AppDrawerScreen(
                                 .clip(CutCornerShape(12.dp))
                                 .background(DarkTitaniumSurface.copy(alpha = 0.5f))
                                 .border(1.dp, BloodOathRed.copy(alpha = 0.4f), CutCornerShape(12.dp))
-                                .clickable {
-                                    showFolderPickerDialog = true
-                                },
+                                .clickable { showFolderPickerDialog = true },
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -319,76 +458,154 @@ fun AppDrawerScreen(
                     }
                 }
             } else {
-                // Apps Grid
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 90.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                // Apps Grid or List with optional Alphabetical Jump Rail
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f)
                 ) {
-                    items(
-                        items = filteredApps,
-                        key = { it.componentKey },
-                        contentType = { "app_icon" }
-                    ) { app ->
-                        val isSelected = selectedKeys.contains(app.componentKey)
+                    val rightRailPadding = if (gridConfig.showAlphaJumpRail && alphaIndexMap.size > 3) 26.dp else 8.dp
 
-                        Box(
-                            modifier = Modifier
-                                .height(88.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (isSelected) BloodOathRed.copy(alpha = 0.25f)
-                                    else Color.Transparent
-                                )
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 0.dp,
-                                    color = if (isSelected) BloodOathRed else Color.Transparent,
-                                    shape = RoundedCornerShape(8.dp)
-                                )
+                    if (isListView) {
+                        LazyColumn(
+                            state = listState,
+                            contentPadding = PaddingValues(start = 12.dp, end = rightRailPadding, top = 6.dp, bottom = 96.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxSize()
                         ) {
-                            AppIconItem(
-                                app = app,
-                                iconSizeDp = 50f,
-                                labelSizeSp = 11f,
-                                showLabel = true,
-                                onClick = {
-                                    if (selectedKeys.isNotEmpty()) {
-                                        if (isSelected) selectedKeys.remove(app.componentKey)
-                                        else selectedKeys.add(app.componentKey)
-                                    } else {
-                                        onAppClick(app)
-                                    }
-                                },
-                                onLongClick = {
-                                    if (selectedKeys.isEmpty()) {
-                                        selectedKeys.add(app.componentKey)
-                                    } else {
-                                        onAppLongClick(app)
-                                    }
-                                }
-                            )
+                            items(
+                                items = filteredApps,
+                                key = { it.componentKey },
+                                contentType = { "app_list_row" }
+                            ) { app ->
+                                val isSelected = selectedKeys.contains(app.componentKey)
+                                val folderName = app.folderId?.let { foldersById[it]?.name }
 
-                            // Checkmark badge in multi-select mode
-                            if (isSelected) {
+                                DrawerAppListRow(
+                                    app = app,
+                                    folderName = folderName,
+                                    isSelected = isSelected,
+                                    onClick = {
+                                        if (selectedKeys.isNotEmpty()) {
+                                            if (isSelected) selectedKeys.remove(app.componentKey)
+                                            else selectedKeys.add(app.componentKey)
+                                        } else {
+                                            onAppClick(app)
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (selectedKeys.isEmpty()) {
+                                            selectedKeys.add(app.componentKey)
+                                        } else {
+                                            onAppLongClick(app)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    } else {
+                        LazyVerticalGrid(
+                            state = gridState,
+                            columns = GridCells.Fixed(drawerCols),
+                            contentPadding = PaddingValues(start = 8.dp, end = rightRailPadding, top = 8.dp, bottom = 96.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            items(
+                                items = filteredApps,
+                                key = { it.componentKey },
+                                contentType = { "app_icon" }
+                            ) { app ->
+                                val isSelected = selectedKeys.contains(app.componentKey)
+
                                 Box(
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(4.dp)
-                                        .size(18.dp)
-                                        .background(BloodOathRed, CircleShape),
-                                    contentAlignment = Alignment.Center
+                                        .height(if (gridConfig.showDrawerLabels) 88.dp else 68.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(
+                                            if (isSelected) BloodOathRed.copy(alpha = 0.25f)
+                                            else Color.Transparent
+                                        )
+                                        .border(
+                                            width = if (isSelected) 1.5.dp else 0.dp,
+                                            color = if (isSelected) BloodOathRed else Color.Transparent,
+                                            shape = RoundedCornerShape(8.dp)
+                                        )
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = "Selected",
-                                        tint = GhostSkinWhite,
-                                        modifier = Modifier.size(12.dp)
+                                    AppIconItem(
+                                        app = app,
+                                        iconSizeDp = 50f,
+                                        labelSizeSp = 11f,
+                                        showLabel = gridConfig.showDrawerLabels,
+                                        onClick = {
+                                            if (selectedKeys.isNotEmpty()) {
+                                                if (isSelected) selectedKeys.remove(app.componentKey)
+                                                else selectedKeys.add(app.componentKey)
+                                            } else {
+                                                onAppClick(app)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            if (selectedKeys.isEmpty()) {
+                                                selectedKeys.add(app.componentKey)
+                                            } else {
+                                                onAppLongClick(app)
+                                            }
+                                        }
                                     )
+
+                                    if (isSelected) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(4.dp)
+                                                .size(18.dp)
+                                                .background(BloodOathRed, CircleShape),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected",
+                                                tint = GhostSkinWhite,
+                                                modifier = Modifier.size(12.dp)
+                                            )
+                                        }
+                                    }
                                 }
+                            }
+                        }
+                    }
+
+                    // Alphabetical Jump Rail
+                    if (gridConfig.showAlphaJumpRail && alphaIndexMap.size > 3) {
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 2.dp, top = 8.dp, bottom = 80.dp)
+                                .fillMaxHeight()
+                                .width(22.dp)
+                                .clip(CutCornerShape(6.dp))
+                                .background(DarkTitaniumSurface.copy(alpha = 0.7f)),
+                            verticalArrangement = Arrangement.SpaceEvenly,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            alphaIndexMap.keys.sorted().forEach { letter ->
+                                Text(
+                                    text = letter.toString(),
+                                    color = AftermathAsh,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clickable {
+                                            val targetIdx = alphaIndexMap[letter] ?: 0
+                                            coroutineScope.launch {
+                                                if (isListView) listState.scrollToItem(targetIdx)
+                                                else gridState.scrollToItem(targetIdx)
+                                            }
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
                             }
                         }
                     }
@@ -420,7 +637,7 @@ fun AppDrawerScreen(
                 ) {
                     Column {
                         Text(
-                            text = "${selectedKeys.size} APPS SELECTED",
+                            text = "${selectedKeys.size} SELECTED",
                             color = GhostSkinWhite,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Black
@@ -448,7 +665,20 @@ fun AppDrawerScreen(
                         }
                     }
 
-                    Row {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (activeTab == DrawerTab.ALL) {
+                            Button(
+                                onClick = {
+                                    onEvictAppsBackToUnsorted(selectedKeys.toList())
+                                    selectedKeys.clear()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = GunmetalGray),
+                                shape = CutCornerShape(8.dp)
+                            ) {
+                                Text("UNSORT", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+
                         Button(
                             onClick = { showFolderPickerDialog = true },
                             colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
@@ -485,6 +715,146 @@ fun AppDrawerScreen(
                 },
                 onDismiss = { showFolderPickerDialog = false }
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DrawerAppListRow(
+    app: AppEntry,
+    folderName: String?,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    val context = LocalContext.current
+    var bitmap by remember(app.componentKey, app.customIconUri) {
+        val appInstance = context.applicationContext as? LauncherApp
+        mutableStateOf(appInstance?.container?.iconCache?.getFromMemory(app))
+    }
+
+    LaunchedEffect(app.componentKey, app.customIconUri) {
+        val appInstance = context.applicationContext as? LauncherApp
+        val loaded = appInstance?.container?.iconCache?.getOrLoadIcon(app)
+        if (loaded != null) bitmap = loaded
+    }
+
+    val displayLabel = app.customLabel ?: app.label
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CutCornerShape(8.dp))
+            .background(
+                if (isSelected) BloodOathRed.copy(alpha = 0.25f)
+                else DarkTitaniumSurface.copy(alpha = 0.7f)
+            )
+            .border(
+                width = 1.dp,
+                color = if (isSelected) BloodOathRed else GunmetalGray.copy(alpha = 0.4f),
+                shape = CutCornerShape(8.dp)
+            )
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap!!.asImageBitmap(),
+                    contentDescription = displayLabel,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(CircleShape)
+                        .background(GhostSkinWhite.copy(alpha = 0.08f))
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(12.dp))
+
+        Column(modifier = Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = displayLabel,
+                    color = GhostSkinWhite,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (!app.webUrl.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(BloodOathRed.copy(alpha = 0.25f), CutCornerShape(4.dp))
+                            .border(1.dp, BloodOathRed.copy(alpha = 0.7f), CutCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text("WEB", color = BloodOathRed, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                    }
+                }
+            }
+
+            if (folderName != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(top = 2.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Folder,
+                        contentDescription = null,
+                        tint = BloodOathRed,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = folderName,
+                        color = AftermathAsh,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            } else {
+                Text(
+                    text = app.webUrl ?: "Unsorted • ${app.packageName}",
+                    color = AftermathAsh.copy(alpha = 0.7f),
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!app.notes.isNullOrBlank()) {
+                Text(
+                    text = app.notes,
+                    color = BloodOathRed.copy(alpha = 0.9f),
+                    fontSize = 10.sp,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
+        }
+
+        if (isSelected) {
+            Box(
+                modifier = Modifier
+                    .size(20.dp)
+                    .background(BloodOathRed, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Check,
+                    contentDescription = "Selected",
+                    tint = GhostSkinWhite,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
         }
     }
 }
@@ -532,7 +902,13 @@ fun FolderPickerModal(
     onDismiss: () -> Unit
 ) {
     var newFolderName by remember { mutableStateOf("") }
+    var destinationFilter by remember { mutableStateOf("") }
     var isCreatingNew by remember { mutableStateOf(folders.isEmpty()) }
+
+    val visibleFolders = remember(folders, destinationFilter) {
+        if (destinationFilter.isBlank()) folders
+        else folders.filter { it.name.lowercase().contains(destinationFilter.trim().lowercase()) }
+    }
 
     Box(
         modifier = Modifier
@@ -552,16 +928,16 @@ fun FolderPickerModal(
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
-                    text = "MOVE ${targetKeys.size} APPS TO FOLDER",
+                    text = "MOVE ${targetKeys.size} ITEM${if (targetKeys.size == 1) "" else "S"} TO FOLDER",
                     color = GhostSkinWhite,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Black
                 )
                 Text(
-                    text = "Selected apps will be evicted from the Unsorted drawer view immediately.",
+                    text = "Filed items will be evicted from the Unsorted drawer view immediately.",
                     color = AftermathAsh,
                     fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+                    modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
                 )
 
                 if (isCreatingNew) {
@@ -610,12 +986,32 @@ fun FolderPickerModal(
                         }
                     }
                 } else {
-                    Column(
+                    if (folders.size > 4) {
+                        OutlinedTextField(
+                            value = destinationFilter,
+                            onValueChange = { destinationFilter = it },
+                            placeholder = { Text("Filter destination folders...", color = AftermathAsh, fontSize = 12.sp) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = GhostSkinWhite,
+                                unfocusedTextColor = GhostSkinWhite,
+                                focusedBorderColor = BloodOathRed,
+                                unfocusedBorderColor = GunmetalGray
+                            ),
+                            shape = CutCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp)
+                        )
+                    }
+
+                    LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(220.dp)
                             .padding(bottom = 12.dp)
                     ) {
-                        folders.forEach { folder ->
+                        items(visibleFolders, key = { it.folderId }) { folder ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
