@@ -78,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -90,6 +91,7 @@ import com.example.core.data.local.HomeItemEntity
 import com.example.core.theme.BadgePlacement
 import com.example.core.theme.FontPreset
 import com.example.core.theme.HomeGestureAction
+import com.example.core.theme.HomePageTransition
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.WallpaperMode
 import com.example.core.window.GestureSystemHelper
@@ -120,6 +122,7 @@ import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.VoidBlack
 import com.example.ui.theme.parseHexColor
+import kotlin.math.abs
 import kotlinx.coroutines.launch
 
 @Composable
@@ -547,9 +550,39 @@ fun MainScreen(viewModel: MainViewModel) {
                     val page = homePages.getOrNull(pageIndex)
                     if (page != null) {
                         val pageItems = allHomeItems.filter { it.pageId == page.pageId }
+                        val pageTransition = remember(gridConfig.pageTransitionStyle, gridConfig.reducedMotion) {
+                            if (gridConfig.reducedMotion) HomePageTransition.SLIDE
+                            else HomePageTransition.fromId(gridConfig.pageTransitionStyle)
+                        }
+                        val pageModifier = Modifier.graphicsLayer {
+                            if (pageTransition == HomePageTransition.SLIDE) return@graphicsLayer
+                            val offset = (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
+                            val absOffset = abs(offset).coerceIn(0f, 1f)
+                            when (pageTransition) {
+                                HomePageTransition.DEPTH_FADE -> {
+                                    alpha = 1f - absOffset * 0.45f
+                                    val s = 1f - absOffset * 0.08f
+                                    scaleX = s
+                                    scaleY = s
+                                }
+                                HomePageTransition.CUBE_TILT -> {
+                                    cameraDistance = 16f * density
+                                    rotationY = offset * -18f
+                                    alpha = 1f - absOffset * 0.3f
+                                }
+                                HomePageTransition.STACK_ZOOM -> {
+                                    val s = 1f - absOffset * 0.14f
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = 1f - absOffset * 0.5f
+                                }
+                                HomePageTransition.SLIDE -> {}
+                            }
+                        }
 
                         StrictGridPage(
                             page = page,
+                            modifier = pageModifier,
                             items = pageItems,
                             appsMap = appsMap,
                             foldersMap = foldersMap,

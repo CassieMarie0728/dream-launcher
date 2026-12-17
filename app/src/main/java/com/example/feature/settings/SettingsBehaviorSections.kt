@@ -41,9 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
 import com.example.core.theme.BadgePlacement
+import com.example.core.theme.ClockStyle
 import com.example.core.theme.DrawerSortMode
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
+import com.example.core.theme.HomePageTransition
 import com.example.core.theme.NotificationBadgeMode
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BloodOathRed
@@ -329,6 +331,7 @@ internal fun SettingsHomeGridSection(
     layoutStyle: String,
     onUpdateGrid: (GridConfig) -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     val isTerminal = layoutStyle == "RAW_TERMINAL"
     SectionHeader(title = "HOME GRID MATH & PADDING", isTerminal = isTerminal)
     SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
@@ -356,6 +359,88 @@ internal fun SettingsHomeGridSection(
             }
             ToggleSetting("SHOW HOME LABELS", grid.showHomeLabels) {
                 onUpdateGrid(grid.copy(showHomeLabels = it))
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(18.dp))
+
+    SectionHeader(title = "CLOCK & MOTION STUDIO", isTerminal = isTerminal)
+    SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text("BUILT-IN CLOCK FACE", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(6.dp))
+            ClockStyle.entries.chunked(3).forEach { rowStyles ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowStyles.forEach { style ->
+                        val isSelected = ClockStyle.fromId(grid.clockWidgetStyle) == style
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(CutCornerShape(6.dp))
+                                .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                                .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
+                                .clickable { onUpdateGrid(grid.copy(clockWidgetStyle = style.id)) }
+                                .padding(vertical = 8.dp, horizontal = 4.dp)
+                                .testTag("clock_style_${style.id.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = style.label,
+                                color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            ToggleSetting("12-HOUR CLOCK (AM / PM)", grid.use12HourClock) {
+                onUpdateGrid(grid.copy(use12HourClock = it))
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text("HOME PAGE TRANSITION", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                HomePageTransition.entries.forEach { transition ->
+                    val isSelected = HomePageTransition.fromId(grid.pageTransitionStyle) == transition
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(CutCornerShape(6.dp))
+                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                            .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
+                            .clickable { onUpdateGrid(grid.copy(pageTransitionStyle = transition.id)) }
+                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .testTag("page_transition_${transition.id.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = transition.label,
+                            color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            ToggleSetting("REDUCED MOTION (INSTANT SWITCH)", grid.reducedMotion) {
+                onUpdateGrid(grid.copy(reducedMotion = it))
             }
         }
     }

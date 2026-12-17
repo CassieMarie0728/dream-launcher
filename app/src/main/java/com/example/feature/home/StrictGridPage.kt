@@ -377,6 +377,7 @@ fun StrictGridPage(
                     "CLOCK" -> {
                         ClockWidgetSlot(
                             style = config.clockWidgetStyle,
+                            use12Hour = config.use12HourClock,
                             onClick = { if (!isRearrangeMode) onClockClick() },
                             onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
                         )
@@ -525,6 +526,7 @@ fun StrictGridPage(
                     else -> {
                         ClockWidgetSlot(
                             style = config.clockWidgetStyle,
+                            use12Hour = config.use12HourClock,
                             onClick = { if (!isRearrangeMode) onClockClick() },
                             onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
                         )

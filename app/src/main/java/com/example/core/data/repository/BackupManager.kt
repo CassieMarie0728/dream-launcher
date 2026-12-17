@@ -114,6 +114,8 @@ object BackupManager {
             put("swipeUpAppKey", gridConfig.swipeUpAppKey ?: JSONObject.NULL)
             put("swipeDownAppKey", gridConfig.swipeDownAppKey ?: JSONObject.NULL)
             put("doubleTapAppKey", gridConfig.doubleTapAppKey ?: JSONObject.NULL)
+            put("use12HourClock", gridConfig.use12HourClock)
+            put("pageTransitionStyle", gridConfig.pageTransitionStyle)
         }
         root.put("gridConfig", gridJson)
 
@@ -372,7 +374,9 @@ object BackupManager {
                 enableFreeformActions = g.optBoolean("enableFreeformActions", true),
                 swipeUpAppKey = g.optString("swipeUpAppKey").takeIf { it.isNotBlank() && it != "null" },
                 swipeDownAppKey = g.optString("swipeDownAppKey").takeIf { it.isNotBlank() && it != "null" },
-                doubleTapAppKey = g.optString("doubleTapAppKey").takeIf { it.isNotBlank() && it != "null" }
+                doubleTapAppKey = g.optString("doubleTapAppKey").takeIf { it.isNotBlank() && it != "null" },
+                use12HourClock = g.optBoolean("use12HourClock", false),
+                pageTransitionStyle = g.optString("pageTransitionStyle", "SLIDE")
             )
         }
 

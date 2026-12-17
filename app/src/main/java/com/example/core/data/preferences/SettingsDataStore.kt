@@ -95,6 +95,8 @@ class SettingsDataStore(private val context: Context) {
         val SWIPE_UP_APP_KEY = stringPreferencesKey("swipe_up_app_key")
         val SWIPE_DOWN_APP_KEY = stringPreferencesKey("swipe_down_app_key")
         val DOUBLE_TAP_APP_KEY = stringPreferencesKey("double_tap_app_key")
+        val USE_12_HOUR_CLOCK = booleanPreferencesKey("use_12_hour_clock")
+        val PAGE_TRANSITION_STYLE = stringPreferencesKey("page_transition_style")
     }
 
     val appAlertCountsFlow: Flow<Map<String, Int>> = context.dataStore.data.map { prefs ->
@@ -158,7 +160,9 @@ class SettingsDataStore(private val context: Context) {
             enableFreeformActions = prefs[PreferencesKeys.ENABLE_FREEFORM_ACTIONS] ?: true,
             swipeUpAppKey = prefs[PreferencesKeys.SWIPE_UP_APP_KEY]?.takeIf { it.isNotBlank() },
             swipeDownAppKey = prefs[PreferencesKeys.SWIPE_DOWN_APP_KEY]?.takeIf { it.isNotBlank() },
-            doubleTapAppKey = prefs[PreferencesKeys.DOUBLE_TAP_APP_KEY]?.takeIf { it.isNotBlank() }
+            doubleTapAppKey = prefs[PreferencesKeys.DOUBLE_TAP_APP_KEY]?.takeIf { it.isNotBlank() },
+            use12HourClock = prefs[PreferencesKeys.USE_12_HOUR_CLOCK] ?: false,
+            pageTransitionStyle = prefs[PreferencesKeys.PAGE_TRANSITION_STYLE] ?: com.example.core.theme.HomePageTransition.SLIDE.id
         )
     }
 
@@ -328,6 +332,8 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.SWIPE_UP_APP_KEY] = config.swipeUpAppKey ?: ""
             prefs[PreferencesKeys.SWIPE_DOWN_APP_KEY] = config.swipeDownAppKey ?: ""
             prefs[PreferencesKeys.DOUBLE_TAP_APP_KEY] = config.doubleTapAppKey ?: ""
+            prefs[PreferencesKeys.USE_12_HOUR_CLOCK] = config.use12HourClock
+            prefs[PreferencesKeys.PAGE_TRANSITION_STYLE] = config.pageTransitionStyle
         }
     }
 

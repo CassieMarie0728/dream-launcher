@@ -217,7 +217,7 @@ fun WidgetPickerSheet(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Built-in • Digital / Typewriter / Cyber Nixie (5×2)",
+                                        text = "Built-in • Digital / Typewriter / Nixie / Minimal / Radar / Binary (5×2)",
                                         color = AftermathAsh,
                                         fontSize = 11.sp
                                     )

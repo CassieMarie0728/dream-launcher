@@ -19,6 +19,7 @@ import com.example.core.data.repository.BackupPreviewReport
 import com.example.core.data.repository.UndoAction
 import com.example.core.icons.InstalledIconPack
 import com.example.core.rss.RssArticle
+import com.example.core.theme.ClockStyle
 import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
 import com.example.core.theme.IconShapeMask
@@ -626,14 +627,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cycleClockStyle() {
         viewModelScope.launch {
-            val current = gridConfig.value.clockWidgetStyle
-            val next = when (current) {
-                "DIGITAL_TACTICAL" -> "TYPEWRITER"
-                "TYPEWRITER" -> "CYBER_NIXIE"
-                "CYBER_NIXIE" -> "DIGITAL_TACTICAL"
-                else -> "DIGITAL_TACTICAL"
-            }
-            settings.updateClockStyle(next)
+            val styles = ClockStyle.entries
+            val current = ClockStyle.fromId(gridConfig.value.clockWidgetStyle)
+            val nextIdx = (styles.indexOf(current) + 1) % styles.size
+            settings.updateClockStyle(styles[nextIdx].id)
         }
     }
 

@@ -22,12 +22,15 @@ import com.example.core.search.CommandResultKind
 import com.example.core.search.CommandSearchHelper
 import com.example.core.security.VaultSecurity
 import com.example.core.telemetry.DeviceTelemetryReader
+import com.example.core.theme.AllThemePresets
 import com.example.core.theme.BadgePlacement
+import com.example.core.theme.ClockStyle
 import com.example.core.theme.DashboardCardType
 import com.example.core.theme.DrawerSortMode
 import com.example.core.theme.FontPreset
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
+import com.example.core.theme.HomePageTransition
 import com.example.core.theme.IconShapeMask
 import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.NotificationBadgeMode
@@ -1139,5 +1142,63 @@ class ExampleRobolectricTest {
       setOf("DASHBOARD_MEDIA", "DASHBOARD_CONTROLS", "DASHBOARD_FOCUS", "DASHBOARD_FREQUENT"),
       parsed.homeItems.map { it.itemType }.toSet()
     )
+  }
+
+  @Test
+  fun `verify clock studio styles 12h toggle page transitions and new theme presets`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val settings = SettingsDataStore(context)
+
+    // 1. All 6 clock faces & 4 page transitions resolve cleanly
+    assertEquals(6, ClockStyle.entries.size)
+    assertEquals(ClockStyle.ANALOG_RADAR, ClockStyle.fromId("ANALOG_RADAR"))
+    assertEquals(ClockStyle.BINARY_MATRIX, ClockStyle.fromId("BINARY_MATRIX"))
+    assertEquals(ClockStyle.MINIMAL_ZEN, ClockStyle.fromId("MINIMAL_ZEN"))
+
+    assertEquals(4, HomePageTransition.entries.size)
+    assertEquals(HomePageTransition.CUBE_TILT, HomePageTransition.fromId("CUBE_TILT"))
+    assertEquals(HomePageTransition.DEPTH_FADE, HomePageTransition.fromId("DEPTH_FADE"))
+
+    // 2. 5 Theme presets including Amber Terminal and Scorched Manuscript
+    assertEquals(5, AllThemePresets.size)
+    settings.updateThemePreset("scorched_parchment")
+    val scorched = settings.themePresetFlow.first()
+    assertEquals("BURNT_PAPER", scorched.textureOverlay)
+    assertEquals("SIDEBAR", scorched.settingsLayoutStyle)
+    assertEquals("#E86A33", scorched.accentHex)
+
+    settings.updateThemePreset("amber_terminal")
+    val amber = settings.themePresetFlow.first()
+    assertEquals("#FFB300", amber.accentHex)
+
+    // 3. Persist clockWidgetStyle, use12HourClock, pageTransitionStyle & reducedMotion + Backup round-trip
+    val styledGrid = GridConfig(
+      clockWidgetStyle = ClockStyle.BINARY_MATRIX.id,
+      use12HourClock = true,
+      pageTransitionStyle = HomePageTransition.CUBE_TILT.id,
+      reducedMotion = false
+    )
+    settings.updateGridConfig(styledGrid)
+    val loadedGrid = settings.gridConfigFlow.first()
+    assertEquals(ClockStyle.BINARY_MATRIX.id, loadedGrid.clockWidgetStyle)
+    assertTrue(loadedGrid.use12HourClock)
+    assertEquals(HomePageTransition.CUBE_TILT.id, loadedGrid.pageTransitionStyle)
+    assertFalse(loadedGrid.reducedMotion)
+
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loadedGrid,
+      themePresetId = amber.id,
+      themePreset = amber
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(ClockStyle.BINARY_MATRIX.id, parsed.gridConfig?.clockWidgetStyle)
+    assertEquals(true, parsed.gridConfig?.use12HourClock)
+    assertEquals(HomePageTransition.CUBE_TILT.id, parsed.gridConfig?.pageTransitionStyle)
+    assertEquals("amber_terminal", parsed.themePresetId)
   }
 }

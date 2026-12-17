@@ -169,6 +169,32 @@ enum class DashboardCardType(
     }
 }
 
+enum class ClockStyle(val id: String, val label: String) {
+    DIGITAL_TACTICAL("DIGITAL_TACTICAL", "Digital"),
+    TYPEWRITER("TYPEWRITER", "Typewriter"),
+    CYBER_NIXIE("CYBER_NIXIE", "Nixie"),
+    MINIMAL_ZEN("MINIMAL_ZEN", "Minimal"),
+    ANALOG_RADAR("ANALOG_RADAR", "Analog Radar"),
+    BINARY_MATRIX("BINARY_MATRIX", "Binary HUD");
+
+    companion object {
+        fun fromId(id: String?): ClockStyle =
+            entries.find { it.id.equals(id, ignoreCase = true) } ?: DIGITAL_TACTICAL
+    }
+}
+
+enum class HomePageTransition(val id: String, val label: String) {
+    SLIDE("SLIDE", "Slide"),
+    DEPTH_FADE("DEPTH_FADE", "Depth Fade"),
+    CUBE_TILT("CUBE_TILT", "Cube Tilt"),
+    STACK_ZOOM("STACK_ZOOM", "Stack Zoom");
+
+    companion object {
+        fun fromId(id: String?): HomePageTransition =
+            entries.find { it.id.equals(id, ignoreCase = true) } ?: SLIDE
+    }
+}
+
 data class GridConfig(
     val columns: Int = 5,
     val rows: Int = 6,
@@ -220,7 +246,9 @@ data class GridConfig(
     val enableFreeformActions: Boolean = true,
     val swipeUpAppKey: String? = null,
     val swipeDownAppKey: String? = null,
-    val doubleTapAppKey: String? = null
+    val doubleTapAppKey: String? = null,
+    val use12HourClock: Boolean = false,
+    val pageTransitionStyle: String = HomePageTransition.SLIDE.id
 )
 
 enum class SettingsLayoutStyle(val id: String, val label: String) {
@@ -284,4 +312,34 @@ val CleanStealthPreset = ThemePreset(
     settingsLayoutStyle = "MINIMAL_LIST"
 )
 
-val AllThemePresets = listOf(VoidBlackPreset, GunmetalPreset, CleanStealthPreset)
+val AmberTerminalPreset = ThemePreset(
+    id = "amber_terminal",
+    name = "Amber Terminal",
+    bgHex = "#0A0906",
+    surfaceHex = "#18150F",
+    accentHex = "#FFB300",
+    textPrimaryHex = "#FFF3D6",
+    textMutedHex = "#A8946E",
+    textureOverlay = "STATIC_GRAIN",
+    settingsLayoutStyle = "RAW_TERMINAL"
+)
+
+val ScorchedParchmentPreset = ThemePreset(
+    id = "scorched_parchment",
+    name = "Scorched Manuscript",
+    bgHex = "#130D0A",
+    surfaceHex = "#241914",
+    accentHex = "#E86A33",
+    textPrimaryHex = "#F2E5D5",
+    textMutedHex = "#A89282",
+    textureOverlay = "BURNT_PAPER",
+    settingsLayoutStyle = "SIDEBAR"
+)
+
+val AllThemePresets = listOf(
+    VoidBlackPreset,
+    GunmetalPreset,
+    CleanStealthPreset,
+    AmberTerminalPreset,
+    ScorchedParchmentPreset
+)
