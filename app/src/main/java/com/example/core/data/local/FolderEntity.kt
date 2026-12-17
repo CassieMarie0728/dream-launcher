@@ -24,5 +24,6 @@ data class FolderEntity(
     val openingStyle: String = "CARD", // COMPACT_POPUP, CARD, FULL_PAGE
     val sortMode: String = "ALPHABETICAL", // ALPHABETICAL, MANUAL
     val manualOrderKeys: String? = null, // comma-separated componentKeys
-    val parentFolderId: String? = null
+    val parentFolderId: String? = null,
+    val isLocked: Boolean = false
 )

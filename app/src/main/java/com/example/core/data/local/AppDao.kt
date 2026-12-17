@@ -69,6 +69,12 @@ interface AppDao {
     @Query("UPDATE apps SET isFavorite = :favorite WHERE componentKey IN (:keys)")
     suspend fun setAppsFavorite(keys: List<String>, favorite: Boolean)
 
+    @Query("UPDATE apps SET isLocked = :locked WHERE componentKey = :key")
+    suspend fun setAppLocked(key: String, locked: Boolean)
+
+    @Query("UPDATE apps SET preferFreeform = :preferFreeform WHERE componentKey = :key")
+    suspend fun setAppPreferFreeform(key: String, preferFreeform: Boolean)
+
     @Query("SELECT COUNT(*) FROM apps WHERE isHidden = 0")
     fun observeTotalAppsCount(): Flow<Int>
 

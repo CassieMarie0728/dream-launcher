@@ -28,5 +28,7 @@ data class AppEntry(
     val customPackIconSpec: String? = null, // "packPackage::drawableName"
     val isFavorite: Boolean = false,
     val customTags: String? = null, // comma-separated tags
-    val customBadgeColorHex: String? = null
+    val customBadgeColorHex: String? = null,
+    val isLocked: Boolean = false,
+    val preferFreeform: Boolean = false
 )

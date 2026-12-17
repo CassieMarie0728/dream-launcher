@@ -27,3 +27,12 @@ fun parseHexColor(hex: String, defaultColor: Color = VoidBlack): Color {
         defaultColor
     }
 }
+
+fun normalizeHexColor(input: String?): String? {
+    val clean = input?.trim()?.removePrefix("#") ?: return null
+    if (clean.length != 6 && clean.length != 8) return null
+    val isHex = clean.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    if (!isHex) return null
+    return "#${clean.uppercase()}"
+}
+

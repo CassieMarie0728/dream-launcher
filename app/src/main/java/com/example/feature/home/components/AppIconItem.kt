@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +48,7 @@ import com.example.core.theme.NotificationBadgeMode
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
+import com.example.ui.theme.LocalBlackoutStyle
 import com.example.ui.theme.parseHexColor
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -66,6 +69,7 @@ fun AppIconItem(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val blackoutStyle = LocalBlackoutStyle.current
     val iconCache = remember(context) {
         (context.applicationContext as? LauncherApp)?.container?.iconCache
     }
@@ -164,6 +168,26 @@ fun AppIconItem(
                 }
             }
 
+            if (app.isLocked) {
+                val lockAlignment = if (badgePlacement == BadgePlacement.BOTTOM_START) Alignment.BottomEnd else Alignment.BottomStart
+                Box(
+                    modifier = Modifier
+                        .align(lockAlignment)
+                        .size(15.dp)
+                        .clip(CircleShape)
+                        .background(DarkTitaniumSurface.copy(alpha = 0.94f))
+                        .border(0.75.dp, BloodOathRed.copy(alpha = 0.9f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "PIN Locked",
+                        tint = BloodOathRed,
+                        modifier = Modifier.size(9.dp)
+                    )
+                }
+            }
+
             if (showProfileBadge && app.userSerial != 0L) {
                 Box(
                     modifier = Modifier
@@ -210,8 +234,12 @@ fun AppIconItem(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = displayLabel,
-                color = GhostSkinWhite,
-                fontSize = labelSizeSp.sp,
+                style = TextStyle(
+                    color = blackoutStyle.labelColor,
+                    fontSize = labelSizeSp.sp,
+                    fontFamily = blackoutStyle.labelFontFamily,
+                    shadow = blackoutStyle.labelShadow
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,

@@ -3,14 +3,48 @@ package com.example.ui.theme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.font.FontFamily
 import com.example.core.theme.FontPreset
 import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
 
+@Immutable
+data class BlackoutVisualStyle(
+    val bgColor: Color = VoidBlack,
+    val surfaceColor: Color = DarkTitaniumSurface,
+    val accentColor: Color = BloodOathRed,
+    val textPrimaryColor: Color = GhostSkinWhite,
+    val textMutedColor: Color = AftermathAsh,
+    val labelColor: Color = GhostSkinWhite,
+    val labelShadowEnabled: Boolean = true,
+    val titleFontFamily: FontFamily = FontFamily.Default,
+    val labelFontFamily: FontFamily = FontFamily.Default
+) {
+    val labelShadow: Shadow?
+        get() = if (labelShadowEnabled) {
+            Shadow(
+                color = Color.Black.copy(alpha = 0.88f),
+                offset = Offset(1.2f, 2f),
+                blurRadius = 4f
+            )
+        } else null
+}
+
+val LocalBlackoutStyle = staticCompositionLocalOf { BlackoutVisualStyle() }
+
 @Composable
 fun BlackoutHomeTheme(
     preset: ThemePreset = VoidBlackPreset,
+    titleFontPreset: FontPreset = FontPreset.SYSTEM,
     fontPreset: FontPreset = FontPreset.SYSTEM,
+    labelColorHex: String? = null,
+    labelShadowEnabled: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val bgColor = parseHexColor(preset.bgHex, VoidBlack)
@@ -18,12 +52,18 @@ fun BlackoutHomeTheme(
     val accentColor = parseHexColor(preset.accentHex, BloodOathRed)
     val textPrimary = parseHexColor(preset.textPrimaryHex, GhostSkinWhite)
     val textMuted = parseHexColor(preset.textMutedHex, AftermathAsh)
+    val resolvedLabelColor = labelColorHex?.let { parseHexColor(it, textPrimary) } ?: textPrimary
+    val onAccent = if ((0.299f * accentColor.red + 0.587f * accentColor.green + 0.114f * accentColor.blue) > 0.72f) {
+        Color.Black
+    } else {
+        GhostSkinWhite
+    }
 
     val colorScheme = darkColorScheme(
         primary = accentColor,
-        onPrimary = GhostSkinWhite,
+        onPrimary = onAccent,
         primaryContainer = accentColor.copy(alpha = 0.25f),
-        onPrimaryContainer = GhostSkinWhite,
+        onPrimaryContainer = textPrimary,
         secondary = GunmetalGray,
         onSecondary = GhostSkinWhite,
         background = bgColor,
@@ -36,9 +76,26 @@ fun BlackoutHomeTheme(
         outlineVariant = GunmetalGray.copy(alpha = 0.5f)
     )
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = buildBlackoutTypography(fontPreset),
-        content = content
+    val visualStyle = BlackoutVisualStyle(
+        bgColor = bgColor,
+        surfaceColor = surfaceColor,
+        accentColor = accentColor,
+        textPrimaryColor = textPrimary,
+        textMutedColor = textMuted,
+        labelColor = resolvedLabelColor,
+        labelShadowEnabled = labelShadowEnabled,
+        titleFontFamily = fontFamilyForPreset(titleFontPreset),
+        labelFontFamily = fontFamilyForPreset(fontPreset)
     )
+
+    CompositionLocalProvider(LocalBlackoutStyle provides visualStyle) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = buildBlackoutTypography(
+                titlePreset = titleFontPreset,
+                labelPreset = fontPreset
+            ),
+            content = content
+        )
+    }
 }

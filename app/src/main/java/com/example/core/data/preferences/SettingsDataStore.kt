@@ -22,6 +22,7 @@ import com.example.core.theme.VoidBlackPreset
 import com.example.core.theme.WallpaperMode
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.security.VaultSecurity
+import com.example.ui.theme.normalizeHexColor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -73,6 +74,27 @@ class SettingsDataStore(private val context: Context) {
         val SHOW_PROFILE_BADGES = booleanPreferencesKey("show_profile_badges")
         val BADGE_PLACEMENT = stringPreferencesKey("badge_placement")
         val BADGE_COLOR_HEX = stringPreferencesKey("badge_color_hex")
+        val TITLE_FONT_PRESET = stringPreferencesKey("title_font_preset")
+        val LABEL_SHADOW_ENABLED = booleanPreferencesKey("label_shadow_enabled")
+        val LABEL_COLOR_HEX = stringPreferencesKey("label_color_hex")
+        val CUSTOM_BG_HEX = stringPreferencesKey("custom_bg_hex")
+        val CUSTOM_SURFACE_HEX = stringPreferencesKey("custom_surface_hex")
+        val CUSTOM_ACCENT_HEX = stringPreferencesKey("custom_accent_hex")
+        val CUSTOM_TEXT_PRIMARY_HEX = stringPreferencesKey("custom_text_primary_hex")
+        val CUSTOM_TEXT_MUTED_HEX = stringPreferencesKey("custom_text_muted_hex")
+        val DOCK_SLOTS_PER_PAGE = intPreferencesKey("dock_slots_per_page")
+        val SHOW_DOCK_LABELS = booleanPreferencesKey("show_dock_labels")
+        val SHOW_DOCK_SEARCH_BAR = booleanPreferencesKey("show_dock_search_bar")
+        val DOCK_SEARCH_POSITION = stringPreferencesKey("dock_search_position")
+        val DOCK_HEIGHT_DP = floatPreferencesKey("dock_height_dp")
+        val DOCK_BG_ALPHA = floatPreferencesKey("dock_bg_alpha")
+        val DOCK_BG_COLOR_HEX = stringPreferencesKey("dock_bg_color_hex")
+        val SHOW_DOCK_ACTION_BUTTONS = booleanPreferencesKey("show_dock_action_buttons")
+        val RSS_FEEDS_RAW = stringPreferencesKey("rss_feeds_raw")
+        val ENABLE_FREEFORM_ACTIONS = booleanPreferencesKey("enable_freeform_actions")
+        val SWIPE_UP_APP_KEY = stringPreferencesKey("swipe_up_app_key")
+        val SWIPE_DOWN_APP_KEY = stringPreferencesKey("swipe_down_app_key")
+        val DOUBLE_TAP_APP_KEY = stringPreferencesKey("double_tap_app_key")
     }
 
     val appAlertCountsFlow: Flow<Map<String, Int>> = context.dataStore.data.map { prefs ->
@@ -120,8 +142,34 @@ class SettingsDataStore(private val context: Context) {
             drawerSortMode = prefs[PreferencesKeys.DRAWER_SORT_MODE] ?: DrawerSortMode.ALPHA.id,
             showProfileBadges = prefs[PreferencesKeys.SHOW_PROFILE_BADGES] ?: true,
             badgePlacement = prefs[PreferencesKeys.BADGE_PLACEMENT] ?: BadgePlacement.TOP_END.id,
-            badgeColorHex = prefs[PreferencesKeys.BADGE_COLOR_HEX] ?: "#981518"
+            badgeColorHex = prefs[PreferencesKeys.BADGE_COLOR_HEX] ?: "#981518",
+            titleFontPreset = prefs[PreferencesKeys.TITLE_FONT_PRESET] ?: (prefs[PreferencesKeys.FONT_PRESET] ?: FontPreset.SYSTEM.name),
+            labelShadowEnabled = prefs[PreferencesKeys.LABEL_SHADOW_ENABLED] ?: true,
+            labelColorHex = prefs[PreferencesKeys.LABEL_COLOR_HEX]?.takeIf { it.isNotBlank() },
+            dockSlotsPerPage = (prefs[PreferencesKeys.DOCK_SLOTS_PER_PAGE] ?: 4).coerceIn(3, 6),
+            showDockLabels = prefs[PreferencesKeys.SHOW_DOCK_LABELS] ?: false,
+            showDockSearchBar = prefs[PreferencesKeys.SHOW_DOCK_SEARCH_BAR] ?: false,
+            dockSearchPosition = prefs[PreferencesKeys.DOCK_SEARCH_POSITION] ?: "ABOVE",
+            dockHeightDp = (prefs[PreferencesKeys.DOCK_HEIGHT_DP] ?: 72f).coerceIn(56f, 112f),
+            dockBgAlpha = (prefs[PreferencesKeys.DOCK_BG_ALPHA] ?: 0.92f).coerceIn(0f, 1f),
+            dockBgColorHex = prefs[PreferencesKeys.DOCK_BG_COLOR_HEX]?.takeIf { it.isNotBlank() },
+            showDockActionButtons = prefs[PreferencesKeys.SHOW_DOCK_ACTION_BUTTONS] ?: true,
+            rssFeedsRaw = prefs[PreferencesKeys.RSS_FEEDS_RAW] ?: "",
+            enableFreeformActions = prefs[PreferencesKeys.ENABLE_FREEFORM_ACTIONS] ?: true,
+            swipeUpAppKey = prefs[PreferencesKeys.SWIPE_UP_APP_KEY]?.takeIf { it.isNotBlank() },
+            swipeDownAppKey = prefs[PreferencesKeys.SWIPE_DOWN_APP_KEY]?.takeIf { it.isNotBlank() },
+            doubleTapAppKey = prefs[PreferencesKeys.DOUBLE_TAP_APP_KEY]?.takeIf { it.isNotBlank() }
         )
+    }
+
+    val hasCustomPaletteFlow: Flow<Boolean> = context.dataStore.data.map { prefs ->
+        listOf(
+            prefs[PreferencesKeys.CUSTOM_BG_HEX],
+            prefs[PreferencesKeys.CUSTOM_SURFACE_HEX],
+            prefs[PreferencesKeys.CUSTOM_ACCENT_HEX],
+            prefs[PreferencesKeys.CUSTOM_TEXT_PRIMARY_HEX],
+            prefs[PreferencesKeys.CUSTOM_TEXT_MUTED_HEX]
+        ).any { !it.isNullOrBlank() }
     }
 
     val themePresetFlow: Flow<ThemePreset> = context.dataStore.data.map { prefs ->
@@ -130,6 +178,11 @@ class SettingsDataStore(private val context: Context) {
         val layoutStyle = prefs[PreferencesKeys.SETTINGS_LAYOUT_STYLE] ?: basePreset.settingsLayoutStyle
         val texture = prefs[PreferencesKeys.TEXTURE_OVERLAY] ?: basePreset.textureOverlay
         basePreset.copy(
+            bgHex = prefs[PreferencesKeys.CUSTOM_BG_HEX]?.takeIf { it.isNotBlank() } ?: basePreset.bgHex,
+            surfaceHex = prefs[PreferencesKeys.CUSTOM_SURFACE_HEX]?.takeIf { it.isNotBlank() } ?: basePreset.surfaceHex,
+            accentHex = prefs[PreferencesKeys.CUSTOM_ACCENT_HEX]?.takeIf { it.isNotBlank() } ?: basePreset.accentHex,
+            textPrimaryHex = prefs[PreferencesKeys.CUSTOM_TEXT_PRIMARY_HEX]?.takeIf { it.isNotBlank() } ?: basePreset.textPrimaryHex,
+            textMutedHex = prefs[PreferencesKeys.CUSTOM_TEXT_MUTED_HEX]?.takeIf { it.isNotBlank() } ?: basePreset.textMutedHex,
             settingsLayoutStyle = layoutStyle,
             textureOverlay = texture
         )
@@ -143,6 +196,45 @@ class SettingsDataStore(private val context: Context) {
                 prefs[PreferencesKeys.SETTINGS_LAYOUT_STYLE] = found.settingsLayoutStyle
                 prefs[PreferencesKeys.TEXTURE_OVERLAY] = found.textureOverlay
             }
+            prefs.remove(PreferencesKeys.CUSTOM_BG_HEX)
+            prefs.remove(PreferencesKeys.CUSTOM_SURFACE_HEX)
+            prefs.remove(PreferencesKeys.CUSTOM_ACCENT_HEX)
+            prefs.remove(PreferencesKeys.CUSTOM_TEXT_PRIMARY_HEX)
+            prefs.remove(PreferencesKeys.CUSTOM_TEXT_MUTED_HEX)
+        }
+    }
+
+    suspend fun setCustomPaletteOverrides(
+        bgHex: String? = null,
+        surfaceHex: String? = null,
+        accentHex: String? = null,
+        textPrimaryHex: String? = null,
+        textMutedHex: String? = null
+    ) {
+        context.dataStore.edit { prefs ->
+            fun applySlot(key: Preferences.Key<String>, raw: String?) {
+                val normalized = normalizeHexColor(raw)
+                if (normalized != null) {
+                    prefs[key] = normalized
+                } else {
+                    prefs.remove(key)
+                }
+            }
+            applySlot(PreferencesKeys.CUSTOM_BG_HEX, bgHex)
+            applySlot(PreferencesKeys.CUSTOM_SURFACE_HEX, surfaceHex)
+            applySlot(PreferencesKeys.CUSTOM_ACCENT_HEX, accentHex)
+            applySlot(PreferencesKeys.CUSTOM_TEXT_PRIMARY_HEX, textPrimaryHex)
+            applySlot(PreferencesKeys.CUSTOM_TEXT_MUTED_HEX, textMutedHex)
+        }
+    }
+
+    suspend fun resetCustomThemeColors() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(PreferencesKeys.CUSTOM_BG_HEX)
+            prefs.remove(PreferencesKeys.CUSTOM_SURFACE_HEX)
+            prefs.remove(PreferencesKeys.CUSTOM_ACCENT_HEX)
+            prefs.remove(PreferencesKeys.CUSTOM_TEXT_PRIMARY_HEX)
+            prefs.remove(PreferencesKeys.CUSTOM_TEXT_MUTED_HEX)
         }
     }
 
@@ -220,6 +312,28 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.SHOW_PROFILE_BADGES] = config.showProfileBadges
             prefs[PreferencesKeys.BADGE_PLACEMENT] = config.badgePlacement
             prefs[PreferencesKeys.BADGE_COLOR_HEX] = config.badgeColorHex
+            prefs[PreferencesKeys.TITLE_FONT_PRESET] = config.titleFontPreset
+            prefs[PreferencesKeys.LABEL_SHADOW_ENABLED] = config.labelShadowEnabled
+            prefs[PreferencesKeys.LABEL_COLOR_HEX] = normalizeHexColor(config.labelColorHex) ?: ""
+            prefs[PreferencesKeys.DOCK_SLOTS_PER_PAGE] = config.dockSlotsPerPage.coerceIn(3, 6)
+            prefs[PreferencesKeys.SHOW_DOCK_LABELS] = config.showDockLabels
+            prefs[PreferencesKeys.SHOW_DOCK_SEARCH_BAR] = config.showDockSearchBar
+            prefs[PreferencesKeys.DOCK_SEARCH_POSITION] = config.dockSearchPosition
+            prefs[PreferencesKeys.DOCK_HEIGHT_DP] = config.dockHeightDp.coerceIn(56f, 112f)
+            prefs[PreferencesKeys.DOCK_BG_ALPHA] = config.dockBgAlpha.coerceIn(0f, 1f)
+            prefs[PreferencesKeys.DOCK_BG_COLOR_HEX] = normalizeHexColor(config.dockBgColorHex) ?: ""
+            prefs[PreferencesKeys.SHOW_DOCK_ACTION_BUTTONS] = config.showDockActionButtons
+            prefs[PreferencesKeys.RSS_FEEDS_RAW] = config.rssFeedsRaw
+            prefs[PreferencesKeys.ENABLE_FREEFORM_ACTIONS] = config.enableFreeformActions
+            prefs[PreferencesKeys.SWIPE_UP_APP_KEY] = config.swipeUpAppKey ?: ""
+            prefs[PreferencesKeys.SWIPE_DOWN_APP_KEY] = config.swipeDownAppKey ?: ""
+            prefs[PreferencesKeys.DOUBLE_TAP_APP_KEY] = config.doubleTapAppKey ?: ""
+        }
+    }
+
+    suspend fun updateRssFeedsRaw(raw: String) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.RSS_FEEDS_RAW] = raw.trim()
         }
     }
 

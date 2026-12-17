@@ -21,6 +21,7 @@ import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.ShelfDao
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.window.WindowLaunchHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -104,7 +105,9 @@ class AppsSyncRepository(
                                 customPackIconSpec = existing?.customPackIconSpec,
                                 isFavorite = existing?.isFavorite ?: false,
                                 customTags = existing?.customTags,
-                                customBadgeColorHex = existing?.customBadgeColorHex
+                                customBadgeColorHex = existing?.customBadgeColorHex,
+                                isLocked = existing?.isLocked ?: false,
+                                preferFreeform = existing?.preferFreeform ?: false
                             )
                         )
                     }
@@ -146,7 +149,9 @@ class AppsSyncRepository(
                         customPackIconSpec = existing?.customPackIconSpec,
                         isFavorite = existing?.isFavorite ?: false,
                         customTags = existing?.customTags,
-                        customBadgeColorHex = existing?.customBadgeColorHex
+                        customBadgeColorHex = existing?.customBadgeColorHex,
+                        isLocked = existing?.isLocked ?: false,
+                        preferFreeform = existing?.preferFreeform ?: false
                     )
                 )
             }
@@ -222,7 +227,9 @@ class AppsSyncRepository(
                 customPackIconSpec = existing?.customPackIconSpec,
                 isFavorite = existing?.isFavorite ?: false,
                 customTags = existing?.customTags,
-                customBadgeColorHex = existing?.customBadgeColorHex
+                customBadgeColorHex = existing?.customBadgeColorHex,
+                isLocked = existing?.isLocked ?: false,
+                preferFreeform = existing?.preferFreeform ?: false
             )
         }
 
@@ -583,7 +590,9 @@ class AppsSyncRepository(
         customPackIconSpec: String?,
         isFavorite: Boolean,
         customTags: String?,
-        customBadgeColorHex: String?
+        customBadgeColorHex: String?,
+        isLocked: Boolean? = null,
+        preferFreeform: Boolean? = null
     ) = withContext(Dispatchers.IO) {
         appDao.updateAppMetadata(
             key = componentKey,
@@ -596,6 +605,24 @@ class AppsSyncRepository(
             customTags = customTags?.trim()?.takeIf { it.isNotEmpty() },
             customBadgeColorHex = customBadgeColorHex?.trim()?.takeIf { it.isNotEmpty() }
         )
+        if (isLocked != null) {
+            appDao.setAppLocked(componentKey, isLocked)
+        }
+        if (preferFreeform != null) {
+            appDao.setAppPreferFreeform(componentKey, preferFreeform)
+        }
+    }
+
+    suspend fun setAppLocked(componentKey: String, locked: Boolean) = withContext(Dispatchers.IO) {
+        appDao.setAppLocked(componentKey, locked)
+    }
+
+    suspend fun setAppPreferFreeform(componentKey: String, preferFreeform: Boolean) = withContext(Dispatchers.IO) {
+        appDao.setAppPreferFreeform(componentKey, preferFreeform)
+    }
+
+    suspend fun setFolderLocked(folderId: String, locked: Boolean) = withContext(Dispatchers.IO) {
+        folderDao.setFolderLocked(folderId, locked)
     }
 
     suspend fun setAppsFavorite(keys: List<String>, favorite: Boolean) = withContext(Dispatchers.IO) {
@@ -720,11 +747,13 @@ class AppsSyncRepository(
                         customPackIconSpec = record.customPackIconSpec,
                         isFavorite = record.isFavorite,
                         customTags = record.customTags,
-                        customBadgeColorHex = record.customBadgeColorHex
+                        customBadgeColorHex = record.customBadgeColorHex,
+                        isLocked = record.isLocked,
+                        preferFreeform = record.preferFreeform
                     )
                 )
-            } else if (!record.webUrl.isNullOrBlank()) {
-                // Restore web links directly even if not scanned
+            } else if (!record.webUrl.isNullOrBlank() || record.isPwaOrShortcut) {
+                // Restore web links and pinned system shortcuts directly
                 appDao.upsert(record)
             }
         }
@@ -740,24 +769,83 @@ class AppsSyncRepository(
         }
     }
 
-    suspend fun launchApp(app: AppEntry): Boolean {
+    suspend fun toggleDockPinNormalized(app: AppEntry) = withContext(Dispatchers.IO) {
+        val currentDock = appDao.observeDockApps().first().sortedBy { it.dockOrder }
+        if (app.pinnedToDock) {
+            appDao.updateDockStatus(app.componentKey, false, -1)
+            val remaining = currentDock.filter { it.componentKey != app.componentKey }
+            remaining.forEachIndexed { idx, entry ->
+                if (entry.dockOrder != idx) {
+                    appDao.updateDockStatus(entry.componentKey, true, idx)
+                }
+            }
+        } else {
+            val existingIdx = currentDock.indexOfFirst { it.componentKey == app.componentKey }
+            if (existingIdx < 0) {
+                appDao.updateDockStatus(app.componentKey, true, currentDock.size)
+            }
+        }
+    }
+
+    suspend fun moveDockApp(componentKey: String, delta: Int) = withContext(Dispatchers.IO) {
+        val currentDock = appDao.observeDockApps().first().sortedBy { it.dockOrder }.toMutableList()
+        val idx = currentDock.indexOfFirst { it.componentKey == componentKey }
+        val targetIdx = idx + delta
+        if (idx in currentDock.indices && targetIdx in currentDock.indices) {
+            val moving = currentDock.removeAt(idx)
+            currentDock.add(targetIdx, moving)
+            currentDock.forEachIndexed { index, entry ->
+                appDao.updateDockStatus(entry.componentKey, true, index)
+            }
+        }
+    }
+
+    suspend fun deletePinnedShortcut(app: AppEntry) = withContext(Dispatchers.IO) {
+        if (!app.isPwaOrShortcut && app.webUrl.isNullOrBlank()) return@withContext
+        homeDao.deleteItemsByRef(app.componentKey)
+        folderMemberDao.deleteAllForApp(app.componentKey)
+        appDao.deleteByKey(app.componentKey)
+    }
+
+    private fun resolveUserHandle(userSerial: Long): UserHandle {
+        if (userSerial == 0L) return Process.myUserHandle()
+        val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
+        return userManager?.getUserForSerialNumber(userSerial) ?: Process.myUserHandle()
+    }
+
+    suspend fun launchApp(app: AppEntry, forceFreeform: Boolean = false): Boolean {
         return try {
             appDao.incrementUsage(app.componentKey)
+            val useFreeform = forceFreeform || app.preferFreeform
+            val freeformBundle = if (useFreeform) {
+                WindowLaunchHelper.buildFreeformActivityOptionsBundle(context)
+            } else {
+                null
+            }
 
             // Handle named web links directly
             if (!app.webUrl.isNullOrBlank()) {
                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(app.webUrl)).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (useFreeform) {
+                        addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                    }
                 }
-                context.startActivity(intent)
+                if (freeformBundle != null) {
+                    runCatching { context.startActivity(intent, freeformBundle) }
+                        .onFailure { context.startActivity(intent) }
+                } else {
+                    context.startActivity(intent)
+                }
                 return true
             }
 
             // Handle pinned shortcuts via LauncherApps when possible
+            val targetUser = resolveUserHandle(app.userSerial)
             if (app.isPwaOrShortcut && !app.shortcutId.isNullOrBlank()) {
                 val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
                 if (launcherApps != null) {
-                    launcherApps.startShortcut(app.packageName, app.shortcutId, null, null, Process.myUserHandle())
+                    launcherApps.startShortcut(app.packageName, app.shortcutId, null, freeformBundle, targetUser)
                     return true
                 }
             }
@@ -769,21 +857,43 @@ class AppsSyncRepository(
                 val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
                 if (launcherApps != null) {
                     val component = ComponentName(pkg, act)
-                    launcherApps.startMainActivity(component, Process.myUserHandle(), null, null)
+                    if (freeformBundle != null) {
+                        val launchedFreeform = runCatching {
+                            launcherApps.startMainActivity(component, targetUser, null, freeformBundle)
+                        }.isSuccess
+                        if (launchedFreeform) return true
+                    }
+                    launcherApps.startMainActivity(component, targetUser, null, null)
                     return true
                 }
 
                 val intent = Intent().apply {
                     setComponent(ComponentName(pkg, act))
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+                    if (useFreeform) {
+                        addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                    }
                 }
-                context.startActivity(intent)
+                if (freeformBundle != null) {
+                    runCatching { context.startActivity(intent, freeformBundle) }
+                        .onFailure { context.startActivity(intent) }
+                } else {
+                    context.startActivity(intent)
+                }
                 true
             } else {
                 val launchIntent = context.packageManager.getLaunchIntentForPackage(app.packageName)
                 if (launchIntent != null) {
                     launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    context.startActivity(launchIntent)
+                    if (useFreeform) {
+                        launchIntent.addFlags(Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT)
+                    }
+                    if (freeformBundle != null) {
+                        runCatching { context.startActivity(launchIntent, freeformBundle) }
+                            .onFailure { context.startActivity(launchIntent) }
+                    } else {
+                        context.startActivity(launchIntent)
+                    }
                     true
                 } else {
                     Toast.makeText(context, "Opening ${app.label}...", Toast.LENGTH_SHORT).show()

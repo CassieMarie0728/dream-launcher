@@ -121,6 +121,7 @@ fun FolderInspectorSheet(
     var openingStyle by remember(folder.folderId) { mutableStateOf(folder.openingStyle) }
     var sortMode by remember(folder.folderId) { mutableStateOf(folder.sortMode) }
     var parentFolderId by remember(folder.folderId) { mutableStateOf(folder.parentFolderId) }
+    var isLocked by remember(folder.folderId) { mutableStateOf(folder.isLocked) }
 
     var selectedPackPkg by remember(folder.folderId) {
         mutableStateOf(
@@ -167,7 +168,8 @@ fun FolderInspectorSheet(
         cornerRadiusDp = cornerRadiusDp,
         openingStyle = openingStyle,
         sortMode = sortMode,
-        parentFolderId = parentFolderId
+        parentFolderId = parentFolderId,
+        isLocked = isLocked
     )
 
     val validParents = remember(allFolders, folder.folderId) {
@@ -636,6 +638,29 @@ fun FolderInspectorSheet(
                     Switch(
                         checked = showLabelsInside,
                         onCheckedChange = { showLabelsInside = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = GhostSkinWhite,
+                            checkedTrackColor = BloodOathRed,
+                            uncheckedThumbColor = AftermathAsh,
+                            uncheckedTrackColor = GunmetalGray
+                        )
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("REQUIRE PIN TO OPEN FOLDER", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Locks opening this folder behind your Vault PIN", color = AftermathAsh.copy(alpha = 0.65f), fontSize = 10.sp)
+                    }
+                    Switch(
+                        checked = isLocked,
+                        onCheckedChange = { isLocked = it },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = GhostSkinWhite,
                             checkedTrackColor = BloodOathRed,

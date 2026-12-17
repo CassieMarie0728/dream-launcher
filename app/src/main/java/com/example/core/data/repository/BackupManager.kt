@@ -6,7 +6,10 @@ import com.example.core.data.local.FolderMemberEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.theme.AllThemePresets
 import com.example.core.theme.GridConfig
+import com.example.core.theme.ThemePreset
+import com.example.ui.theme.normalizeHexColor
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -35,13 +38,29 @@ object BackupManager {
         shelfItems: List<ShelfItemEntity>,
         gridConfig: GridConfig,
         themePresetId: String,
-        folderMembers: List<FolderMemberEntity> = emptyList()
+        folderMembers: List<FolderMemberEntity> = emptyList(),
+        themePreset: ThemePreset? = null
     ): String {
         val root = JSONObject()
         root.put("version", BACKUP_VERSION)
         root.put("app", "BlackoutHome")
         root.put("exportedAt", System.currentTimeMillis())
         root.put("themePresetId", themePresetId)
+        if (themePreset != null) {
+            root.put("settingsLayoutStyle", themePreset.settingsLayoutStyle)
+            root.put("textureOverlay", themePreset.textureOverlay)
+            val base = AllThemePresets.find { it.id == themePresetId }
+            val paletteJson = JSONObject().apply {
+                if (base == null || !themePreset.bgHex.equals(base.bgHex, true)) put("bgHex", themePreset.bgHex)
+                if (base == null || !themePreset.surfaceHex.equals(base.surfaceHex, true)) put("surfaceHex", themePreset.surfaceHex)
+                if (base == null || !themePreset.accentHex.equals(base.accentHex, true)) put("accentHex", themePreset.accentHex)
+                if (base == null || !themePreset.textPrimaryHex.equals(base.textPrimaryHex, true)) put("textPrimaryHex", themePreset.textPrimaryHex)
+                if (base == null || !themePreset.textMutedHex.equals(base.textMutedHex, true)) put("textMutedHex", themePreset.textMutedHex)
+            }
+            if (paletteJson.length() > 0) {
+                root.put("customPalette", paletteJson)
+            }
+        }
 
         // Grid config
         val gridJson = JSONObject().apply {
@@ -79,6 +98,22 @@ object BackupManager {
             put("showProfileBadges", gridConfig.showProfileBadges)
             put("badgePlacement", gridConfig.badgePlacement)
             put("badgeColorHex", gridConfig.badgeColorHex)
+            put("titleFontPreset", gridConfig.titleFontPreset)
+            put("labelShadowEnabled", gridConfig.labelShadowEnabled)
+            put("labelColorHex", gridConfig.labelColorHex ?: JSONObject.NULL)
+            put("dockSlotsPerPage", gridConfig.dockSlotsPerPage)
+            put("showDockLabels", gridConfig.showDockLabels)
+            put("showDockSearchBar", gridConfig.showDockSearchBar)
+            put("dockSearchPosition", gridConfig.dockSearchPosition)
+            put("dockHeightDp", gridConfig.dockHeightDp.toDouble())
+            put("dockBgAlpha", gridConfig.dockBgAlpha.toDouble())
+            put("dockBgColorHex", gridConfig.dockBgColorHex ?: JSONObject.NULL)
+            put("showDockActionButtons", gridConfig.showDockActionButtons)
+            put("rssFeedsRaw", gridConfig.rssFeedsRaw)
+            put("enableFreeformActions", gridConfig.enableFreeformActions)
+            put("swipeUpAppKey", gridConfig.swipeUpAppKey ?: JSONObject.NULL)
+            put("swipeDownAppKey", gridConfig.swipeDownAppKey ?: JSONObject.NULL)
+            put("doubleTapAppKey", gridConfig.doubleTapAppKey ?: JSONObject.NULL)
         }
         root.put("gridConfig", gridJson)
 
@@ -106,6 +141,7 @@ object BackupManager {
                 put("sortMode", f.sortMode)
                 put("manualOrderKeys", f.manualOrderKeys ?: JSONObject.NULL)
                 put("parentFolderId", f.parentFolderId ?: JSONObject.NULL)
+                put("isLocked", f.isLocked)
             })
         }
         root.put("folders", foldersArr)
@@ -125,6 +161,7 @@ object BackupManager {
         apps.filter {
             it.folderId != null ||
                 it.isEvictedFromMainDrawer ||
+                it.isPwaOrShortcut ||
                 !it.webUrl.isNullOrBlank() ||
                 !it.customLabel.isNullOrBlank() ||
                 !it.notes.isNullOrBlank() ||
@@ -135,7 +172,9 @@ object BackupManager {
                 !it.customTags.isNullOrBlank() ||
                 !it.customBadgeColorHex.isNullOrBlank() ||
                 it.pinnedToDock ||
-                it.isHidden
+                it.isHidden ||
+                it.isLocked ||
+                it.preferFreeform
         }.forEach { a ->
             appsArr.put(JSONObject().apply {
                 put("componentKey", a.componentKey)
@@ -159,6 +198,8 @@ object BackupManager {
                 put("isFavorite", a.isFavorite)
                 put("customTags", a.customTags ?: JSONObject.NULL)
                 put("customBadgeColorHex", a.customBadgeColorHex ?: JSONObject.NULL)
+                put("isLocked", a.isLocked)
+                put("preferFreeform", a.preferFreeform)
             })
         }
         root.put("appRecords", appsArr)
@@ -257,14 +298,30 @@ object BackupManager {
         val pages: List<HomePageEntity>,
         val homeItems: List<HomeItemEntity>,
         val shelfItems: List<ShelfItemEntity>,
-        val folderMembers: List<FolderMemberEntity> = emptyList()
+        val folderMembers: List<FolderMemberEntity> = emptyList(),
+        val settingsLayoutStyle: String? = null,
+        val textureOverlay: String? = null,
+        val customBgHex: String? = null,
+        val customSurfaceHex: String? = null,
+        val customAccentHex: String? = null,
+        val customTextPrimaryHex: String? = null,
+        val customTextMutedHex: String? = null
     )
 
     fun parseBackup(jsonString: String): ParsedBackup {
         val root = JSONObject(jsonString)
         val themePresetId = root.optString("themePresetId").takeIf { it.isNotBlank() && it != "null" }
+        val settingsLayoutStyle = root.optString("settingsLayoutStyle").takeIf { it.isNotBlank() && it != "null" }
+        val textureOverlay = root.optString("textureOverlay").takeIf { it.isNotBlank() && it != "null" }
+        val paletteObj = root.optJSONObject("customPalette")
+        val customBgHex = paletteObj?.optString("bgHex")?.let(::normalizeHexColor)
+        val customSurfaceHex = paletteObj?.optString("surfaceHex")?.let(::normalizeHexColor)
+        val customAccentHex = paletteObj?.optString("accentHex")?.let(::normalizeHexColor)
+        val customTextPrimaryHex = paletteObj?.optString("textPrimaryHex")?.let(::normalizeHexColor)
+        val customTextMutedHex = paletteObj?.optString("textMutedHex")?.let(::normalizeHexColor)
 
         val gridConfig = root.optJSONObject("gridConfig")?.let { g ->
+            val fallbackFont = g.optString("fontPreset", "SYSTEM")
             GridConfig(
                 columns = g.optInt("columns", 5),
                 rows = g.optInt("rows", 6),
@@ -286,7 +343,7 @@ object BackupManager {
                 swipeUpGesture = g.optString("swipeUpGesture", "OPEN_DRAWER"),
                 swipeDownGesture = g.optString("swipeDownGesture", "OPEN_SHELF"),
                 doubleTapGesture = g.optString("doubleTapGesture", "OPEN_QUICK_MENU"),
-                fontPreset = g.optString("fontPreset", "SYSTEM"),
+                fontPreset = fallbackFont,
                 iconPackPackage = g.optString("iconPackPackage").takeIf { it.isNotBlank() && it != "null" },
                 iconTreatment = g.optString("iconTreatment", "ORIGINAL"),
                 iconShapeMask = g.optString("iconShapeMask", "DEFAULT"),
@@ -299,7 +356,23 @@ object BackupManager {
                 drawerSortMode = g.optString("drawerSortMode", "ALPHA"),
                 showProfileBadges = g.optBoolean("showProfileBadges", true),
                 badgePlacement = g.optString("badgePlacement", "TOP_END"),
-                badgeColorHex = g.optString("badgeColorHex", "#981518")
+                badgeColorHex = g.optString("badgeColorHex", "#981518"),
+                titleFontPreset = g.optString("titleFontPreset").takeIf { it.isNotBlank() && it != "null" } ?: fallbackFont,
+                labelShadowEnabled = g.optBoolean("labelShadowEnabled", true),
+                labelColorHex = g.optString("labelColorHex").takeIf { it.isNotBlank() && it != "null" }?.let(::normalizeHexColor),
+                dockSlotsPerPage = g.optInt("dockSlotsPerPage", 4).coerceIn(3, 6),
+                showDockLabels = g.optBoolean("showDockLabels", false),
+                showDockSearchBar = g.optBoolean("showDockSearchBar", false),
+                dockSearchPosition = g.optString("dockSearchPosition", "ABOVE"),
+                dockHeightDp = g.optDouble("dockHeightDp", 72.0).toFloat().coerceIn(56f, 112f),
+                dockBgAlpha = g.optDouble("dockBgAlpha", 0.92).toFloat().coerceIn(0f, 1f),
+                dockBgColorHex = g.optString("dockBgColorHex").takeIf { it.isNotBlank() && it != "null" }?.let(::normalizeHexColor),
+                showDockActionButtons = g.optBoolean("showDockActionButtons", true),
+                rssFeedsRaw = g.optString("rssFeedsRaw", ""),
+                enableFreeformActions = g.optBoolean("enableFreeformActions", true),
+                swipeUpAppKey = g.optString("swipeUpAppKey").takeIf { it.isNotBlank() && it != "null" },
+                swipeDownAppKey = g.optString("swipeDownAppKey").takeIf { it.isNotBlank() && it != "null" },
+                doubleTapAppKey = g.optString("doubleTapAppKey").takeIf { it.isNotBlank() && it != "null" }
             )
         }
 
@@ -328,7 +401,8 @@ object BackupManager {
                     openingStyle = f.optString("openingStyle", "CARD"),
                     sortMode = f.optString("sortMode", "ALPHABETICAL"),
                     manualOrderKeys = f.optString("manualOrderKeys").takeIf { it.isNotBlank() && it != "null" },
-                    parentFolderId = f.optString("parentFolderId").takeIf { it.isNotBlank() && it != "null" }
+                    parentFolderId = f.optString("parentFolderId").takeIf { it.isNotBlank() && it != "null" },
+                    isLocked = f.optBoolean("isLocked", false)
                 )
             )
         }
@@ -374,7 +448,9 @@ object BackupManager {
                     customPackIconSpec = a.optString("customPackIconSpec").takeIf { it.isNotBlank() && it != "null" },
                     isFavorite = a.optBoolean("isFavorite", false),
                     customTags = a.optString("customTags").takeIf { it.isNotBlank() && it != "null" },
-                    customBadgeColorHex = a.optString("customBadgeColorHex").takeIf { it.isNotBlank() && it != "null" }
+                    customBadgeColorHex = a.optString("customBadgeColorHex").takeIf { it.isNotBlank() && it != "null" },
+                    isLocked = a.optBoolean("isLocked", false),
+                    preferFreeform = a.optBoolean("preferFreeform", false)
                 )
             )
         }
@@ -439,7 +515,14 @@ object BackupManager {
             pages = pages,
             homeItems = homeItems,
             shelfItems = shelfItems,
-            folderMembers = folderMembers
+            folderMembers = folderMembers,
+            settingsLayoutStyle = settingsLayoutStyle,
+            textureOverlay = textureOverlay,
+            customBgHex = customBgHex,
+            customSurfaceHex = customSurfaceHex,
+            customAccentHex = customAccentHex,
+            customTextPrimaryHex = customTextPrimaryHex,
+            customTextMutedHex = customTextMutedHex
         )
     }
 }

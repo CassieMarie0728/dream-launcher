@@ -19,7 +19,9 @@ import android.graphics.Shader
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.net.Uri
+import android.os.Build
 import android.os.Process
+import android.os.UserManager
 import android.util.LruCache
 import com.example.core.data.local.AppEntry
 import com.example.core.theme.IconShapeMask
@@ -140,6 +142,24 @@ class IconCache(
             null
         }
     }
+
+    suspend fun saveCustomIconBitmap(componentKey: String, bitmap: Bitmap): String? = withContext(Dispatchers.IO) {
+        try {
+            val scaled = if (bitmap.width == targetSizePx && bitmap.height == targetSizePx) {
+                bitmap
+            } else {
+                Bitmap.createScaledBitmap(bitmap, targetSizePx, targetSizePx, true)
+            }
+            val file = File(customIconsDir, "shortcut_${hashKey(componentKey)}.png")
+            saveToDisk(file, scaled)
+            invalidateApp(componentKey)
+            file.absolutePath
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun convertDrawableToBitmap(drawable: Drawable): Bitmap = drawableToBitmap(drawable)
 
     suspend fun saveFolderCoverFromUri(folderId: String, uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
@@ -304,15 +324,47 @@ class IconCache(
     private fun resolveSystemIcon(app: AppEntry): Bitmap? {
         try {
             val pm: PackageManager = context.packageManager
+            val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+            val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
+            val userHandle = if (app.userSerial == 0L) {
+                Process.myUserHandle()
+            } else {
+                userManager?.getUserForSerialNumber(app.userSerial) ?: Process.myUserHandle()
+            }
+
+            // Pinned Android shortcuts / Chrome PWAs: query LauncherApps directly for shortcut artwork
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && app.isPwaOrShortcut && !app.shortcutId.isNullOrBlank() && launcherApps != null) {
+                try {
+                    val query = LauncherApps.ShortcutQuery().apply {
+                        setPackage(app.packageName)
+                        setShortcutIds(listOf(app.shortcutId))
+                        setQueryFlags(
+                            LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED or
+                                LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC or
+                                LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST
+                        )
+                    }
+                    val shortcutInfo = launcherApps.getShortcuts(query, userHandle)?.firstOrNull()
+                    if (shortcutInfo != null) {
+                        val shortcutDrawable = launcherApps.getShortcutIconDrawable(
+                            shortcutInfo,
+                            context.resources.displayMetrics.densityDpi
+                        )
+                        if (shortcutDrawable != null) {
+                            return drawableToBitmap(shortcutDrawable)
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
+
             val parts = app.componentKey.split("/")
             if (parts.size >= 2) {
                 val pkg = parts[0]
                 val act = parts[1]
                 val componentName = ComponentName(pkg, act)
 
-                val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-                if (launcherApps != null) {
-                    val userHandle = Process.myUserHandle()
+                if (launcherApps != null && !app.isPwaOrShortcut) {
                     val activityList = launcherApps.getActivityList(pkg, userHandle)
                     val matching = activityList.find { it.componentName == componentName }
                     if (matching != null) {
@@ -321,8 +373,15 @@ class IconCache(
                     }
                 }
 
-                val drawable = pm.getActivityIcon(componentName)
-                return drawableToBitmap(drawable)
+                if (!app.isPwaOrShortcut) {
+                    val drawable = pm.getActivityIcon(componentName)
+                    return drawableToBitmap(drawable)
+                }
+            }
+
+            if (app.packageName.isNotBlank()) {
+                val appIcon = pm.getApplicationIcon(app.packageName)
+                return drawableToBitmap(appIcon)
             }
         } catch (_: Exception) {
         }

@@ -9,7 +9,10 @@ enum class HomeGestureAction(val label: String) {
     OPEN_PAGE_MANAGER("Open Page Manager"),
     OPEN_SETTINGS("Open Settings"),
     OPEN_HIDDEN_VAULT("Open Hidden Vault"),
-    TOGGLE_LAYOUT_LOCK("Toggle Layout Lock");
+    TOGGLE_LAYOUT_LOCK("Toggle Layout Lock"),
+    EXPAND_NOTIFICATIONS("Expand Notification Shade"),
+    TOGGLE_FLASHLIGHT("Toggle Flashlight"),
+    LAUNCH_APP("Launch Assigned App");
 
     companion object {
         fun fromName(name: String?): HomeGestureAction {
@@ -123,6 +126,13 @@ enum class DashboardCardType(
         subtitle = "Pinned notes, URLs & quick Shelf capture on Home (5×2)",
         defaultRowSpan = 2,
         defaultColSpan = 5
+    ),
+    RSS(
+        itemType = "DASHBOARD_RSS",
+        title = "RSS / Atom News Card",
+        subtitle = "Live headlines from your custom RSS & Atom feeds (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
     );
 
     companion object {
@@ -166,8 +176,36 @@ data class GridConfig(
     val drawerSortMode: String = DrawerSortMode.ALPHA.id,
     val showProfileBadges: Boolean = true,
     val badgePlacement: String = BadgePlacement.TOP_END.id,
-    val badgeColorHex: String = "#981518"
+    val badgeColorHex: String = "#981518",
+    val titleFontPreset: String = FontPreset.SYSTEM.name,
+    val labelShadowEnabled: Boolean = true,
+    val labelColorHex: String? = null,
+    val dockSlotsPerPage: Int = 4,
+    val showDockLabels: Boolean = false,
+    val showDockSearchBar: Boolean = false,
+    val dockSearchPosition: String = "ABOVE", // ABOVE, BELOW
+    val dockHeightDp: Float = 72f,
+    val dockBgAlpha: Float = 0.92f,
+    val dockBgColorHex: String? = null,
+    val showDockActionButtons: Boolean = true,
+    val rssFeedsRaw: String = "",
+    val enableFreeformActions: Boolean = true,
+    val swipeUpAppKey: String? = null,
+    val swipeDownAppKey: String? = null,
+    val doubleTapAppKey: String? = null
 )
+
+enum class SettingsLayoutStyle(val id: String, val label: String) {
+    RAW_TERMINAL("RAW_TERMINAL", "Terminal"),
+    CARD_STACK("CARD_STACK", "Card Stack"),
+    MINIMAL_LIST("MINIMAL_LIST", "Minimal"),
+    SIDEBAR("SIDEBAR", "Sidebar");
+
+    companion object {
+        fun fromId(id: String?): SettingsLayoutStyle =
+            entries.find { it.id.equals(id, ignoreCase = true) } ?: RAW_TERMINAL
+    }
+}
 
 data class ThemePreset(
     val id: String,
@@ -178,7 +216,7 @@ data class ThemePreset(
     val textPrimaryHex: String,
     val textMutedHex: String,
     val textureOverlay: String, // "NONE", "GRUNGE_METAL", "STATIC_GRAIN", "BURNT_PAPER"
-    val settingsLayoutStyle: String // "RAW_TERMINAL", "CARD_STACK", "MINIMAL_LIST"
+    val settingsLayoutStyle: String // "RAW_TERMINAL", "CARD_STACK", "MINIMAL_LIST", "SIDEBAR"
 )
 
 // Default Cass Theme — dark, tactile, zero corporate sheen

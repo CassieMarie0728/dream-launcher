@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.rss.RssArticle
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
@@ -67,17 +68,25 @@ import java.util.Locale
 @Composable
 fun HomeShelfScreen(
     items: List<ShelfItemEntity>,
+    rssFeedsRaw: String = "",
+    rssArticles: List<RssArticle> = emptyList(),
+    isRefreshingRss: Boolean = false,
+    rssErrorMessage: String? = null,
+    initialTab: String = "NOTES",
     onAddShelfItem: (title: String, content: String, url: String?) -> Unit,
     onTogglePin: (ShelfItemEntity) -> Unit,
     onArchive: (String) -> Unit,
     onDelete: (String) -> Unit,
     onOpenUrl: (String) -> Unit,
     onPromoteUrlToLink: (title: String, url: String) -> Unit,
+    onUpdateRssFeedsRaw: (String) -> Unit = {},
+    onRefreshRssFeeds: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler { onClose() }
 
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
     var searchQuery by remember { mutableStateOf("") }
     var showAddComposer by remember { mutableStateOf(false) }
 
@@ -140,17 +149,68 @@ fun HomeShelfScreen(
                     }
                 }
 
-                Button(
-                    onClick = { showAddComposer = !showAddComposer },
-                    colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
-                    shape = CutCornerShape(6.dp)
-                ) {
-                    Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (showAddComposer) "HIDE" else "CAPTURE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                if (activeTab == "NOTES") {
+                    Button(
+                        onClick = { showAddComposer = !showAddComposer },
+                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                        shape = CutCornerShape(6.dp)
+                    ) {
+                        Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(if (showAddComposer) "HIDE" else "CAPTURE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
+            // Tab Switcher: Notes & Links vs RSS Feeds
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(
+                    "NOTES" to "NOTES & LINKS (${items.size})",
+                    "RSS" to "RSS FEEDS (${rssArticles.size})"
+                ).forEach { (tabId, tabLabel) ->
+                    val selected = activeTab == tabId
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(CutCornerShape(6.dp))
+                            .background(if (selected) BloodOathRed.copy(alpha = 0.28f) else DarkTitaniumSurface)
+                            .border(1.dp, if (selected) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+                            .clickable { activeTab = tabId }
+                            .padding(vertical = 10.dp)
+                            .testTag("shelf_tab_${tabId.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tabLabel,
+                            color = if (selected) GhostSkinWhite else AftermathAsh,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
+                }
+            }
+
+            if (activeTab == "RSS") {
+                RssReaderPanel(
+                    rssFeedsRaw = rssFeedsRaw,
+                    articles = rssArticles,
+                    isRefreshing = isRefreshingRss,
+                    errorMessage = rssErrorMessage,
+                    onUpdateFeedsRaw = onUpdateRssFeedsRaw,
+                    onRefreshFeeds = onRefreshRssFeeds,
+                    onOpenUrl = onOpenUrl,
+                    onSaveArticleToShelf = { title, source, url ->
+                        onAddShelfItem(title, "Saved from $source", url)
+                        activeTab = "NOTES"
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
             // Quick Capture Box
             if (showAddComposer) {
                 Surface(
@@ -396,6 +456,7 @@ fun HomeShelfScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
@@ -230,6 +231,7 @@ fun WidgetPickerSheet(
                                     DashboardCardType.TELEMETRY -> Icons.Default.Memory
                                     DashboardCardType.EVICTION -> Icons.Default.Dashboard
                                     DashboardCardType.SHELF -> Icons.Default.Bookmarks
+                                    DashboardCardType.RSS -> Icons.Default.RssFeed
                                 }
                                 Row(
                                     modifier = Modifier

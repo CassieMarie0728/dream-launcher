@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Wifi
@@ -51,12 +52,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.rss.RssArticle
 import com.example.core.telemetry.DeviceTelemetryReader
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -65,6 +68,7 @@ fun TelemetryDashboardCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     val context = LocalContext.current
     var refreshTick by remember { mutableIntStateOf(0) }
     var snapshot by remember { mutableStateOf(DeviceTelemetryReader.readSnapshot(context)) }
@@ -99,22 +103,23 @@ fun TelemetryDashboardCard(
             ) {
                 Text(
                     text = "SYSTEM TELEMETRY",
-                    color = BloodOathRed,
+                    color = blackoutStyle.accentColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
+                    fontFamily = blackoutStyle.titleFontFamily,
                     letterSpacing = 1.sp
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Wifi,
                         contentDescription = "Network Status",
-                        tint = if (snapshot.networkLabel == "OFFLINE") AftermathAsh else GhostSkinWhite,
+                        tint = if (snapshot.networkLabel == "OFFLINE") blackoutStyle.textMutedColor else blackoutStyle.textPrimaryColor,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = snapshot.networkLabel,
-                        color = if (snapshot.networkLabel == "OFFLINE") AftermathAsh else GhostSkinWhite,
+                        color = if (snapshot.networkLabel == "OFFLINE") blackoutStyle.textMutedColor else blackoutStyle.textPrimaryColor,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,
                         fontFamily = FontFamily.Monospace
@@ -179,6 +184,7 @@ fun EvictionHudDashboardCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     val sortedCount = (totalAppsCount - unsortedAppsCount).coerceAtLeast(0)
     val sortedRatio = if (totalAppsCount > 0) (sortedCount.toFloat() / totalAppsCount.toFloat()).coerceIn(0f, 1f) else 1f
     val pct = (sortedRatio * 100).toInt()
@@ -202,20 +208,21 @@ fun EvictionHudDashboardCard(
             ) {
                 Text(
                     text = "EVICTION HUD // $pct% ORGANIZED",
-                    color = BloodOathRed,
+                    color = blackoutStyle.accentColor,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
+                    fontFamily = blackoutStyle.titleFontFamily,
                     letterSpacing = 0.8.sp
                 )
                 if (activeAlertCount > 0) {
                     Box(
                         modifier = Modifier
-                            .background(BloodOathRed, CutCornerShape(4.dp))
+                            .background(blackoutStyle.accentColor, CutCornerShape(4.dp))
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = "$activeAlertCount ALERTS",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 8.sp,
                             fontWeight = FontWeight.Black
                         )
@@ -223,7 +230,7 @@ fun EvictionHudDashboardCard(
                 } else {
                     Text(
                         text = "$sortedCount / $totalAppsCount FILED",
-                        color = AftermathAsh,
+                        color = blackoutStyle.textMutedColor,
                         fontSize = 9.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -236,14 +243,14 @@ fun EvictionHudDashboardCard(
                     .fillMaxWidth()
                     .height(6.dp)
                     .clip(CutCornerShape(3.dp))
-                    .background(Color(0xFF0A0C0E))
+                    .background(blackoutStyle.bgColor)
                     .border(0.75.dp, GunmetalGray.copy(alpha = 0.6f), CutCornerShape(3.dp))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(sortedRatio)
-                        .background(BloodOathRed)
+                        .background(blackoutStyle.accentColor)
                 )
             }
 
@@ -284,6 +291,7 @@ fun ShelfFeedDashboardCard(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     DashboardCardShell(
         testTag = "dashboard_shelf_card",
         onClick = onOpenShelf,
@@ -305,21 +313,22 @@ fun ShelfFeedDashboardCard(
                     Icon(
                         imageVector = Icons.Default.Bookmarks,
                         contentDescription = null,
-                        tint = BloodOathRed,
+                        tint = blackoutStyle.accentColor,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = "HOME SHELF FEED (${shelfItems.size})",
-                        color = BloodOathRed,
+                        color = blackoutStyle.accentColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Black,
+                        fontFamily = blackoutStyle.titleFontFamily,
                         letterSpacing = 0.8.sp
                     )
                 }
                 Text(
                     text = "TAP TO OPEN",
-                    color = AftermathAsh.copy(alpha = 0.7f),
+                    color = blackoutStyle.textMutedColor.copy(alpha = 0.7f),
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -373,6 +382,126 @@ fun ShelfFeedDashboardCard(
     }
 }
 
+@Composable
+fun RssFeedDashboardCard(
+    articles: List<RssArticle>,
+    hasConfiguredFeeds: Boolean,
+    isRefreshing: Boolean,
+    onRefresh: () -> Unit,
+    onOpenRssManager: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val blackoutStyle = LocalBlackoutStyle.current
+    DashboardCardShell(
+        testTag = "dashboard_rss_card",
+        onClick = onOpenRssManager,
+        onLongClick = onLongClick,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.RssFeed,
+                        contentDescription = null,
+                        tint = blackoutStyle.accentColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "RSS / ATOM FEED (${articles.size})",
+                        color = blackoutStyle.accentColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = blackoutStyle.titleFontFamily,
+                        letterSpacing = 0.8.sp
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clickable(enabled = hasConfiguredFeeds && !isRefreshing) { onRefresh() }
+                        .padding(horizontal = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh RSS Feeds",
+                        tint = if (isRefreshing) blackoutStyle.accentColor else blackoutStyle.textMutedColor,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isRefreshing) "SYNCING..." else "SYNC",
+                        color = blackoutStyle.textMutedColor,
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (!hasConfiguredFeeds) {
+                Text(
+                    text = "No RSS feeds configured. Tap card to add custom RSS/Atom URLs.",
+                    color = AftermathAsh,
+                    fontSize = 11.sp
+                )
+            } else if (articles.isEmpty()) {
+                Text(
+                    text = if (isRefreshing) "Pulling latest headlines..." else "No cached articles yet. Tap SYNC or tap card to open reader.",
+                    color = AftermathAsh,
+                    fontSize = 11.sp
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    articles.take(2).forEach { article ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(CutCornerShape(5.dp))
+                                .background(Color(0xFF0A0C0E))
+                                .border(0.75.dp, GunmetalGray.copy(alpha = 0.4f), CutCornerShape(5.dp))
+                                .clickable { onOpenUrl(article.link) }
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = article.title,
+                                color = GhostSkinWhite,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = article.source.take(10).uppercase(),
+                                color = BloodOathRed,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DashboardCardShell(
@@ -382,6 +511,7 @@ private fun DashboardCardShell(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -390,8 +520,8 @@ private fun DashboardCardShell(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        DarkTitaniumSurface.copy(alpha = 0.92f),
-                        Color(0xFF0F1113).copy(alpha = 0.95f)
+                        blackoutStyle.surfaceColor.copy(alpha = 0.92f),
+                        blackoutStyle.bgColor.copy(alpha = 0.95f)
                     )
                 )
             )
@@ -416,24 +546,25 @@ private fun TelemetryMetricTile(
     accent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Column(
         modifier = modifier
             .clip(CutCornerShape(6.dp))
-            .background(Color(0xFF0A0C0E))
-            .border(0.75.dp, if (accent) BloodOathRed else GunmetalGray.copy(alpha = 0.5f), CutCornerShape(6.dp))
+            .background(blackoutStyle.bgColor)
+            .border(0.75.dp, if (accent) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.5f), CutCornerShape(6.dp))
             .padding(horizontal = 8.dp, vertical = 6.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (accent) BloodOathRed else AftermathAsh,
+                tint = if (accent) blackoutStyle.accentColor else blackoutStyle.textMutedColor,
                 modifier = Modifier.size(11.dp)
             )
             Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = label,
-                color = AftermathAsh,
+                color = blackoutStyle.textMutedColor,
                 fontSize = 8.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1
@@ -442,15 +573,15 @@ private fun TelemetryMetricTile(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            color = if (accent) BloodOathRed else GhostSkinWhite,
+            color = if (accent) blackoutStyle.accentColor else blackoutStyle.textPrimaryColor,
             fontSize = 15.sp,
             fontWeight = FontWeight.Black,
-            fontFamily = FontFamily.Monospace,
+            fontFamily = if (blackoutStyle.titleFontFamily == FontFamily.Default) FontFamily.Monospace else blackoutStyle.titleFontFamily,
             maxLines = 1
         )
         Text(
             text = sub,
-            color = AftermathAsh.copy(alpha = 0.8f),
+            color = blackoutStyle.textMutedColor.copy(alpha = 0.8f),
             fontSize = 8.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
@@ -467,7 +598,7 @@ private fun TelemetryMetricTile(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(progress)
-                        .background(BloodOathRed)
+                        .background(blackoutStyle.accentColor)
                 )
             }
         }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +59,7 @@ import com.example.feature.folders.FolderCoverMode
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
+import com.example.ui.theme.LocalBlackoutStyle
 import com.example.ui.theme.parseHexColor
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -77,6 +80,7 @@ fun FolderIconItem(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val blackoutStyle = LocalBlackoutStyle.current
     val shape = remember(folder.shapeStyle, folder.cornerRadiusDp) {
         getFolderShape(folder.shapeStyle, folder.cornerRadiusDp)
     }
@@ -315,6 +319,26 @@ fun FolderIconItem(
                 }
             }
 
+            if (folder.isLocked) {
+                val lockAlign = if (badgePlacement == BadgePlacement.TOP_START) Alignment.TopEnd else Alignment.TopStart
+                Box(
+                    modifier = Modifier
+                        .align(lockAlign)
+                        .size(15.dp)
+                        .clip(CircleShape)
+                        .background(DarkTitaniumSurface.copy(alpha = 0.95f))
+                        .border(0.75.dp, BloodOathRed.copy(alpha = 0.9f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = "PIN Locked Folder",
+                        tint = BloodOathRed,
+                        modifier = Modifier.size(9.dp)
+                    )
+                }
+            }
+
             // Badge
             if (badgeMode != NotificationBadgeMode.OFF && !folder.badgeStyle.equals("NONE", ignoreCase = true)) {
                 val badgeAlign = when (badgePlacement) {
@@ -387,9 +411,13 @@ fun FolderIconItem(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = folder.name,
-                color = GhostSkinWhite,
-                fontSize = labelSizeSp.sp,
-                fontWeight = FontWeight.SemiBold,
+                style = TextStyle(
+                    color = blackoutStyle.labelColor,
+                    fontSize = labelSizeSp.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = blackoutStyle.labelFontFamily,
+                    shadow = blackoutStyle.labelShadow
+                ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,

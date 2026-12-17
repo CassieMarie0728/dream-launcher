@@ -43,6 +43,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -97,7 +99,9 @@ fun AppInspectorSheet(
         customPackIconSpec: String?,
         isFavorite: Boolean,
         customTags: String?,
-        customBadgeColorHex: String?
+        customBadgeColorHex: String?,
+        isLocked: Boolean,
+        preferFreeform: Boolean
     ) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -115,6 +119,8 @@ fun AppInspectorSheet(
     var customPackIconSpec by remember(app.componentKey) { mutableStateOf(app.customPackIconSpec) }
     var isFavorite by remember(app.componentKey) { mutableStateOf(app.isFavorite) }
     var customBadgeColorHex by remember(app.componentKey) { mutableStateOf(app.customBadgeColorHex) }
+    var isLocked by remember(app.componentKey) { mutableStateOf(app.isLocked) }
+    var preferFreeform by remember(app.componentKey) { mutableStateOf(app.preferFreeform) }
 
     var showPackBrowser by remember(app.componentKey) {
         mutableStateOf(!app.customPackIconSpec.isNullOrBlank())
@@ -561,6 +567,53 @@ fun AppInspectorSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("REQUIRE VAULT PIN TO LAUNCH", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Prompts your Vault PIN before opening this app", color = AftermathAsh.copy(alpha = 0.65f), fontSize = 10.sp)
+                    }
+                    Switch(
+                        checked = isLocked,
+                        onCheckedChange = { isLocked = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = GhostSkinWhite,
+                            checkedTrackColor = BloodOathRed,
+                            uncheckedThumbColor = AftermathAsh,
+                            uncheckedTrackColor = GunmetalGray
+                        )
+                    )
+                }
+
+                if (app.webUrl == null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("OPEN IN FLOATING WINDOW BY DEFAULT", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Requests Android/One UI freeform pop-up window bounds", color = AftermathAsh.copy(alpha = 0.65f), fontSize = 10.sp)
+                        }
+                        Switch(
+                            checked = preferFreeform,
+                            onCheckedChange = { preferFreeform = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = GhostSkinWhite,
+                                checkedTrackColor = BloodOathRed,
+                                uncheckedThumbColor = AftermathAsh,
+                                uncheckedTrackColor = GunmetalGray
+                            )
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Row(
@@ -584,7 +637,9 @@ fun AppInspectorSheet(
                                 customPackIconSpec,
                                 isFavorite,
                                 customTags,
-                                customBadgeColorHex
+                                customBadgeColorHex,
+                                isLocked,
+                                preferFreeform
                             )
                             onDismiss()
                         },

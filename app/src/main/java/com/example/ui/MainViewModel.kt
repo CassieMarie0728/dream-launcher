@@ -18,6 +18,7 @@ import com.example.core.data.repository.BackupManager
 import com.example.core.data.repository.BackupPreviewReport
 import com.example.core.data.repository.UndoAction
 import com.example.core.icons.InstalledIconPack
+import com.example.core.rss.RssArticle
 import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
 import com.example.core.theme.IconShapeMask
@@ -57,6 +58,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     val themePreset: StateFlow<ThemePreset> = settings.themePresetFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VoidBlackPreset)
+
+    val hasCustomPalette: StateFlow<Boolean> = settings.hasCustomPaletteFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val gridConfig: StateFlow<GridConfig> = settings.gridConfigFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), GridConfig())
@@ -153,6 +157,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _installedIconPacks = MutableStateFlow<List<InstalledIconPack>>(emptyList())
     val installedIconPacks: StateFlow<List<InstalledIconPack>> = _installedIconPacks.asStateFlow()
 
+    private val _rssArticles = MutableStateFlow<List<RssArticle>>(emptyList())
+    val rssArticles: StateFlow<List<RssArticle>> = _rssArticles.asStateFlow()
+
+    private val _isRefreshingRss = MutableStateFlow(false)
+    val isRefreshingRss: StateFlow<Boolean> = _isRefreshingRss.asStateFlow()
+
+    private val _rssError = MutableStateFlow<String?>(null)
+    val rssError: StateFlow<String?> = _rssError.asStateFlow()
+
+    private var lastSyncedRssRaw: String? = null
     private var pendingWidgetPlacement: PendingWidgetPlacement? = null
     private var isReconfiguringExistingWidget = false
 
@@ -164,10 +178,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     treatment = IconStyleTreatment.fromName(cfg.iconTreatment),
                     shapeMask = IconShapeMask.fromName(cfg.iconShapeMask)
                 )
+                if (cfg.rssFeedsRaw != lastSyncedRssRaw) {
+                    lastSyncedRssRaw = cfg.rssFeedsRaw
+                    if (cfg.rssFeedsRaw.isNotBlank()) {
+                        refreshRssFeeds(cfg.rssFeedsRaw)
+                    } else {
+                        _rssArticles.value = emptyList()
+                        _rssError.value = null
+                    }
+                }
             }
         }
         refreshIconPacks()
         refreshNotificationListenerStatus()
+    }
+
+    fun refreshRssFeeds(rawOverride: String? = null) {
+        val raw = rawOverride ?: gridConfig.value.rssFeedsRaw
+        if (raw.isBlank()) {
+            _rssArticles.value = emptyList()
+            _rssError.value = null
+            return
+        }
+        viewModelScope.launch {
+            _isRefreshingRss.value = true
+            _rssError.value = null
+            val res = container.rssFeedRepository.fetchFeeds(raw)
+            _rssArticles.value = res.articles
+            _rssError.value = res.errorMessage
+            _isRefreshingRss.value = false
+        }
+    }
+
+    fun updateRssFeedsRaw(raw: String) {
+        viewModelScope.launch {
+            settings.updateRssFeedsRaw(raw)
+        }
     }
 
     fun refreshNotificationListenerStatus() {
@@ -358,7 +404,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         customPackIconSpec: String?,
         isFavorite: Boolean,
         customTags: String?,
-        customBadgeColorHex: String?
+        customBadgeColorHex: String?,
+        isLocked: Boolean? = null,
+        preferFreeform: Boolean? = null
     ) {
         viewModelScope.launch {
             repo.updateAppMetadata(
@@ -370,9 +418,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 customPackIconSpec = customPackIconSpec,
                 isFavorite = isFavorite,
                 customTags = customTags,
-                customBadgeColorHex = customBadgeColorHex
+                customBadgeColorHex = customBadgeColorHex,
+                isLocked = isLocked,
+                preferFreeform = preferFreeform
             )
             container.iconCache.invalidateApp(componentKey)
+        }
+    }
+
+    fun setAppLocked(componentKey: String, locked: Boolean) {
+        viewModelScope.launch {
+            repo.setAppLocked(componentKey, locked)
+        }
+    }
+
+    fun setAppPreferFreeform(componentKey: String, preferFreeform: Boolean) {
+        viewModelScope.launch {
+            repo.setAppPreferFreeform(componentKey, preferFreeform)
+        }
+    }
+
+    fun setFolderLocked(folderId: String, locked: Boolean) {
+        viewModelScope.launch {
+            repo.setFolderLocked(folderId, locked)
         }
     }
 
@@ -480,6 +548,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateTheme(presetId: String) {
         viewModelScope.launch {
             settings.updateThemePreset(presetId)
+        }
+    }
+
+    fun setCustomPaletteOverrides(
+        bgHex: String?,
+        surfaceHex: String?,
+        accentHex: String?,
+        textPrimaryHex: String?,
+        textMutedHex: String?
+    ) {
+        viewModelScope.launch {
+            settings.setCustomPaletteOverrides(
+                bgHex = bgHex,
+                surfaceHex = surfaceHex,
+                accentHex = accentHex,
+                textPrimaryHex = textPrimaryHex,
+                textMutedHex = textMutedHex
+            )
+        }
+    }
+
+    fun resetCustomThemeColors() {
+        viewModelScope.launch {
+            settings.resetCustomThemeColors()
         }
     }
 
@@ -741,10 +833,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         container.iconCache.clear()
     }
 
-    fun launchApp(app: AppEntry) {
+    fun launchApp(app: AppEntry, forceFreeform: Boolean = false) {
         viewModelScope.launch {
             settings.clearAppAlert(app.packageName)
-            repo.launchApp(app)
+            repo.launchApp(app, forceFreeform = forceFreeform)
         }
     }
 
@@ -902,9 +994,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun toggleDockPin(app: AppEntry) {
         viewModelScope.launch {
-            val isPinned = !app.pinnedToDock
-            val newOrder = if (isPinned) dockApps.value.size else -1
-            db.appDao().updateDockStatus(app.componentKey, isPinned, newOrder)
+            repo.toggleDockPinNormalized(app)
+        }
+    }
+
+    fun moveDockApp(componentKey: String, delta: Int) {
+        viewModelScope.launch {
+            repo.moveDockApp(componentKey, delta)
+        }
+    }
+
+    fun deletePinnedShortcut(app: AppEntry) {
+        viewModelScope.launch {
+            repo.deletePinnedShortcut(app)
         }
     }
 
@@ -917,7 +1019,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             shelfItems = shelfItems.value,
             gridConfig = gridConfig.value,
             themePresetId = themePreset.value.id,
-            folderMembers = folderMembers.value
+            folderMembers = folderMembers.value,
+            themePreset = themePreset.value
         )
     }
 
@@ -934,6 +1037,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val parsed = BackupManager.parseBackup(json)
         if (parsed.themePresetId != null) {
             settings.updateThemePreset(parsed.themePresetId)
+        }
+        if (parsed.settingsLayoutStyle != null) {
+            settings.updateSettingsLayoutStyle(parsed.settingsLayoutStyle)
+        }
+        if (parsed.textureOverlay != null) {
+            settings.updateTextureOverlay(parsed.textureOverlay)
+        }
+        if (
+            parsed.customBgHex != null ||
+            parsed.customSurfaceHex != null ||
+            parsed.customAccentHex != null ||
+            parsed.customTextPrimaryHex != null ||
+            parsed.customTextMutedHex != null
+        ) {
+            settings.setCustomPaletteOverrides(
+                bgHex = parsed.customBgHex,
+                surfaceHex = parsed.customSurfaceHex,
+                accentHex = parsed.customAccentHex,
+                textPrimaryHex = parsed.customTextPrimaryHex,
+                textMutedHex = parsed.customTextMutedHex
+            )
         }
         if (parsed.gridConfig != null) {
             settings.updateGridConfig(parsed.gridConfig)

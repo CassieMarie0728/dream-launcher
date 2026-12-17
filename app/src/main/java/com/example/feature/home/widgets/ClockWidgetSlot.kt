@@ -46,6 +46,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -59,6 +60,14 @@ fun ClockWidgetSlot(
     onLongClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
+    val clockSurface = blackoutStyle.surfaceColor
+    val clockAccent = blackoutStyle.accentColor
+    val clockPrimary = blackoutStyle.textPrimaryColor
+    val clockMuted = blackoutStyle.textMutedColor
+    val clockTitleFont = blackoutStyle.titleFontFamily
+    val monoOrTitleFont = if (clockTitleFont == FontFamily.Default) FontFamily.Monospace else clockTitleFont
+
     var currentTime by remember { mutableStateOf(Date()) }
 
     LaunchedEffect(Unit) {
@@ -95,8 +104,8 @@ fun ClockWidgetSlot(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        DarkTitaniumSurface.copy(alpha = 0.92f),
-                        Color(0xFF0F1113).copy(alpha = 0.95f)
+                        clockSurface.copy(alpha = 0.92f),
+                        blackoutStyle.bgColor.copy(alpha = 0.95f)
                     )
                 )
             )
@@ -117,18 +126,18 @@ fun ClockWidgetSlot(
                 ) {
                     Text(
                         text = "$timeString $secString",
-                        color = GhostSkinWhite,
+                        color = clockPrimary,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.Bold,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = monoOrTitleFont,
                         letterSpacing = 2.sp
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "• $dateString •",
-                        color = BloodOathRed,
+                        color = clockAccent,
                         fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = blackoutStyle.labelFontFamily,
                         letterSpacing = 1.sp
                     )
                 }
@@ -143,21 +152,21 @@ fun ClockWidgetSlot(
                     val parts = timeString.split(":")
                     Box(
                         modifier = Modifier
-                            .background(Color.Black, RoundedCornerShape(4.dp))
-                            .border(1.dp, BloodOathRed.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+                            .background(blackoutStyle.bgColor, RoundedCornerShape(4.dp))
+                            .border(1.dp, clockAccent.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = parts.getOrNull(0) ?: "00",
-                            color = GhostSkinWhite,
+                            color = clockPrimary,
                             fontSize = 32.sp,
                             fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = monoOrTitleFont
                         )
                     }
                     Text(
                         text = ":",
-                        color = BloodOathRed,
+                        color = clockAccent,
                         fontSize = 30.sp,
                         fontWeight = FontWeight.Black,
                         modifier = Modifier
@@ -166,16 +175,16 @@ fun ClockWidgetSlot(
                     )
                     Box(
                         modifier = Modifier
-                            .background(Color.Black, RoundedCornerShape(4.dp))
-                            .border(1.dp, BloodOathRed.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
+                            .background(blackoutStyle.bgColor, RoundedCornerShape(4.dp))
+                            .border(1.dp, clockAccent.copy(alpha = 0.8f), RoundedCornerShape(4.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = parts.getOrNull(1) ?: "00",
-                            color = GhostSkinWhite,
+                            color = clockPrimary,
                             fontSize = 32.sp,
                             fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = monoOrTitleFont
                         )
                     }
                 }
@@ -193,16 +202,18 @@ fun ClockWidgetSlot(
                         Row(verticalAlignment = Alignment.Bottom) {
                             Text(
                                 text = timeString,
-                                color = GhostSkinWhite,
+                                color = clockPrimary,
                                 fontSize = 34.sp,
                                 fontWeight = FontWeight.Black,
+                                fontFamily = clockTitleFont,
                                 letterSpacing = (-1).sp
                             )
                             Text(
                                 text = secString,
-                                color = BloodOathRed,
+                                color = clockAccent,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
+                                fontFamily = clockTitleFont,
                                 modifier = Modifier
                                     .padding(bottom = 4.dp, start = 2.dp)
                                     .alpha(colonAlpha)
@@ -210,9 +221,10 @@ fun ClockWidgetSlot(
                         }
                         Text(
                             text = dateString,
-                            color = AftermathAsh,
+                            color = clockMuted,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Medium,
+                            fontFamily = blackoutStyle.labelFontFamily,
                             letterSpacing = 0.5.sp
                         )
                     }
@@ -223,15 +235,16 @@ fun ClockWidgetSlot(
                     ) {
                         Box(
                             modifier = Modifier
-                                .background(BloodOathRed.copy(alpha = 0.2f), CutCornerShape(4.dp))
-                                .border(1.dp, BloodOathRed.copy(alpha = 0.8f), CutCornerShape(4.dp))
+                                .background(clockAccent.copy(alpha = 0.2f), CutCornerShape(4.dp))
+                                .border(1.dp, clockAccent.copy(alpha = 0.8f), CutCornerShape(4.dp))
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = "BLACKOUT // 24FE",
-                                color = BloodOathRed,
+                                color = clockAccent,
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
+                                fontFamily = clockTitleFont,
                                 letterSpacing = 1.sp
                             )
                         }
@@ -240,13 +253,14 @@ fun ClockWidgetSlot(
                             Icon(
                                 imageVector = Icons.Default.Tune,
                                 contentDescription = "Configure Widget",
-                                tint = GunmetalGray,
+                                tint = clockMuted,
                                 modifier = Modifier.padding(end = 4.dp)
                             )
                             Text(
                                 text = "HOLD TO RESIZE",
-                                color = AftermathAsh.copy(alpha = 0.6f),
-                                fontSize = 9.sp
+                                color = clockMuted.copy(alpha = 0.6f),
+                                fontSize = 9.sp,
+                                fontFamily = blackoutStyle.labelFontFamily
                             )
                         }
                     }

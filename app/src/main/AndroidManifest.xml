@@ -10,6 +10,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Read Wi-Fi / Cellular link status on Dashboard Telemetry card -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Fetch user-configured RSS / Atom news & threat intel feeds -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Pull down Android notification shade from Home swipe-down gesture -->
+    <uses-permission android:name="android.permission.EXPAND_STATUS_BAR" />
 
     <application
         android:name=".LauncherApp"

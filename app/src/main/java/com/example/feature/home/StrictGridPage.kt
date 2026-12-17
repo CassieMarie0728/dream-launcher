@@ -42,6 +42,8 @@ import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.rss.RssArticle
+import com.example.core.rss.RssFeedParser
 import com.example.core.theme.BadgePlacement
 import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
@@ -51,6 +53,7 @@ import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
 import com.example.feature.home.widgets.ClockWidgetSlot
 import com.example.feature.home.widgets.EvictionHudDashboardCard
+import com.example.feature.home.widgets.RssFeedDashboardCard
 import com.example.feature.home.widgets.ShelfFeedDashboardCard
 import com.example.feature.home.widgets.TelemetryDashboardCard
 import com.example.feature.home.widgets.WidgetHostCell
@@ -74,6 +77,8 @@ fun StrictGridPage(
     unsortedAppsCount: Int,
     foldersCount: Int,
     shelfItems: List<ShelfItemEntity>,
+    rssArticles: List<RssArticle> = emptyList(),
+    isRefreshingRss: Boolean = false,
     isRearrangeMode: Boolean,
     onDraggingChanged: (Boolean) -> Unit,
     onMoveOrSwapItem: (HomeItemEntity, targetRow: Int, targetCol: Int) -> Boolean,
@@ -91,6 +96,8 @@ fun StrictGridPage(
     onOpenDrawerUnsorted: () -> Unit,
     onOpenDrawerFolders: () -> Unit,
     onOpenShelf: () -> Unit,
+    onOpenRssReader: () -> Unit = {},
+    onRefreshRss: () -> Unit = {},
     onOpenUrl: (String) -> Unit,
     onOpenVault: () -> Unit,
     onEmptyCellLongClick: (row: Int, col: Int) -> Unit,
@@ -386,6 +393,21 @@ fun StrictGridPage(
                         ShelfFeedDashboardCard(
                             shelfItems = shelfItems,
                             onOpenShelf = { if (!isRearrangeMode) onOpenShelf() },
+                            onOpenUrl = { url -> if (!isRearrangeMode) onOpenUrl(url) },
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.RSS.itemType -> {
+                        val hasFeeds = remember(config.rssFeedsRaw) {
+                            RssFeedParser.parseFeedSources(config.rssFeedsRaw).isNotEmpty()
+                        }
+                        RssFeedDashboardCard(
+                            articles = rssArticles,
+                            hasConfiguredFeeds = hasFeeds,
+                            isRefreshing = isRefreshingRss,
+                            onRefresh = { if (!isRearrangeMode) onRefreshRss() },
+                            onOpenRssManager = { if (!isRearrangeMode) onOpenRssReader() },
                             onOpenUrl = { url -> if (!isRearrangeMode) onOpenUrl(url) },
                             onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
                         )

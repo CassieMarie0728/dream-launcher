@@ -12,9 +12,14 @@ import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.LauncherDatabase
 import com.example.core.data.local.ShelfItemEntity
 import com.example.core.data.preferences.SettingsDataStore
+import com.example.core.data.repository.AppsSyncRepository
 import com.example.core.data.repository.BackupManager
 import com.example.core.icons.IconCache
 import com.example.core.icons.IconPackManager
+import com.example.core.rss.RssFeedParser
+import com.example.core.rss.RssFeedSource
+import com.example.core.search.CommandResultKind
+import com.example.core.search.CommandSearchHelper
 import com.example.core.security.VaultSecurity
 import com.example.core.telemetry.DeviceTelemetryReader
 import com.example.core.theme.BadgePlacement
@@ -26,20 +31,25 @@ import com.example.core.theme.HomeGestureAction
 import com.example.core.theme.IconShapeMask
 import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.NotificationBadgeMode
+import com.example.core.theme.SettingsLayoutStyle
 import com.example.core.theme.WallpaperMode
 import com.example.core.widgets.GridCollisionHelper
+import com.example.core.window.WindowLaunchHelper
+import com.example.ui.theme.normalizeHexColor
 import com.example.feature.drawer.CategorySuggestionHelper
 import com.example.feature.folders.FolderCoverCatalog
 import com.example.feature.folders.FolderCoverMode
 import com.example.feature.folders.FolderOpeningStyle
 import com.example.feature.folders.FolderSortMode
 import com.example.notifications.BlackoutNotificationListenerService
+import com.example.receivers.ShortcutPinHelper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -657,5 +667,408 @@ class ExampleRobolectricTest {
     assertTrue(suggestions.any { it.categoryName == "Tools & Terminal" && it.apps.any { a -> a.componentKey == workTermux.componentKey } })
     assertTrue(suggestions.any { it.categoryName == "Browsers & Web" && it.apps.any { a -> a.componentKey == browserApp.componentKey } })
     assertFalse(suggestions.any { group -> group.apps.any { it.componentKey == miscApp.componentKey } })
+  }
+
+  @Test
+  fun `verify custom theme palette dual fonts label shadows burnt paper and sidebar layout persistence`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val settings = SettingsDataStore(context)
+
+    // Hex normalization guard
+    assertEquals("#FF6D00", normalizeHexColor(" ff6d00 "))
+    assertEquals("#80981518", normalizeHexColor("#80981518"))
+    assertEquals(null, normalizeHexColor("not-a-color"))
+
+    // Reset baseline preset and apply custom theme color overrides + sidebar + burnt paper
+    settings.updateThemePreset("void_black")
+    assertFalse(settings.hasCustomPaletteFlow.first())
+
+    settings.updateSettingsLayoutStyle(SettingsLayoutStyle.SIDEBAR.id)
+    settings.updateTextureOverlay("BURNT_PAPER")
+    settings.setCustomPaletteOverrides(
+      bgHex = "#121016",
+      surfaceHex = "#24191D",
+      accentHex = "#FF6D00",
+      textPrimaryHex = "#EAE0C8",
+      textMutedHex = "#9E8C76"
+    )
+
+    assertTrue(settings.hasCustomPaletteFlow.first())
+    val activeTheme = settings.themePresetFlow.first()
+    assertEquals("#121016", activeTheme.bgHex)
+    assertEquals("#24191D", activeTheme.surfaceHex)
+    assertEquals("#FF6D00", activeTheme.accentHex)
+    assertEquals("#EAE0C8", activeTheme.textPrimaryHex)
+    assertEquals("#9E8C76", activeTheme.textMutedHex)
+    assertEquals(SettingsLayoutStyle.SIDEBAR.id, activeTheme.settingsLayoutStyle)
+    assertEquals("BURNT_PAPER", activeTheme.textureOverlay)
+
+    // Dual fonts + label shadow + custom label color persistence
+    val updatedGrid = GridConfig(
+      titleFontPreset = FontPreset.OSWALD.name,
+      fontPreset = FontPreset.RAJDHANI.name,
+      labelShadowEnabled = false,
+      labelColorHex = "#FFD7D7"
+    )
+    settings.updateGridConfig(updatedGrid)
+    val loadedGrid = settings.gridConfigFlow.first()
+    assertEquals(FontPreset.OSWALD.name, loadedGrid.titleFontPreset)
+    assertEquals(FontPreset.RAJDHANI.name, loadedGrid.fontPreset)
+    assertFalse(loadedGrid.labelShadowEnabled)
+    assertEquals("#FFD7D7", loadedGrid.labelColorHex)
+
+    // Backup export + parse preserves custom palette, layout style, texture overlay, dual fonts & label styling
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loadedGrid,
+      themePresetId = activeTheme.id,
+      themePreset = activeTheme
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(SettingsLayoutStyle.SIDEBAR.id, parsed.settingsLayoutStyle)
+    assertEquals("BURNT_PAPER", parsed.textureOverlay)
+    assertEquals("#121016", parsed.customBgHex)
+    assertEquals("#24191D", parsed.customSurfaceHex)
+    assertEquals("#FF6D00", parsed.customAccentHex)
+    assertEquals("#EAE0C8", parsed.customTextPrimaryHex)
+    assertEquals("#9E8C76", parsed.customTextMutedHex)
+    assertEquals(FontPreset.OSWALD.name, parsed.gridConfig?.titleFontPreset)
+    assertEquals(FontPreset.RAJDHANI.name, parsed.gridConfig?.fontPreset)
+    assertEquals(false, parsed.gridConfig?.labelShadowEnabled)
+    assertEquals("#FFD7D7", parsed.gridConfig?.labelColorHex)
+
+    // Reset custom theme colors reverts cleanly to preset defaults
+    settings.resetCustomThemeColors()
+    assertFalse(settings.hasCustomPaletteFlow.first())
+    assertEquals("#0B0F0F", settings.themePresetFlow.first().bgHex)
+  }
+
+  @Test
+  fun `verify multi-page dock customization reorder shortcut pinning and backup`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val settings = SettingsDataStore(context)
+
+    // 1. Dock GridConfig persistence + BackupManager round-trip
+    val dockGrid = GridConfig(
+      dockSlotsPerPage = 5,
+      showDockLabels = true,
+      showDockSearchBar = true,
+      dockSearchPosition = "BELOW",
+      dockHeightDp = 96f,
+      dockBgAlpha = 0.45f,
+      dockBgColorHex = "#2A0E10",
+      showDockActionButtons = false
+    )
+    settings.updateGridConfig(dockGrid)
+    val loadedGrid = settings.gridConfigFlow.first()
+    assertEquals(5, loadedGrid.dockSlotsPerPage)
+    assertTrue(loadedGrid.showDockLabels)
+    assertTrue(loadedGrid.showDockSearchBar)
+    assertEquals("BELOW", loadedGrid.dockSearchPosition)
+    assertEquals(96f, loadedGrid.dockHeightDp)
+    assertEquals(0.45f, loadedGrid.dockBgAlpha)
+    assertEquals("#2A0E10", loadedGrid.dockBgColorHex)
+    assertFalse(loadedGrid.showDockActionButtons)
+
+    val pinnedShortcut = ShortcutPinHelper.buildPinnedShortcutEntry(
+      packageName = "com.android.chrome",
+      shortcutId = "pwa_hackernews",
+      originalLabel = "Hacker News",
+      customLabel = "HN",
+      userSerial = 0L,
+      customIconUri = "/data/user/0/custom/sc.png",
+      pinToDock = false,
+      dockOrder = -1
+    )
+    val json = BackupManager.exportToJson(
+      apps = listOf(pinnedShortcut),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loadedGrid,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(5, parsed.gridConfig?.dockSlotsPerPage)
+    assertEquals(true, parsed.gridConfig?.showDockLabels)
+    assertEquals(true, parsed.gridConfig?.showDockSearchBar)
+    assertEquals("BELOW", parsed.gridConfig?.dockSearchPosition)
+    assertEquals(96f, parsed.gridConfig?.dockHeightDp)
+    assertEquals(0.45f, parsed.gridConfig?.dockBgAlpha)
+    assertEquals("#2A0E10", parsed.gridConfig?.dockBgColorHex)
+    assertEquals(false, parsed.gridConfig?.showDockActionButtons)
+    assertEquals(1, parsed.appRecords.size)
+    assertEquals("pwa_hackernews", parsed.appRecords.first().shortcutId)
+    assertEquals("HN", parsed.appRecords.first().customLabel)
+
+    // 2. Dock reorder & dense unpin normalization
+    val repo = AppsSyncRepository(
+      context = context,
+      appDao = db.appDao(),
+      folderDao = db.folderDao(),
+      folderMemberDao = db.folderMemberDao(),
+      homeDao = db.homeDao(),
+      shelfDao = db.shelfDao()
+    )
+    val appA = AppEntry("pkg.a/act/0", "pkg.a", "act", label = "A", labelLower = "a", pinnedToDock = true, dockOrder = 0)
+    val appB = AppEntry("pkg.b/act/0", "pkg.b", "act", label = "B", labelLower = "b", pinnedToDock = true, dockOrder = 1)
+    val appC = AppEntry("pkg.c/act/0", "pkg.c", "act", label = "C", labelLower = "c", pinnedToDock = true, dockOrder = 2)
+    db.appDao().upsertAll(listOf(appA, appB, appC))
+
+    repo.moveDockApp(appC.componentKey, -1) // Swap C and B -> A, C, B
+    var dockList = db.appDao().observeDockApps().first()
+    assertEquals(listOf("pkg.a/act/0", "pkg.c/act/0", "pkg.b/act/0"), dockList.map { it.componentKey })
+    assertEquals(listOf(0, 1, 2), dockList.map { it.dockOrder })
+
+    repo.toggleDockPinNormalized(dockList[1]) // Unpin C -> A (0), B (1)
+    dockList = db.appDao().observeDockApps().first()
+    assertEquals(listOf("pkg.a/act/0", "pkg.b/act/0"), dockList.map { it.componentKey })
+    assertEquals(listOf(0, 1), dockList.map { it.dockOrder })
+
+    // 3. Collision-free pinned shortcut placement across pages
+    val p0 = HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)
+    val p1 = HomePageEntity(pageId = "p1", pageOrder = 1, isDefaultLanding = false)
+    val occupiedP0 = listOf(
+      HomeItemEntity("w0", "p0", "CLOCK", "clk", gridRow = 0, gridCol = 0, rowSpan = 2, colSpan = 5),
+      HomeItemEntity("i1", "p0", "APP", "x1", gridRow = 2, gridCol = 0, rowSpan = 1, colSpan = 1),
+      HomeItemEntity("i2", "p0", "APP", "x2", gridRow = 3, gridCol = 0, rowSpan = 1, colSpan = 1)
+    )
+    val placed = ShortcutPinHelper.findPlacementForPinnedShortcut(
+      componentKey = pinnedShortcut.componentKey,
+      preferredPageId = "p0",
+      pages = listOf(p0, p1),
+      allItems = occupiedP0,
+      gridConfig = GridConfig(columns = 5, rows = 6)
+    )
+    assertNotNull(placed)
+    assertEquals("p0", placed?.pageId)
+    assertTrue(
+      GridCollisionHelper.canPlaceOrResize(
+        itemsOnPage = occupiedP0,
+        ignoreItemId = null,
+        gridRows = 6,
+        gridCols = 5,
+        targetRow = placed!!.gridRow,
+        targetCol = placed.gridCol,
+        rowSpan = 1,
+        colSpan = 1
+      )
+    )
+  }
+
+  @Test
+  fun `verify rss parser freeform bounds and per-app per-folder pin locks`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // 1. RSS & Atom XML Parsing + Feed source encoding
+    val rssXml = """
+      <rss version="2.0">
+        <channel>
+          <title>Blackout Wire</title>
+          <item>
+            <title>Zero-Day Mitigated</title>
+            <link>https://example.org/post-1</link>
+            <pubDate>Tue, 10 Dec 2026 12:00:00 GMT</pubDate>
+          </item>
+        </channel>
+      </rss>
+    """.trimIndent()
+    val rssArticles = RssFeedParser.parse(rssXml, fallbackSource = "Fallback")
+    assertEquals(1, rssArticles.size)
+    assertEquals("Zero-Day Mitigated", rssArticles.first().title)
+    assertEquals("https://example.org/post-1", rssArticles.first().link)
+    assertEquals("Blackout Wire", rssArticles.first().source)
+
+    val atomXml = """
+      <feed xmlns="http://www.w3.org/2005/Atom">
+        <title>Kernel Log</title>
+        <entry>
+          <title>Scheduler Tuning Notes</title>
+          <link rel="alternate" href="https://kernel.example/atom-1" />
+          <updated>2026-12-10T10:30:00Z</updated>
+        </entry>
+      </feed>
+    """.trimIndent()
+    val atomArticles = RssFeedParser.parse(atomXml, fallbackSource = "AtomFallback")
+    assertEquals(1, atomArticles.size)
+    assertEquals("Scheduler Tuning Notes", atomArticles.first().title)
+    assertEquals("https://kernel.example/atom-1", atomArticles.first().link)
+    assertEquals("Kernel Log", atomArticles.first().source)
+
+    val encodedFeeds = RssFeedParser.encodeFeedSources(
+      listOf(
+        RssFeedSource("https://hnrss.org/frontpage", "Hacker News"),
+        RssFeedSource("https://lobste.rs/rss", "lobste.rs")
+      )
+    )
+    val decodedFeeds = RssFeedParser.parseFeedSources(encodedFeeds)
+    assertEquals(2, decodedFeeds.size)
+    assertEquals("Hacker News", decodedFeeds[0].label)
+    assertEquals("https://lobste.rs/rss", decodedFeeds[1].url)
+
+    // 2. Freeform floating window bounds & options bundle
+    val bounds = WindowLaunchHelper.computeFreeformBounds(1080, 2340)
+    assertTrue(bounds.width() > 360 && bounds.width() < 1080)
+    assertTrue(bounds.height() > 420 && bounds.height() < 2340)
+    assertTrue(bounds.left > 0 && bounds.top > 0)
+    val bundle = WindowLaunchHelper.buildFreeformActivityOptionsBundle(context)
+    assertNotNull(bundle)
+    assertEquals(5, bundle?.getInt("android.activity.windowingMode"))
+
+    // 3. Per-App & Per-Folder PIN Lock + Freeform DAO & Backup round-trip
+    val app = AppEntry(
+      componentKey = "com.signal.app/act/0",
+      packageName = "com.signal.app",
+      activityName = "act",
+      label = "Signal",
+      labelLower = "signal"
+    )
+    val folder = FolderEntity(
+      folderId = "vault_ops",
+      name = "Private Ops"
+    )
+    db.appDao().upsertAll(listOf(app))
+    db.folderDao().upsertAll(listOf(folder))
+
+    db.appDao().setAppLocked(app.componentKey, true)
+    db.appDao().setAppPreferFreeform(app.componentKey, true)
+    db.folderDao().setFolderLocked(folder.folderId, true)
+
+    val loadedApp = db.appDao().getByKey(app.componentKey)
+    val loadedFolder = db.folderDao().observeAllFolders().first().find { it.folderId == folder.folderId }
+    assertTrue(loadedApp?.isLocked == true)
+    assertTrue(loadedApp?.preferFreeform == true)
+    assertTrue(loadedFolder?.isLocked == true)
+
+    val settings = SettingsDataStore(context)
+    val updatedGrid = GridConfig(
+      rssFeedsRaw = encodedFeeds,
+      enableFreeformActions = false
+    )
+    settings.updateGridConfig(updatedGrid)
+    val loadedCfg = settings.gridConfigFlow.first()
+    assertEquals(encodedFeeds, loadedCfg.rssFeedsRaw)
+    assertFalse(loadedCfg.enableFreeformActions)
+
+    val rssCard = HomeItemEntity(
+      itemId = "dash_rss_1",
+      pageId = "p0",
+      itemType = DashboardCardType.RSS.itemType,
+      refId = "rss",
+      gridRow = 0,
+      gridCol = 0,
+      rowSpan = DashboardCardType.RSS.defaultRowSpan,
+      colSpan = DashboardCardType.RSS.defaultColSpan
+    )
+    val json = BackupManager.exportToJson(
+      apps = listOf(loadedApp!!),
+      folders = listOf(loadedFolder!!),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = listOf(rssCard),
+      shelfItems = emptyList(),
+      gridConfig = loadedCfg,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(encodedFeeds, parsed.gridConfig?.rssFeedsRaw)
+    assertEquals(false, parsed.gridConfig?.enableFreeformActions)
+    assertTrue(parsed.appRecords.first().isLocked)
+    assertTrue(parsed.appRecords.first().preferFreeform)
+    assertTrue(parsed.folders.first().isLocked)
+    assertEquals(DashboardCardType.RSS.itemType, parsed.homeItems.first().itemType)
+  }
+
+  @Test
+  fun `verify command search math unit conversion urls and expanded gestures backup`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // 1. Inline Math & Percentage
+    val mulResult = CommandSearchHelper.evaluateInstantCommand("148 * 1.08")
+    assertEquals(CommandResultKind.MATH, mulResult?.kind)
+    assertEquals("159.84", mulResult?.answerText)
+
+    val parenResult = CommandSearchHelper.evaluateInstantCommand("(25 + 15) / 4")
+    assertEquals(CommandResultKind.MATH, parenResult?.kind)
+    assertEquals("10", parenResult?.answerText)
+
+    val powResult = CommandSearchHelper.evaluateInstantCommand("2 ^ 8")
+    assertEquals(CommandResultKind.MATH, powResult?.kind)
+    assertEquals("256", powResult?.answerText)
+
+    val pctResult = CommandSearchHelper.evaluateInstantCommand("15% of 240")
+    assertEquals(CommandResultKind.MATH, pctResult?.kind)
+    assertEquals("36", pctResult?.answerText)
+
+    // Plain number should not trigger math HUD
+    assertNull(CommandSearchHelper.evaluateInstantCommand("2026"))
+
+    // 2. Unit conversions
+    val tempResult = CommandSearchHelper.evaluateInstantCommand("72 f to c")
+    assertEquals(CommandResultKind.UNIT_CONVERSION, tempResult?.kind)
+    assertEquals("22.222222", tempResult?.copyValue)
+    assertTrue(tempResult?.answerText?.endsWith("°C") == true)
+
+    val distResult = CommandSearchHelper.evaluateInstantCommand("5 mi to km")
+    assertEquals(CommandResultKind.UNIT_CONVERSION, distResult?.kind)
+    assertEquals("8.04672 km", distResult?.answerText)
+
+    val dataResult = CommandSearchHelper.evaluateInstantCommand("4 gb to mb")
+    assertEquals(CommandResultKind.UNIT_CONVERSION, dataResult?.kind)
+    assertEquals("4096 mb", dataResult?.answerText)
+
+    // 3. Direct URL detection & Quick web search builder
+    val urlResult = CommandSearchHelper.evaluateInstantCommand("news.ycombinator.com")
+    assertEquals(CommandResultKind.DIRECT_URL, urlResult?.kind)
+    assertEquals("https://news.ycombinator.com", urlResult?.answerText)
+
+    assertEquals(
+      "https://duckduckgo.com/?q=blackout%20launcher",
+      CommandSearchHelper.buildSearchUrl("DUCKDUCKGO", "blackout launcher")
+    )
+    assertEquals(
+      "https://github.com/search?q=jetpack%20compose",
+      CommandSearchHelper.buildSearchUrl("GITHUB", "jetpack compose")
+    )
+
+    // 4. Expanded Home Gesture SettingsDataStore & Backup round-trip
+    val settings = SettingsDataStore(context)
+    val gestureGrid = GridConfig(
+      swipeUpGesture = HomeGestureAction.EXPAND_NOTIFICATIONS.name,
+      swipeDownGesture = HomeGestureAction.TOGGLE_FLASHLIGHT.name,
+      doubleTapGesture = HomeGestureAction.LAUNCH_APP.name,
+      swipeUpAppKey = "com.termux/act/0",
+      swipeDownAppKey = "org.mozilla.fenix/act/0",
+      doubleTapAppKey = "com.signal.app/act/0"
+    )
+    settings.updateGridConfig(gestureGrid)
+    val loadedCfg = settings.gridConfigFlow.first()
+    assertEquals(HomeGestureAction.EXPAND_NOTIFICATIONS.name, loadedCfg.swipeUpGesture)
+    assertEquals(HomeGestureAction.TOGGLE_FLASHLIGHT.name, loadedCfg.swipeDownGesture)
+    assertEquals(HomeGestureAction.LAUNCH_APP.name, loadedCfg.doubleTapGesture)
+    assertEquals("com.termux/act/0", loadedCfg.swipeUpAppKey)
+    assertEquals("org.mozilla.fenix/act/0", loadedCfg.swipeDownAppKey)
+    assertEquals("com.signal.app/act/0", loadedCfg.doubleTapAppKey)
+
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loadedCfg,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(HomeGestureAction.EXPAND_NOTIFICATIONS.name, parsed.gridConfig?.swipeUpGesture)
+    assertEquals(HomeGestureAction.TOGGLE_FLASHLIGHT.name, parsed.gridConfig?.swipeDownGesture)
+    assertEquals(HomeGestureAction.LAUNCH_APP.name, parsed.gridConfig?.doubleTapGesture)
+    assertEquals("com.termux/act/0", parsed.gridConfig?.swipeUpAppKey)
+    assertEquals("org.mozilla.fenix/act/0", parsed.gridConfig?.swipeDownAppKey)
+    assertEquals("com.signal.app/act/0", parsed.gridConfig?.doubleTapAppKey)
   }
 }

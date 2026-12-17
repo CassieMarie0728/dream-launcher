@@ -24,4 +24,7 @@ interface FolderDao {
 
     @Query("DELETE FROM folders WHERE folderId = :folderId")
     suspend fun deleteById(folderId: String)
+
+    @Query("UPDATE folders SET isLocked = :locked WHERE folderId = :folderId")
+    suspend fun setFolderLocked(folderId: String, locked: Boolean)
 }

@@ -95,7 +95,10 @@ import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
+import com.example.core.data.local.ShelfItemEntity
 import com.example.core.data.repository.UndoAction
+import com.example.core.rss.RssArticle
+import com.example.core.search.CommandSearchHelper
 import com.example.core.theme.BadgePlacement
 import com.example.core.theme.DrawerSortMode
 import com.example.core.theme.GridConfig
@@ -107,6 +110,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 import com.example.ui.theme.VoidBlack
 import com.example.ui.theme.parseHexColor
 import kotlinx.coroutines.launch
@@ -126,6 +130,8 @@ fun AppDrawerScreen(
     folderAppsMap: Map<String, List<AppEntry>>,
     gridConfig: GridConfig,
     appAlertCounts: Map<String, Int> = emptyMap(),
+    shelfItems: List<ShelfItemEntity> = emptyList(),
+    rssArticles: List<RssArticle> = emptyList(),
     lastUndoAction: UndoAction?,
     onToggleViewMode: () -> Unit,
     onUpdateSortMode: (String) -> Unit = {},
@@ -134,6 +140,8 @@ fun AppDrawerScreen(
     onUndo: () -> Unit,
     onDismissUndo: () -> Unit,
     onOpenWebLinkCreator: () -> Unit,
+    onOpenUrl: (String) -> Unit = {},
+    onOpenShelf: () -> Unit = {},
     onAppClick: (AppEntry) -> Unit,
     onAppLongClick: (AppEntry) -> Unit,
     onFolderClick: (FolderEntity) -> Unit,
@@ -268,6 +276,32 @@ fun AppDrawerScreen(
             } else {
                 val q = searchQuery.trim().lowercase()
                 ordered.filter { it.name.lowercase().contains(q) }
+            }
+        }
+    }
+
+    val instantCommandResult = remember(searchQuery) {
+        CommandSearchHelper.evaluateInstantCommand(searchQuery)
+    }
+
+    val matchedShelfItems by remember(shelfItems, searchQuery) {
+        derivedStateOf {
+            val q = searchQuery.trim().lowercase()
+            if (q.length < 2) emptyList()
+            else shelfItems.filter {
+                it.title.lowercase().contains(q) ||
+                    it.content.lowercase().contains(q) ||
+                    (it.url?.lowercase()?.contains(q) == true)
+            }
+        }
+    }
+
+    val matchedRssArticles by remember(rssArticles, searchQuery) {
+        derivedStateOf {
+            val q = searchQuery.trim().lowercase()
+            if (q.length < 2) emptyList()
+            else rssArticles.filter {
+                it.title.lowercase().contains(q) || it.source.lowercase().contains(q)
             }
         }
     }
@@ -572,6 +606,20 @@ fun AppDrawerScreen(
                         }
                     }
                 }
+            }
+
+            // Unified Command Search HUD (Inline Math, Unit Conversion, Folders, Shelf, RSS & Web Search)
+            if (searchQuery.isNotBlank() && selectedKeys.isEmpty()) {
+                CommandHudPanel(
+                    searchQuery = searchQuery,
+                    instantResult = instantCommandResult,
+                    matchedFolders = if (activeTab != DrawerTab.FOLDERS) filteredFolders else emptyList(),
+                    matchedShelfItems = matchedShelfItems,
+                    matchedRssArticles = matchedRssArticles,
+                    onOpenFolder = { folder -> onFolderClick(folder) },
+                    onOpenShelf = onOpenShelf,
+                    onOpenUrl = onOpenUrl
+                )
             }
 
             // Main Content Area
@@ -1101,11 +1149,13 @@ fun DrawerAppListRow(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                 }
+                val blackoutStyle = LocalBlackoutStyle.current
                 Text(
                     text = displayLabel,
-                    color = GhostSkinWhite,
+                    color = blackoutStyle.labelColor,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
+                    fontFamily = blackoutStyle.labelFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)

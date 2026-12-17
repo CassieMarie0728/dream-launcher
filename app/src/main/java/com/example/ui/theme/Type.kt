@@ -35,31 +35,35 @@ fun fontFamilyForPreset(preset: FontPreset): FontFamily {
     }
 }
 
-fun buildBlackoutTypography(preset: FontPreset): Typography {
-    val family = fontFamilyForPreset(preset)
+fun buildBlackoutTypography(
+    titlePreset: FontPreset,
+    labelPreset: FontPreset = titlePreset
+): Typography {
+    val titleFamily = fontFamilyForPreset(titlePreset)
+    val labelFamily = fontFamilyForPreset(labelPreset)
     val base = Typography()
     return Typography(
-        displayLarge = base.displayLarge.copy(fontFamily = family),
-        displayMedium = base.displayMedium.copy(fontFamily = family),
-        displaySmall = base.displaySmall.copy(fontFamily = family),
-        headlineLarge = base.headlineLarge.copy(fontFamily = family),
-        headlineMedium = base.headlineMedium.copy(fontFamily = family),
-        headlineSmall = base.headlineSmall.copy(fontFamily = family),
-        titleLarge = base.titleLarge.copy(fontFamily = family),
-        titleMedium = base.titleMedium.copy(fontFamily = family),
-        titleSmall = base.titleSmall.copy(fontFamily = family),
+        displayLarge = base.displayLarge.copy(fontFamily = titleFamily),
+        displayMedium = base.displayMedium.copy(fontFamily = titleFamily),
+        displaySmall = base.displaySmall.copy(fontFamily = titleFamily),
+        headlineLarge = base.headlineLarge.copy(fontFamily = titleFamily),
+        headlineMedium = base.headlineMedium.copy(fontFamily = titleFamily),
+        headlineSmall = base.headlineSmall.copy(fontFamily = titleFamily),
+        titleLarge = base.titleLarge.copy(fontFamily = titleFamily),
+        titleMedium = base.titleMedium.copy(fontFamily = titleFamily),
+        titleSmall = base.titleSmall.copy(fontFamily = titleFamily),
         bodyLarge = TextStyle(
-            fontFamily = family,
+            fontFamily = labelFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 16.sp,
             lineHeight = 24.sp,
             letterSpacing = 0.5.sp
         ),
-        bodyMedium = base.bodyMedium.copy(fontFamily = family),
-        bodySmall = base.bodySmall.copy(fontFamily = family),
-        labelLarge = base.labelLarge.copy(fontFamily = family),
-        labelMedium = base.labelMedium.copy(fontFamily = family),
-        labelSmall = base.labelSmall.copy(fontFamily = family)
+        bodyMedium = base.bodyMedium.copy(fontFamily = labelFamily),
+        bodySmall = base.bodySmall.copy(fontFamily = labelFamily),
+        labelLarge = base.labelLarge.copy(fontFamily = labelFamily),
+        labelMedium = base.labelMedium.copy(fontFamily = labelFamily),
+        labelSmall = base.labelSmall.copy(fontFamily = labelFamily)
     )
 }
 

@@ -78,6 +78,7 @@ import com.example.core.theme.getFolderShape
 import com.example.feature.drawer.DrawerAppListRow
 import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
+import com.example.feature.vault.VaultPinUnlockDialog
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
@@ -106,6 +107,8 @@ fun FolderOverlayDialog(
     onToggleSortMode: (FolderEntity, String) -> Unit,
     onUpdateManualOrder: (FolderEntity, List<String>) -> Unit,
     onCreateSubFolder: (parentFolderId: String, name: String) -> Unit,
+    hasVaultPin: Boolean = false,
+    onVerifyPin: suspend (String) -> Boolean = { true },
     onDismiss: () -> Unit
 ) {
     var folderStack by remember(initialFolder.folderId) { mutableStateOf(listOf(initialFolder.folderId)) }
@@ -123,9 +126,11 @@ fun FolderOverlayDialog(
     var folderSearchQuery by remember(currentFolder.folderId) { mutableStateOf("") }
     var showSubFolderCreator by remember { mutableStateOf(false) }
     var newSubFolderName by remember { mutableStateOf("") }
+    var pendingLockedSubFolder by remember { mutableStateOf<FolderEntity?>(null) }
 
     BackHandler {
         when {
+            pendingLockedSubFolder != null -> pendingLockedSubFolder = null
             selectedAppForAction != null -> selectedAppForAction = null
             isReorderMode -> isReorderMode = false
             folderStack.size > 1 -> folderStack = folderStack.dropLast(1)
@@ -491,8 +496,12 @@ fun FolderOverlayDialog(
                                         badgePlacement = badgePlacement,
                                         globalBadgeColorHex = globalBadgeColorHex,
                                         onClick = {
-                                            isReorderMode = false
-                                            folderStack = folderStack + subFolder.folderId
+                                            if (subFolder.isLocked && hasVaultPin) {
+                                                pendingLockedSubFolder = subFolder
+                                            } else {
+                                                isReorderMode = false
+                                                folderStack = folderStack + subFolder.folderId
+                                            }
                                         },
                                         onLongClick = { onOpenInspector(subFolder) }
                                     )
@@ -842,6 +851,21 @@ fun FolderOverlayDialog(
                         Text("Cancel", color = AftermathAsh)
                     }
                 }
+            )
+        }
+
+        if (pendingLockedSubFolder != null) {
+            val targetSub = pendingLockedSubFolder!!
+            VaultPinUnlockDialog(
+                onVerifyPin = onVerifyPin,
+                onUnlocked = {
+                    pendingLockedSubFolder = null
+                    isReorderMode = false
+                    folderStack = folderStack + targetSub.folderId
+                },
+                onDismiss = { pendingLockedSubFolder = null },
+                title = "UNLOCK ${targetSub.name.uppercase()}",
+                subtitle = "Enter your Vault PIN to open this sub-folder."
             )
         }
     }

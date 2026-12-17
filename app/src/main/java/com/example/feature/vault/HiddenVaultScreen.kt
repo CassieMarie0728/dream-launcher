@@ -457,7 +457,9 @@ private fun HideAppsPickerModal(
 fun VaultPinUnlockDialog(
     onVerifyPin: suspend (String) -> Boolean,
     onUnlocked: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    title: String = "UNLOCK HIDDEN VAULT",
+    subtitle: String = "Enter your Vault PIN to access concealed apps."
 ) {
     var pinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
@@ -480,8 +482,8 @@ fun VaultPinUnlockDialog(
                 .clickable(enabled = false) {}
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
-                Text("UNLOCK HIDDEN VAULT", color = GhostSkinWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                Text("Enter your Vault PIN to access concealed apps.", color = AftermathAsh, fontSize = 11.sp)
+                Text(title, color = GhostSkinWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                Text(subtitle, color = AftermathAsh, fontSize = 11.sp)
                 Spacer(modifier = Modifier.height(14.dp))
 
                 OutlinedTextField(
@@ -542,7 +544,7 @@ fun VaultPinUnlockDialog(
 }
 
 @Composable
-private fun VaultPinSetupDialog(
+fun VaultPinSetupDialog(
     hasExistingPin: Boolean,
     onSavePin: (String?) -> Unit,
     onDismiss: () -> Unit
