@@ -504,7 +504,7 @@ fun RssFeedDashboardCard(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DashboardCardShell(
+internal fun DashboardCardShell(
     testTag: String,
     onClick: () -> Unit,
     onLongClick: () -> Unit,

@@ -133,6 +133,34 @@ enum class DashboardCardType(
         subtitle = "Live headlines from your custom RSS & Atom feeds (5×2)",
         defaultRowSpan = 2,
         defaultColSpan = 5
+    ),
+    MEDIA(
+        itemType = "DASHBOARD_MEDIA",
+        title = "Media & Audio Deck Card",
+        subtitle = "Play/Pause, Skip, Audio Route & Stream Volume controls (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
+    ),
+    CONTROLS(
+        itemType = "DASHBOARD_CONTROLS",
+        title = "Hardware Switchboard Card",
+        subtitle = "Flashlight, Ringer, Shade, Grid Lock & Quick OS Panels (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
+    ),
+    FOCUS(
+        itemType = "DASHBOARD_FOCUS",
+        title = "Chaos Focus Timer Card",
+        subtitle = "Live persistent 5m / 15m / 25m / 45m sprint timer on Home (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
+    ),
+    FREQUENT(
+        itemType = "DASHBOARD_FREQUENT",
+        title = "Top Chaos Rotation Card",
+        subtitle = "Auto-ranked Top 5 most-launched apps with launch counters (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
     );
 
     companion object {

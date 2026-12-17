@@ -53,10 +53,15 @@ import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
 import com.example.feature.home.widgets.ClockWidgetSlot
 import com.example.feature.home.widgets.EvictionHudDashboardCard
+import com.example.feature.home.widgets.FocusTimerDashboardCard
+import com.example.feature.home.widgets.FrequentAppsDashboardCard
+import com.example.feature.home.widgets.MediaDeckDashboardCard
+import com.example.feature.home.widgets.QuickControlsDashboardCard
 import com.example.feature.home.widgets.RssFeedDashboardCard
 import com.example.feature.home.widgets.ShelfFeedDashboardCard
 import com.example.feature.home.widgets.TelemetryDashboardCard
 import com.example.feature.home.widgets.WidgetHostCell
+import com.example.ui.FocusTimerState
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
@@ -101,7 +106,15 @@ fun StrictGridPage(
     onOpenUrl: (String) -> Unit,
     onOpenVault: () -> Unit,
     onEmptyCellLongClick: (row: Int, col: Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    allApps: List<AppEntry> = emptyList(),
+    focusTimerState: FocusTimerState = FocusTimerState(),
+    onSelectFocusMinutes: (Int) -> Unit = {},
+    onToggleFocusTimer: () -> Unit = {},
+    onResetFocusTimer: () -> Unit = {},
+    onToggleLayoutLock: () -> Unit = {},
+    onOpenCommandSearch: () -> Unit = {},
+    onFrequentAppLongClick: (AppEntry) -> Unit = {}
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -409,6 +422,45 @@ fun StrictGridPage(
                             onRefresh = { if (!isRearrangeMode) onRefreshRss() },
                             onOpenRssManager = { if (!isRearrangeMode) onOpenRssReader() },
                             onOpenUrl = { url -> if (!isRearrangeMode) onOpenUrl(url) },
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.MEDIA.itemType -> {
+                        MediaDeckDashboardCard(
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.CONTROLS.itemType -> {
+                        QuickControlsDashboardCard(
+                            isLayoutLocked = config.isLayoutLocked,
+                            onToggleLayoutLock = { if (!isRearrangeMode) onToggleLayoutLock() },
+                            onOpenSearch = { if (!isRearrangeMode) onOpenCommandSearch() },
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.FOCUS.itemType -> {
+                        FocusTimerDashboardCard(
+                            timerState = focusTimerState,
+                            onSelectMinutes = { mins -> if (!isRearrangeMode) onSelectFocusMinutes(mins) },
+                            onToggleRunning = { if (!isRearrangeMode) onToggleFocusTimer() },
+                            onReset = { if (!isRearrangeMode) onResetFocusTimer() },
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.FREQUENT.itemType -> {
+                        FrequentAppsDashboardCard(
+                            allApps = allApps,
+                            appAlertCounts = appAlertCounts,
+                            badgeMode = activeBadgeMode,
+                            badgePlacement = activeBadgePlacement,
+                            globalBadgeColorHex = config.badgeColorHex,
+                            showProfileBadges = config.showProfileBadges,
+                            onAppClick = { app -> if (!isRearrangeMode) onAppClick(app) },
+                            onAppLongClick = { app -> if (!isRearrangeMode) onFrequentAppLongClick(app) },
                             onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
                         )
                     }

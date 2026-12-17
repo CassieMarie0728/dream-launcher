@@ -34,7 +34,9 @@ import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.SettingsLayoutStyle
 import com.example.core.theme.WallpaperMode
 import com.example.core.widgets.GridCollisionHelper
+import com.example.core.window.MediaAndDeviceControlsHelper
 import com.example.core.window.WindowLaunchHelper
+import com.example.ui.FocusTimerState
 import com.example.ui.theme.normalizeHexColor
 import com.example.feature.drawer.CategorySuggestionHelper
 import com.example.feature.folders.FolderCoverCatalog
@@ -1070,5 +1072,72 @@ class ExampleRobolectricTest {
     assertEquals("com.termux/act/0", parsed.gridConfig?.swipeUpAppKey)
     assertEquals("org.mozilla.fenix/act/0", parsed.gridConfig?.swipeDownAppKey)
     assertEquals("com.signal.app/act/0", parsed.gridConfig?.doubleTapAppKey)
+  }
+
+  @Test
+  fun `verify new dashboard cards media controls focus timer frequent apps and backup`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // 1. All 4 new DashboardCardType entries resolve cleanly by itemType
+    assertEquals(DashboardCardType.MEDIA, DashboardCardType.fromItemType("DASHBOARD_MEDIA"))
+    assertEquals(DashboardCardType.CONTROLS, DashboardCardType.fromItemType("DASHBOARD_CONTROLS"))
+    assertEquals(DashboardCardType.FOCUS, DashboardCardType.fromItemType("DASHBOARD_FOCUS"))
+    assertEquals(DashboardCardType.FREQUENT, DashboardCardType.fromItemType("DASHBOARD_FREQUENT"))
+
+    // 2. Media snapshot & ringer label read safely under Robolectric
+    val mediaSnap = MediaAndDeviceControlsHelper.readMediaDeckSnapshot(context)
+    assertTrue(mediaSnap.volumeMax >= 1)
+    assertTrue(mediaSnap.outputRouteLabel.isNotBlank())
+    val ringerLabel = MediaAndDeviceControlsHelper.readRingerModeLabel(context)
+    assertTrue(ringerLabel in setOf("RING", "VIBRATE", "SILENT"))
+
+    // 3. Countdown formatting & FocusTimerState progress math
+    assertEquals("25:00", MediaAndDeviceControlsHelper.formatCountdown(25 * 60))
+    assertEquals("00:09", MediaAndDeviceControlsHelper.formatCountdown(9))
+    assertEquals("00:00", MediaAndDeviceControlsHelper.formatCountdown(-5))
+    val timerSnap = FocusTimerState(durationSeconds = 100, remainingSeconds = 25, isRunning = true, completedSessions = 2)
+    assertEquals(0.75f, timerSnap.progressFraction, 0.001f)
+
+    // 4. Top frequent apps ranking excludes hidden apps and respects usageCount + favorite tie-break
+    val candidates = listOf(
+      AppEntry("pkg.hidden/act/0", "pkg.hidden", "act", label = "Secret", labelLower = "secret", usageCount = 99, isHidden = true),
+      AppEntry("pkg.low/act/0", "pkg.low", "act", label = "Low", labelLower = "low", usageCount = 2),
+      AppEntry("pkg.favzero/act/0", "pkg.favzero", "act", label = "FavZero", labelLower = "favzero", usageCount = 0, isFavorite = true),
+      AppEntry("pkg.top/act/0", "pkg.top", "act", label = "Top", labelLower = "top", usageCount = 42),
+      AppEntry("pkg.mid/act/0", "pkg.mid", "act", label = "Mid", labelLower = "mid", usageCount = 12),
+      AppEntry("pkg.other/act/0", "pkg.other", "act", label = "Other", labelLower = "other", usageCount = 0)
+    )
+    val ranked = MediaAndDeviceControlsHelper.selectTopFrequentApps(candidates, limit = 5)
+    assertEquals(listOf("pkg.top/act/0", "pkg.mid/act/0", "pkg.low/act/0", "pkg.favzero/act/0", "pkg.other/act/0"), ranked.map { it.componentKey })
+
+    // 5. Room + BackupManager round-trip for new Dashboard card HomeItemEntity records
+    val cardItems = listOf(
+      HomeItemEntity("card_media", "p0", DashboardCardType.MEDIA.itemType, "media", 0, 0, 2, 5),
+      HomeItemEntity("card_ctrl", "p0", DashboardCardType.CONTROLS.itemType, "controls", 2, 0, 2, 5),
+      HomeItemEntity("card_focus", "p1", DashboardCardType.FOCUS.itemType, "focus", 0, 0, 2, 5),
+      HomeItemEntity("card_freq", "p1", DashboardCardType.FREQUENT.itemType, "frequent", 2, 0, 2, 5)
+    )
+    cardItems.forEach { db.homeDao().upsertItem(it) }
+    val loadedIds = db.homeDao().observeAllHomeItems().first().map { it.itemType }.toSet()
+    assertTrue("DASHBOARD_MEDIA" in loadedIds)
+    assertTrue("DASHBOARD_CONTROLS" in loadedIds)
+    assertTrue("DASHBOARD_FOCUS" in loadedIds)
+    assertTrue("DASHBOARD_FREQUENT" in loadedIds)
+
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = cardItems,
+      shelfItems = emptyList(),
+      gridConfig = GridConfig(),
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(4, parsed.homeItems.size)
+    assertEquals(
+      setOf("DASHBOARD_MEDIA", "DASHBOARD_CONTROLS", "DASHBOARD_FOCUS", "DASHBOARD_FREQUENT"),
+      parsed.homeItems.map { it.itemType }.toSet()
+    )
   }
 }

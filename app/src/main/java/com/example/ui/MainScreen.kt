@@ -149,6 +149,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val rssArticles by viewModel.rssArticles.collectAsState()
     val isRefreshingRss by viewModel.isRefreshingRss.collectAsState()
     val rssError by viewModel.rssError.collectAsState()
+    val focusTimer by viewModel.focusTimer.collectAsState()
 
     val appsMap = remember(allApps) { allApps.associateBy { it.componentKey } }
     val foldersMap = remember(folders) { folders.associateBy { it.folderId } }
@@ -644,7 +645,19 @@ fun MainScreen(viewModel: MainViewModel) {
                             onEmptyCellLongClick = { row, col ->
                                 targetedEmptyCell = row to col
                                 isQuickMenuOpen = true
-                            }
+                            },
+                            allApps = allApps,
+                            focusTimerState = focusTimer,
+                            onSelectFocusMinutes = { mins -> viewModel.selectFocusDuration(mins) },
+                            onToggleFocusTimer = { viewModel.toggleFocusTimer() },
+                            onResetFocusTimer = { viewModel.resetFocusTimer() },
+                            onToggleLayoutLock = { viewModel.toggleLayoutLocked() },
+                            onOpenCommandSearch = {
+                                drawerInitialTab = DrawerTab.ALL
+                                drawerFocusSearch = true
+                                isDrawerOpen = true
+                            },
+                            onFrequentAppLongClick = { app -> contextualAppAction = app to null }
                         )
                     }
                 }

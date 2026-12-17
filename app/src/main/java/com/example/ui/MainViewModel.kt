@@ -28,6 +28,8 @@ import com.example.core.theme.VoidBlackPreset
 import com.example.core.theme.WallpaperMode
 import com.example.core.widgets.GridCollisionHelper
 import com.example.notifications.BlackoutNotificationListenerService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +38,18 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+data class FocusTimerState(
+    val durationSeconds: Int = 25 * 60,
+    val remainingSeconds: Int = 25 * 60,
+    val isRunning: Boolean = false,
+    val completedSessions: Int = 0
+) {
+    val progressFraction: Float
+        get() = if (durationSeconds > 0) {
+            ((durationSeconds - remainingSeconds).toFloat() / durationSeconds.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+}
 
 data class PendingWidgetPlacement(
     val appWidgetId: Int,
@@ -165,6 +179,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _rssError = MutableStateFlow<String?>(null)
     val rssError: StateFlow<String?> = _rssError.asStateFlow()
+
+    private val _focusTimer = MutableStateFlow(FocusTimerState())
+    val focusTimer: StateFlow<FocusTimerState> = _focusTimer.asStateFlow()
+    private var focusTimerJob: Job? = null
 
     private var lastSyncedRssRaw: String? = null
     private var pendingWidgetPlacement: PendingWidgetPlacement? = null
@@ -1063,5 +1081,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             settings.updateGridConfig(parsed.gridConfig)
         }
         repo.restoreFromBackup(parsed)
+    }
+
+    fun selectFocusDuration(minutes: Int) {
+        val secs = (minutes.coerceIn(1, 180)) * 60
+        focusTimerJob?.cancel()
+        focusTimerJob = null
+        val prevCompleted = _focusTimer.value.completedSessions
+        _focusTimer.value = FocusTimerState(
+            durationSeconds = secs,
+            remainingSeconds = secs,
+            isRunning = false,
+            completedSessions = prevCompleted
+        )
+    }
+
+    fun toggleFocusTimer() {
+        val current = _focusTimer.value
+        if (current.isRunning) {
+            focusTimerJob?.cancel()
+            focusTimerJob = null
+            _focusTimer.value = current.copy(isRunning = false)
+            return
+        }
+        val startRemaining = if (current.remainingSeconds <= 0) current.durationSeconds else current.remainingSeconds
+        _focusTimer.value = current.copy(remainingSeconds = startRemaining, isRunning = true)
+        focusTimerJob?.cancel()
+        focusTimerJob = viewModelScope.launch {
+            while (true) {
+                delay(1000L)
+                val snap = _focusTimer.value
+                if (!snap.isRunning) break
+                val nextRem = (snap.remainingSeconds - 1).coerceAtLeast(0)
+                if (nextRem == 0) {
+                    _focusTimer.value = snap.copy(
+                        remainingSeconds = 0,
+                        isRunning = false,
+                        completedSessions = snap.completedSessions + 1
+                    )
+                    break
+                } else {
+                    _focusTimer.value = snap.copy(remainingSeconds = nextRem)
+                }
+            }
+        }
+    }
+
+    fun resetFocusTimer() {
+        focusTimerJob?.cancel()
+        focusTimerJob = null
+        val current = _focusTimer.value
+        _focusTimer.value = current.copy(
+            remainingSeconds = current.durationSeconds,
+            isRunning = false
+        )
     }
 }

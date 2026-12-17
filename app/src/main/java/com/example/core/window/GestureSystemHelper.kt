@@ -15,6 +15,8 @@ object GestureSystemHelper {
     @Volatile
     private var torchCallbackRegistered: Boolean = false
 
+    fun isTorchKnownOn(): Boolean = torchStateKnownOn
+
     @SuppressLint("WrongConstant")
     fun expandNotificationShade(context: Context): Boolean {
         return runCatching {
