@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -50,6 +51,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +71,8 @@ import androidx.compose.ui.unit.sp
 import com.example.core.data.repository.BackupPreviewReport
 import com.example.core.icons.InstalledIconPack
 import com.example.core.theme.AllThemePresets
+import com.example.core.theme.BadgePlacement
+import com.example.core.theme.DrawerSortMode
 import com.example.core.theme.FontPreset
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
@@ -662,6 +666,44 @@ fun SettingsScreen(
                                 onUpdateGrid(grid)
                             }
                         )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("DEFAULT DRAWER SORT", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            DrawerSortMode.entries.forEach { sortMode ->
+                                val isSelected = grid.drawerSortMode.equals(sortMode.id, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(CutCornerShape(6.dp))
+                                        .background(if (isSelected) BloodOathRed.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                                        .border(1.dp, if (isSelected) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+                                        .clickable {
+                                            grid = grid.copy(drawerSortMode = sortMode.id)
+                                            onUpdateGrid(grid)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(sortMode.label, color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(6.dp))
+                        ToggleSetting(
+                            title = "WORK / DUAL PROFILE BADGES",
+                            checked = grid.showProfileBadges,
+                            onCheckedChange = {
+                                grid = grid.copy(showProfileBadges = it)
+                                onUpdateGrid(grid)
+                            }
+                        )
                     }
                 }
 
@@ -899,6 +941,87 @@ fun SettingsScreen(
                                 }
                             )
                         }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text("BADGE CORNER PLACEMENT", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            BadgePlacement.entries.forEach { placement ->
+                                val isSelected = grid.badgePlacement.equals(placement.id, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .clip(CutCornerShape(6.dp))
+                                        .background(if (isSelected) BloodOathRed.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                                        .border(1.dp, if (isSelected) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+                                        .clickable {
+                                            grid = grid.copy(badgePlacement = placement.id)
+                                            onUpdateGrid(grid)
+                                        }
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = placement.label,
+                                        color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text("GLOBAL BADGE COLOR", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(
+                                "#981518",
+                                "#D32F2F",
+                                "#FF9800",
+                                "#FFC107",
+                                "#4CAF50",
+                                "#00BCD4",
+                                "#7C4DFF",
+                                "#F5F5F5"
+                            ).forEach { hex ->
+                                val isSelected = grid.badgeColorHex.equals(hex, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(parseHexColor(hex, BloodOathRed))
+                                        .border(
+                                            width = if (isSelected) 2.5.dp else 1.dp,
+                                            color = if (isSelected) GhostSkinWhite else GunmetalGray,
+                                            shape = CircleShape
+                                        )
+                                        .clickable {
+                                            grid = grid.copy(badgeColorHex = hex)
+                                            onUpdateGrid(grid)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected badge color",
+                                            tint = if (hex.equals("#F5F5F5", true)) Color.Black else GhostSkinWhite,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         Spacer(modifier = Modifier.height(8.dp))
                         ToggleSetting(
                             title = "DOCK INBOX & SHELF BADGES",

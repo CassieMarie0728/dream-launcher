@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.SwipeUp
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -80,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.HomeItemEntity
+import com.example.core.theme.BadgePlacement
 import com.example.core.theme.FontPreset
 import com.example.core.theme.HomeGestureAction
 import com.example.core.theme.NotificationBadgeMode
@@ -514,6 +516,9 @@ fun MainScreen(viewModel: MainViewModel) {
                         appAlertCounts = appAlertCounts,
                         badgeMode = NotificationBadgeMode.fromName(gridConfig.badgeMode),
                         showDockInboxBadge = gridConfig.showDockInboxBadge,
+                        badgePlacement = BadgePlacement.fromId(gridConfig.badgePlacement),
+                        globalBadgeColorHex = gridConfig.badgeColorHex,
+                        showProfileBadges = gridConfig.showProfileBadges,
                         onAppClick = { app -> viewModel.launchApp(app) },
                         onAppLongClick = { app -> contextualAppAction = app to null },
                         onOpenShelf = { isShelfOpen = true },
@@ -541,6 +546,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     appAlertCounts = appAlertCounts,
                     lastUndoAction = lastUndoAction,
                     onToggleViewMode = { viewModel.toggleDrawerViewMode() },
+                    onUpdateSortMode = { mode -> viewModel.updateDrawerSortMode(mode) },
+                    onToggleFavoriteApps = { keys, fav -> viewModel.setAppsFavorite(keys, fav) },
+                    onApplyCategorySuggestions = { map -> viewModel.applyCategorySuggestions(map) },
                     onUndo = { viewModel.performUndo() },
                     onDismissUndo = { viewModel.dismissUndo() },
                     onOpenWebLinkCreator = {
@@ -609,6 +617,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     folderAppsMap = folderAppsMap,
                     appAlertCounts = appAlertCounts,
                     badgeMode = NotificationBadgeMode.fromName(gridConfig.badgeMode),
+                    badgePlacement = BadgePlacement.fromId(gridConfig.badgePlacement),
+                    globalBadgeColorHex = gridConfig.badgeColorHex,
+                    showProfileBadges = gridConfig.showProfileBadges,
                     isListView = gridConfig.drawerViewMode == "LIST",
                     onToggleViewMode = { viewModel.toggleDrawerViewMode() },
                     onAppClick = { app -> viewModel.launchApp(app) },
@@ -663,16 +674,21 @@ fun MainScreen(viewModel: MainViewModel) {
             }
 
             if (activeAppInspector != null) {
-                val target = activeAppInspector!!
+                val target = appsMap[activeAppInspector!!.componentKey] ?: activeAppInspector!!
                 AppInspectorSheet(
                     app = target,
-                    onSave = { customLabel, notes, aliases, customIconUri ->
+                    installedIconPacks = installedIconPacks,
+                    onSave = { customLabel, notes, aliases, customIconUri, customPackIconSpec, isFavorite, customTags, customBadgeColorHex ->
                         viewModel.updateAppMetadata(
                             componentKey = target.componentKey,
                             customLabel = customLabel,
                             notes = notes,
                             aliases = aliases,
-                            customIconUri = customIconUri
+                            customIconUri = customIconUri,
+                            customPackIconSpec = customPackIconSpec,
+                            isFavorite = isFavorite,
+                            customTags = customTags,
+                            customBadgeColorHex = customBadgeColorHex
                         )
                     },
                     onDismiss = { activeAppInspector = null }
@@ -945,9 +961,18 @@ fun MainScreen(viewModel: MainViewModel) {
                             ContextRow(
                                 icon = Icons.Default.Tune,
                                 tint = BloodOathRed,
-                                title = "Edit Name, Notes, Aliases & Icon"
+                                title = "Edit Name, Notes, Pack Icon & Tags"
                             ) {
                                 activeAppInspector = app
+                                contextualAppAction = null
+                            }
+
+                            ContextRow(
+                                icon = Icons.Default.Star,
+                                tint = Color(0xFFFFC107),
+                                title = if (app.isFavorite) "Remove from Favorites" else "Mark as Favorite"
+                            ) {
+                                viewModel.setAppsFavorite(listOf(app.componentKey), !app.isFavorite)
                                 contextualAppAction = null
                             }
 

@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
+import com.example.core.theme.BadgePlacement
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.getFolderShape
 import com.example.feature.drawer.DrawerAppListRow
@@ -91,6 +92,9 @@ fun FolderOverlayDialog(
     folderAppsMap: Map<String, List<AppEntry>>,
     appAlertCounts: Map<String, Int> = emptyMap(),
     badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
+    badgePlacement: BadgePlacement = BadgePlacement.TOP_END,
+    globalBadgeColorHex: String = "#981518",
+    showProfileBadges: Boolean = true,
     isListView: Boolean,
     onToggleViewMode: () -> Unit,
     onAppClick: (AppEntry) -> Unit,
@@ -484,6 +488,8 @@ fun FolderOverlayDialog(
                                         showLabel = true,
                                         alertCount = subAlerts,
                                         badgeMode = badgeMode,
+                                        badgePlacement = badgePlacement,
+                                        globalBadgeColorHex = globalBadgeColorHex,
                                         onClick = {
                                             isReorderMode = false
                                             folderStack = folderStack + subFolder.folderId
@@ -599,6 +605,8 @@ fun FolderOverlayDialog(
                                         isSelected = false,
                                         alertCount = appAlertCounts[app.packageName] ?: 0,
                                         badgeMode = badgeMode,
+                                        globalBadgeColorHex = globalBadgeColorHex,
+                                        showProfileBadge = showProfileBadges,
                                         onClick = {
                                             onAppClick(app)
                                             onDismiss()
@@ -629,6 +637,9 @@ fun FolderOverlayDialog(
                                             showLabel = currentFolder.showLabelsInside,
                                             alertCount = appAlertCounts[app.packageName] ?: 0,
                                             badgeMode = badgeMode,
+                                            badgePlacement = badgePlacement,
+                                            globalBadgeColorHex = globalBadgeColorHex,
+                                            showProfileBadge = showProfileBadges,
                                             onClick = {
                                                 if (!isReorderMode) {
                                                     onAppClick(app)

@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HomeItemEntity::class,
         ShelfItemEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class LauncherDatabase : RoomDatabase() {
@@ -52,6 +52,15 @@ abstract class LauncherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE apps ADD COLUMN customPackIconSpec TEXT")
+                db.execSQL("ALTER TABLE apps ADD COLUMN isFavorite INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE apps ADD COLUMN customTags TEXT")
+                db.execSQL("ALTER TABLE apps ADD COLUMN customBadgeColorHex TEXT")
+            }
+        }
+
         fun getInstance(context: Context): LauncherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -59,7 +68,7 @@ abstract class LauncherDatabase : RoomDatabase() {
                     LauncherDatabase::class.java,
                     "blackout_launcher.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
                     .also { INSTANCE = it }

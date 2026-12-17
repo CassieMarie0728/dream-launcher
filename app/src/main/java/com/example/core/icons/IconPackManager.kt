@@ -88,6 +88,18 @@ class IconPackManager(private val context: Context) {
             .toList()
     }
 
+    fun searchPackDrawables(packPackage: String, query: String, limit: Int = 180): List<String> {
+        val res = getPackResources(packPackage) ?: return emptyList()
+        val filter = getOrLoadFilter(packPackage, res)
+        val q = query.trim().lowercase()
+        return filter.componentMap.values
+            .asSequence()
+            .filter { it.isNotBlank() && (q.isEmpty() || it.lowercase().contains(q)) }
+            .distinct()
+            .take(limit)
+            .toList()
+    }
+
     fun loadPackDrawableByName(packPackage: String, drawableName: String): Drawable? {
         val res = getPackResources(packPackage) ?: return null
         return loadDrawableByName(res, packPackage, drawableName)

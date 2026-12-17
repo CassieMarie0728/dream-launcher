@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,11 +29,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
+import com.example.core.theme.BadgePlacement
 import com.example.core.theme.NotificationBadgeMode
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.parseHexColor
 
 @Composable
 fun DockBar(
@@ -43,12 +46,27 @@ fun DockBar(
     appAlertCounts: Map<String, Int> = emptyMap(),
     badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
     showDockInboxBadge: Boolean = true,
+    badgePlacement: BadgePlacement = BadgePlacement.TOP_END,
+    globalBadgeColorHex: String = "#981518",
+    showProfileBadges: Boolean = true,
     onAppClick: (AppEntry) -> Unit,
     onAppLongClick: (AppEntry) -> Unit,
     onOpenShelf: () -> Unit,
     onOpenDrawer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val badgeColor = remember(globalBadgeColorHex) {
+        parseHexColor(globalBadgeColorHex, BloodOathRed)
+    }
+    val badgeAlign = remember(badgePlacement) {
+        when (badgePlacement) {
+            BadgePlacement.TOP_END -> Alignment.TopEnd
+            BadgePlacement.TOP_START -> Alignment.TopStart
+            BadgePlacement.BOTTOM_END -> Alignment.BottomEnd
+            BadgePlacement.BOTTOM_START -> Alignment.BottomStart
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -93,7 +111,8 @@ fun DockBar(
                     DockCornerBadge(
                         count = shelfCount,
                         isDotOnly = badgeMode == NotificationBadgeMode.DOT,
-                        modifier = Modifier.align(Alignment.TopEnd)
+                        badgeColor = badgeColor,
+                        modifier = Modifier.align(badgeAlign)
                     )
                 }
             }
@@ -110,6 +129,9 @@ fun DockBar(
                         showLabel = false,
                         alertCount = appAlertCounts[app.packageName] ?: 0,
                         badgeMode = badgeMode,
+                        badgePlacement = badgePlacement,
+                        globalBadgeColorHex = globalBadgeColorHex,
+                        showProfileBadge = showProfileBadges,
                         onClick = { onAppClick(app) },
                         onLongClick = { onAppLongClick(app) }
                     )
@@ -137,7 +159,8 @@ fun DockBar(
                     DockCornerBadge(
                         count = unsortedCount,
                         isDotOnly = badgeMode == NotificationBadgeMode.DOT,
-                        modifier = Modifier.align(Alignment.TopEnd)
+                        badgeColor = badgeColor,
+                        modifier = Modifier.align(badgeAlign)
                     )
                 }
             }
@@ -149,6 +172,7 @@ fun DockBar(
 private fun DockCornerBadge(
     count: Int,
     isDotOnly: Boolean,
+    badgeColor: Color,
     modifier: Modifier = Modifier
 ) {
     if (isDotOnly) {
@@ -156,14 +180,14 @@ private fun DockCornerBadge(
             modifier = modifier
                 .padding(3.dp)
                 .size(8.dp)
-                .background(BloodOathRed, CircleShape)
+                .background(badgeColor, CircleShape)
                 .border(1.dp, GhostSkinWhite, CircleShape)
         )
     } else {
         Box(
             modifier = modifier
                 .padding(2.dp)
-                .background(BloodOathRed, CutCornerShape(3.dp))
+                .background(badgeColor, CutCornerShape(3.dp))
                 .padding(horizontal = 3.dp, vertical = 0.5.dp)
         ) {
             Text(

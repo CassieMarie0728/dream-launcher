@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
+import com.example.core.theme.BadgePlacement
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.getFolderShape
 import com.example.feature.folders.FolderCoverCatalog
@@ -69,6 +70,8 @@ fun FolderIconItem(
     showLabel: Boolean = true,
     alertCount: Int = 0,
     badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
+    badgePlacement: BadgePlacement = BadgePlacement.TOP_END,
+    globalBadgeColorHex: String = "#981518",
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -314,6 +317,13 @@ fun FolderIconItem(
 
             // Badge
             if (badgeMode != NotificationBadgeMode.OFF && !folder.badgeStyle.equals("NONE", ignoreCase = true)) {
+                val badgeAlign = when (badgePlacement) {
+                    BadgePlacement.TOP_END -> Alignment.TopEnd
+                    BadgePlacement.TOP_START -> Alignment.TopStart
+                    BadgePlacement.BOTTOM_END -> Alignment.BottomEnd
+                    BadgePlacement.BOTTOM_START -> Alignment.BottomStart
+                }
+                val alertBadgeColor = parseHexColor(globalBadgeColorHex, BloodOathRed)
                 val showAlertDot = alertCount > 0 &&
                     (badgeMode == NotificationBadgeMode.DOT || folder.badgeStyle.equals("DOT", ignoreCase = true))
                 val showAlertCount = alertCount > 0 &&
@@ -324,17 +334,17 @@ fun FolderIconItem(
                     showAlertDot -> {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
+                                .align(badgeAlign)
                                 .size(11.dp)
-                                .background(BloodOathRed, CircleShape)
+                                .background(alertBadgeColor, CircleShape)
                                 .border(1.dp, GhostSkinWhite, CircleShape)
                         )
                     }
                     showAlertCount -> {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .background(BloodOathRed, CircleShape)
+                                .align(badgeAlign)
+                                .background(alertBadgeColor, CircleShape)
                                 .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
@@ -348,7 +358,7 @@ fun FolderIconItem(
                     folder.badgeStyle.equals("DOT", ignoreCase = true) -> {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
+                                .align(badgeAlign)
                                 .size(9.dp)
                                 .background(accentColor, CircleShape)
                                 .border(1.dp, GhostSkinWhite.copy(alpha = 0.7f), CircleShape)
@@ -357,7 +367,7 @@ fun FolderIconItem(
                     folder.badgeStyle.equals("COUNT", ignoreCase = true) && appsInside.isNotEmpty() -> {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
+                                .align(badgeAlign)
                                 .background(accentColor, CircleShape)
                                 .padding(horizontal = 4.dp, vertical = 1.dp)
                         ) {
@@ -434,15 +444,13 @@ private fun AppPreviewBitmap(
         iconCache.styleSignature.collectAsState().value
     } else ""
 
-    var bitmap by remember(app.componentKey, app.customIconUri, styleSig) {
+    var bitmap by remember(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
         mutableStateOf(iconCache?.getFromMemory(app))
     }
 
-    LaunchedEffect(app.componentKey, app.customIconUri, styleSig) {
-        if (bitmap == null) {
-            val loaded = iconCache?.getOrLoadIcon(app)
-            if (loaded != null) bitmap = loaded
-        }
+    LaunchedEffect(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
+        val loaded = iconCache?.getOrLoadIcon(app)
+        if (loaded != null) bitmap = loaded
     }
 
     if (bitmap != null) {

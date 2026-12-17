@@ -42,6 +42,7 @@ import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.theme.BadgePlacement
 import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
 import com.example.core.theme.NotificationBadgeMode
@@ -99,6 +100,7 @@ fun StrictGridPage(
     val haptic = LocalHapticFeedback.current
     val canDragItems = isRearrangeMode && !config.isLayoutLocked
     val activeBadgeMode = remember(config.badgeMode) { NotificationBadgeMode.fromName(config.badgeMode) }
+    val activeBadgePlacement = remember(config.badgePlacement) { BadgePlacement.fromId(config.badgePlacement) }
 
     var draggingItemId by remember(page.pageId, canDragItems) { mutableStateOf<String?>(null) }
     var dragOffset by remember(page.pageId, canDragItems) { mutableStateOf(Offset.Zero) }
@@ -419,6 +421,8 @@ fun StrictGridPage(
                                 showLabel = config.showHomeLabels,
                                 alertCount = folderAlertCount,
                                 badgeMode = activeBadgeMode,
+                                badgePlacement = activeBadgePlacement,
+                                globalBadgeColorHex = config.badgeColorHex,
                                 onClick = { if (!isRearrangeMode) onFolderClick(folder) },
                                 onLongClick = { if (!isRearrangeMode) onFolderHomeItemLongClick(item, folder) }
                             )
@@ -435,6 +439,9 @@ fun StrictGridPage(
                                 showLabel = config.showHomeLabels,
                                 alertCount = appAlertCounts[app.packageName] ?: 0,
                                 badgeMode = activeBadgeMode,
+                                badgePlacement = activeBadgePlacement,
+                                globalBadgeColorHex = config.badgeColorHex,
+                                showProfileBadge = config.showProfileBadges,
                                 onClick = { if (!isRearrangeMode) onAppClick(app) },
                                 onLongClick = { if (!isRearrangeMode) onAppHomeItemLongClick(item, app) }
                             )

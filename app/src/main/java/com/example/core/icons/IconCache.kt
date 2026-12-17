@@ -88,8 +88,13 @@ class IconCache(
 
     private fun cacheKeyFor(app: AppEntry): String {
         val sig = _styleSignature.value
-        return if (!app.customIconUri.isNullOrBlank()) {
-            "${app.componentKey}::${app.customIconUri}::$sig"
+        val customPart = when {
+            !app.customIconUri.isNullOrBlank() -> "uri:${app.customIconUri}"
+            !app.customPackIconSpec.isNullOrBlank() -> "pack:${app.customPackIconSpec}"
+            else -> ""
+        }
+        return if (customPart.isNotEmpty()) {
+            "${app.componentKey}::$customPart::$sig"
         } else {
             "${app.componentKey}::$sig"
         }
@@ -176,6 +181,11 @@ class IconCache(
             iconPackManager.listPackDrawables(packPackage, limit)
         }
 
+    suspend fun searchPackDrawables(packPackage: String, query: String, limit: Int = 180): List<String> =
+        withContext(Dispatchers.IO) {
+            iconPackManager.searchPackDrawables(packPackage, query, limit)
+        }
+
     suspend fun loadPackIconBitmap(packSpec: String?): Bitmap? = withContext(Dispatchers.IO) {
         if (packSpec.isNullOrBlank() || !packSpec.contains("::")) return@withContext null
         val cacheKey = "pack_icon::$packSpec"
@@ -236,7 +246,7 @@ class IconCache(
             }
         }
 
-        // 2. Resolve base icon (custom user photo -> external icon pack -> system icon -> tactical fallback)
+        // 2. Resolve base icon (custom user photo -> per-app icon pack pick -> external icon pack -> system icon -> tactical fallback)
         var baseBitmap: Bitmap? = null
         if (!app.customIconUri.isNullOrBlank()) {
             val customFile = File(app.customIconUri)
@@ -246,6 +256,10 @@ class IconCache(
                 } catch (_: Exception) {
                 }
             }
+        }
+
+        if (baseBitmap == null && !app.customPackIconSpec.isNullOrBlank()) {
+            baseBitmap = loadPackIconBitmap(app.customPackIconSpec)
         }
 
         if (baseBitmap == null) {

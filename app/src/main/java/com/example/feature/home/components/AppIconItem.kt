@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -37,9 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
 import com.example.core.data.local.AppEntry
+import com.example.core.theme.BadgePlacement
 import com.example.core.theme.NotificationBadgeMode
 import com.example.ui.theme.BloodOathRed
+import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
+import com.example.ui.theme.parseHexColor
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -51,6 +58,9 @@ fun AppIconItem(
     badgeText: String? = null,
     alertCount: Int = 0,
     badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
+    badgePlacement: BadgePlacement = BadgePlacement.TOP_END,
+    globalBadgeColorHex: String = "#981518",
+    showProfileBadge: Boolean = true,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -63,11 +73,11 @@ fun AppIconItem(
         iconCache.styleSignature.collectAsState().value
     } else ""
 
-    var bitmap by remember(app.componentKey, app.customIconUri, styleSig) {
+    var bitmap by remember(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
         mutableStateOf(iconCache?.getFromMemory(app))
     }
 
-    LaunchedEffect(app.componentKey, app.customIconUri, styleSig) {
+    LaunchedEffect(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
         val loaded = iconCache?.getOrLoadIcon(app)
         if (loaded != null) {
             bitmap = loaded
@@ -81,6 +91,28 @@ fun AppIconItem(
         alertCount > 0 && badgeMode == NotificationBadgeMode.COUNT -> if (alertCount > 99) "99+" else alertCount.toString()
         !app.webUrl.isNullOrBlank() -> "WEB"
         else -> null
+    }
+
+    val badgeAlignment = remember(badgePlacement) {
+        when (badgePlacement) {
+            BadgePlacement.TOP_END -> Alignment.TopEnd
+            BadgePlacement.TOP_START -> Alignment.TopStart
+            BadgePlacement.BOTTOM_END -> Alignment.BottomEnd
+            BadgePlacement.BOTTOM_START -> Alignment.BottomStart
+        }
+    }
+    val starAlignment = remember(badgePlacement) {
+        if (badgePlacement == BadgePlacement.TOP_START) Alignment.TopEnd else Alignment.TopStart
+    }
+    val profileAlignment = remember(badgePlacement) {
+        if (badgePlacement == BadgePlacement.BOTTOM_END) Alignment.BottomStart else Alignment.BottomEnd
+    }
+    val badgeColor = remember(app.customBadgeColorHex, globalBadgeColorHex) {
+        parseHexColor(app.customBadgeColorHex ?: globalBadgeColorHex, BloodOathRed)
+    }
+    val badgeTextColor = remember(badgeColor) {
+        val luminance = (0.299f * badgeColor.red + 0.587f * badgeColor.green + 0.114f * badgeColor.blue)
+        if (luminance > 0.72f) Color.Black else GhostSkinWhite
     }
 
     Column(
@@ -113,24 +145,60 @@ fun AppIconItem(
                 )
             }
 
+            if (app.isFavorite) {
+                Box(
+                    modifier = Modifier
+                        .align(starAlignment)
+                        .size(14.dp)
+                        .clip(CircleShape)
+                        .background(DarkTitaniumSurface.copy(alpha = 0.9f))
+                        .border(0.75.dp, Color(0xFFFFC107).copy(alpha = 0.85f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = "Favorite",
+                        tint = Color(0xFFFFC107),
+                        modifier = Modifier.size(9.dp)
+                    )
+                }
+            }
+
+            if (showProfileBadge && app.userSerial != 0L) {
+                Box(
+                    modifier = Modifier
+                        .align(profileAlignment)
+                        .background(Color(0xFF0F172A), CutCornerShape(4.dp))
+                        .border(0.75.dp, Color(0xFF38BDF8), CutCornerShape(4.dp))
+                        .padding(horizontal = 3.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = "WORK",
+                        color = Color(0xFF38BDF8),
+                        fontSize = 6.5.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                }
+            }
+
             if (showDotBadge) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
+                        .align(badgeAlignment)
                         .size(10.dp)
-                        .background(BloodOathRed, CircleShape)
+                        .background(badgeColor, CircleShape)
                         .border(1.dp, GhostSkinWhite, CircleShape)
                 )
             } else if (effectiveBadge != null) {
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .background(BloodOathRed, CutCornerShape(4.dp))
+                        .align(badgeAlignment)
+                        .background(badgeColor, CutCornerShape(4.dp))
                         .padding(horizontal = 4.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = effectiveBadge,
-                        color = GhostSkinWhite,
+                        color = badgeTextColor,
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Black
                     )

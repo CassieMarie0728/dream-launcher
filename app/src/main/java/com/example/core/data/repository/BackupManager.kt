@@ -75,6 +75,10 @@ object BackupManager {
             put("wallpaperVignette", gridConfig.wallpaperVignette.toDouble())
             put("badgeMode", gridConfig.badgeMode)
             put("showDockInboxBadge", gridConfig.showDockInboxBadge)
+            put("drawerSortMode", gridConfig.drawerSortMode)
+            put("showProfileBadges", gridConfig.showProfileBadges)
+            put("badgePlacement", gridConfig.badgePlacement)
+            put("badgeColorHex", gridConfig.badgeColorHex)
         }
         root.put("gridConfig", gridJson)
 
@@ -126,6 +130,10 @@ object BackupManager {
                 !it.notes.isNullOrBlank() ||
                 !it.searchAliases.isNullOrBlank() ||
                 !it.customIconUri.isNullOrBlank() ||
+                !it.customPackIconSpec.isNullOrBlank() ||
+                it.isFavorite ||
+                !it.customTags.isNullOrBlank() ||
+                !it.customBadgeColorHex.isNullOrBlank() ||
                 it.pinnedToDock ||
                 it.isHidden
         }.forEach { a ->
@@ -147,6 +155,10 @@ object BackupManager {
                 put("isHidden", a.isHidden)
                 put("pinnedToDock", a.pinnedToDock)
                 put("dockOrder", a.dockOrder)
+                put("customPackIconSpec", a.customPackIconSpec ?: JSONObject.NULL)
+                put("isFavorite", a.isFavorite)
+                put("customTags", a.customTags ?: JSONObject.NULL)
+                put("customBadgeColorHex", a.customBadgeColorHex ?: JSONObject.NULL)
             })
         }
         root.put("appRecords", appsArr)
@@ -283,7 +295,11 @@ object BackupManager {
                 wallpaperGrayscale = g.optBoolean("wallpaperGrayscale", false),
                 wallpaperVignette = g.optDouble("wallpaperVignette", 0.25).toFloat(),
                 badgeMode = g.optString("badgeMode", "COUNT"),
-                showDockInboxBadge = g.optBoolean("showDockInboxBadge", true)
+                showDockInboxBadge = g.optBoolean("showDockInboxBadge", true),
+                drawerSortMode = g.optString("drawerSortMode", "ALPHA"),
+                showProfileBadges = g.optBoolean("showProfileBadges", true),
+                badgePlacement = g.optString("badgePlacement", "TOP_END"),
+                badgeColorHex = g.optString("badgeColorHex", "#981518")
             )
         }
 
@@ -354,7 +370,11 @@ object BackupManager {
                     isEvictedFromMainDrawer = a.optBoolean("isEvictedFromMainDrawer", false),
                     isHidden = a.optBoolean("isHidden", false),
                     pinnedToDock = a.optBoolean("pinnedToDock", false),
-                    dockOrder = a.optInt("dockOrder", -1)
+                    dockOrder = a.optInt("dockOrder", -1),
+                    customPackIconSpec = a.optString("customPackIconSpec").takeIf { it.isNotBlank() && it != "null" },
+                    isFavorite = a.optBoolean("isFavorite", false),
+                    customTags = a.optString("customTags").takeIf { it.isNotBlank() && it != "null" },
+                    customBadgeColorHex = a.optString("customBadgeColorHex").takeIf { it.isNotBlank() && it != "null" }
                 )
             )
         }

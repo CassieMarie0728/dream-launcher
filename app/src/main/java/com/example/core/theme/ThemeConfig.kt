@@ -73,6 +73,29 @@ enum class NotificationBadgeMode(val label: String, val subtitle: String) {
     }
 }
 
+enum class DrawerSortMode(val id: String, val label: String) {
+    ALPHA("ALPHA", "A–Z"),
+    MOST_USED("MOST_USED", "Most Used"),
+    RECENT("RECENT", "Recent");
+
+    companion object {
+        fun fromId(id: String?): DrawerSortMode =
+            entries.find { it.id.equals(id, ignoreCase = true) } ?: ALPHA
+    }
+}
+
+enum class BadgePlacement(val id: String, val label: String) {
+    TOP_END("TOP_END", "Top Right"),
+    TOP_START("TOP_START", "Top Left"),
+    BOTTOM_END("BOTTOM_END", "Bottom Right"),
+    BOTTOM_START("BOTTOM_START", "Bottom Left");
+
+    companion object {
+        fun fromId(id: String?): BadgePlacement =
+            entries.find { it.id.equals(id, ignoreCase = true) } ?: TOP_END
+    }
+}
+
 enum class DashboardCardType(
     val itemType: String,
     val title: String,
@@ -139,7 +162,11 @@ data class GridConfig(
     val wallpaperGrayscale: Boolean = false,
     val wallpaperVignette: Float = 0.25f,
     val badgeMode: String = NotificationBadgeMode.COUNT.name,
-    val showDockInboxBadge: Boolean = true
+    val showDockInboxBadge: Boolean = true,
+    val drawerSortMode: String = DrawerSortMode.ALPHA.id,
+    val showProfileBadges: Boolean = true,
+    val badgePlacement: String = BadgePlacement.TOP_END.id,
+    val badgeColorHex: String = "#981518"
 )
 
 data class ThemePreset(

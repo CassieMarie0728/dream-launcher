@@ -53,14 +53,21 @@ interface AppDao {
     @Query("UPDATE apps SET customLabel = :label WHERE componentKey = :key")
     suspend fun updateCustomLabel(key: String, label: String?)
 
-    @Query("UPDATE apps SET customLabel = :customLabel, notes = :notes, searchAliases = :aliases, customIconUri = :customIconUri WHERE componentKey = :key")
+    @Query("UPDATE apps SET customLabel = :customLabel, notes = :notes, searchAliases = :aliases, customIconUri = :customIconUri, customPackIconSpec = :customPackIconSpec, isFavorite = :isFavorite, customTags = :customTags, customBadgeColorHex = :customBadgeColorHex WHERE componentKey = :key")
     suspend fun updateAppMetadata(
         key: String,
         customLabel: String?,
         notes: String?,
         aliases: String?,
-        customIconUri: String?
+        customIconUri: String?,
+        customPackIconSpec: String?,
+        isFavorite: Boolean,
+        customTags: String?,
+        customBadgeColorHex: String?
     )
+
+    @Query("UPDATE apps SET isFavorite = :favorite WHERE componentKey IN (:keys)")
+    suspend fun setAppsFavorite(keys: List<String>, favorite: Boolean)
 
     @Query("SELECT COUNT(*) FROM apps WHERE isHidden = 0")
     fun observeTotalAppsCount(): Flow<Int>

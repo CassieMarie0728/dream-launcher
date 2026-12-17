@@ -100,7 +100,11 @@ class AppsSyncRepository(
                                 lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
                                 usageCount = existing?.usageCount ?: 0,
                                 pinnedToDock = existing?.pinnedToDock ?: false,
-                                dockOrder = existing?.dockOrder ?: -1
+                                dockOrder = existing?.dockOrder ?: -1,
+                                customPackIconSpec = existing?.customPackIconSpec,
+                                isFavorite = existing?.isFavorite ?: false,
+                                customTags = existing?.customTags,
+                                customBadgeColorHex = existing?.customBadgeColorHex
                             )
                         )
                     }
@@ -138,7 +142,11 @@ class AppsSyncRepository(
                         lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
                         usageCount = existing?.usageCount ?: 0,
                         pinnedToDock = existing?.pinnedToDock ?: false,
-                        dockOrder = existing?.dockOrder ?: -1
+                        dockOrder = existing?.dockOrder ?: -1,
+                        customPackIconSpec = existing?.customPackIconSpec,
+                        isFavorite = existing?.isFavorite ?: false,
+                        customTags = existing?.customTags,
+                        customBadgeColorHex = existing?.customBadgeColorHex
                     )
                 )
             }
@@ -210,7 +218,11 @@ class AppsSyncRepository(
                 lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
                 usageCount = existing?.usageCount ?: 0,
                 pinnedToDock = existing?.pinnedToDock ?: false,
-                dockOrder = existing?.dockOrder ?: -1
+                dockOrder = existing?.dockOrder ?: -1,
+                customPackIconSpec = existing?.customPackIconSpec,
+                isFavorite = existing?.isFavorite ?: false,
+                customTags = existing?.customTags,
+                customBadgeColorHex = existing?.customBadgeColorHex
             )
         }
 
@@ -567,15 +579,28 @@ class AppsSyncRepository(
         customLabel: String?,
         notes: String?,
         aliases: String?,
-        customIconUri: String?
+        customIconUri: String?,
+        customPackIconSpec: String?,
+        isFavorite: Boolean,
+        customTags: String?,
+        customBadgeColorHex: String?
     ) = withContext(Dispatchers.IO) {
         appDao.updateAppMetadata(
             key = componentKey,
             customLabel = customLabel?.trim()?.takeIf { it.isNotEmpty() },
             notes = notes?.trim()?.takeIf { it.isNotEmpty() },
             aliases = aliases?.trim()?.takeIf { it.isNotEmpty() },
-            customIconUri = customIconUri?.takeIf { it.isNotBlank() }
+            customIconUri = customIconUri?.takeIf { it.isNotBlank() },
+            customPackIconSpec = customPackIconSpec?.takeIf { it.isNotBlank() },
+            isFavorite = isFavorite,
+            customTags = customTags?.trim()?.takeIf { it.isNotEmpty() },
+            customBadgeColorHex = customBadgeColorHex?.trim()?.takeIf { it.isNotEmpty() }
         )
+    }
+
+    suspend fun setAppsFavorite(keys: List<String>, favorite: Boolean) = withContext(Dispatchers.IO) {
+        if (keys.isEmpty()) return@withContext
+        appDao.setAppsFavorite(keys, favorite)
     }
 
     suspend fun addShelfItem(title: String, content: String, url: String? = null, pinned: Boolean = false) = withContext(Dispatchers.IO) {
@@ -691,7 +716,11 @@ class AppsSyncRepository(
                         isEvictedFromMainDrawer = record.isEvictedFromMainDrawer,
                         isHidden = record.isHidden,
                         pinnedToDock = record.pinnedToDock,
-                        dockOrder = record.dockOrder
+                        dockOrder = record.dockOrder,
+                        customPackIconSpec = record.customPackIconSpec,
+                        isFavorite = record.isFavorite,
+                        customTags = record.customTags,
+                        customBadgeColorHex = record.customBadgeColorHex
                     )
                 )
             } else if (!record.webUrl.isNullOrBlank()) {

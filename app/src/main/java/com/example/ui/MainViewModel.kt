@@ -354,11 +354,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         customLabel: String?,
         notes: String?,
         aliases: String?,
-        customIconUri: String?
+        customIconUri: String?,
+        customPackIconSpec: String?,
+        isFavorite: Boolean,
+        customTags: String?,
+        customBadgeColorHex: String?
     ) {
         viewModelScope.launch {
-            repo.updateAppMetadata(componentKey, customLabel, notes, aliases, customIconUri)
+            repo.updateAppMetadata(
+                componentKey = componentKey,
+                customLabel = customLabel,
+                notes = notes,
+                aliases = aliases,
+                customIconUri = customIconUri,
+                customPackIconSpec = customPackIconSpec,
+                isFavorite = isFavorite,
+                customTags = customTags,
+                customBadgeColorHex = customBadgeColorHex
+            )
             container.iconCache.invalidateApp(componentKey)
+        }
+    }
+
+    fun setAppsFavorite(keys: List<String>, favorite: Boolean) {
+        viewModelScope.launch {
+            repo.setAppsFavorite(keys, favorite)
+        }
+    }
+
+    fun updateDrawerSortMode(mode: String) {
+        viewModelScope.launch {
+            settings.updateDrawerSortMode(mode)
+        }
+    }
+
+    fun applyCategorySuggestions(categoryToKeys: Map<String, List<String>>) {
+        if (categoryToKeys.isEmpty()) return
+        viewModelScope.launch {
+            val allPrevStates = mutableListOf<Pair<String, String?>>()
+            var totalMoved = 0
+            val existingByName = folders.value.associateBy { it.name.trim().lowercase() }.toMutableMap()
+
+            for ((categoryName, keys) in categoryToKeys) {
+                val distinctKeys = keys.distinct()
+                if (distinctKeys.isEmpty()) continue
+                val existing = existingByName[categoryName.trim().lowercase()]
+                val folderId = if (existing != null) {
+                    existing.folderId
+                } else {
+                    val createdId = repo.createFolder(name = categoryName)
+                    existingByName[categoryName.trim().lowercase()] = FolderEntity(
+                        folderId = createdId,
+                        name = categoryName
+                    )
+                    createdId
+                }
+                val undo = repo.moveAppsToFolderAndEvictWithUndo(distinctKeys, folderId)
+                if (undo is UndoAction.AppsMoved) {
+                    allPrevStates.addAll(undo.previousStates)
+                    totalMoved += distinctKeys.size
+                }
+            }
+
+            if (totalMoved > 0) {
+                _lastUndoAction.value = UndoAction.AppsMoved(
+                    previousStates = allPrevStates,
+                    description = "Auto-filed $totalMoved item${if (totalMoved == 1) "" else "s"} across ${categoryToKeys.size} folders"
+                )
+            }
         }
     }
 

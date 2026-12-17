@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,12 +29,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +47,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -52,6 +56,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,6 +66,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -90,6 +96,8 @@ import com.example.LauncherApp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.repository.UndoAction
+import com.example.core.theme.BadgePlacement
+import com.example.core.theme.DrawerSortMode
 import com.example.core.theme.GridConfig
 import com.example.core.theme.NotificationBadgeMode
 import com.example.feature.home.components.AppIconItem
@@ -100,6 +108,7 @@ import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.VoidBlack
+import com.example.ui.theme.parseHexColor
 import kotlinx.coroutines.launch
 
 enum class DrawerTab {
@@ -119,6 +128,9 @@ fun AppDrawerScreen(
     appAlertCounts: Map<String, Int> = emptyMap(),
     lastUndoAction: UndoAction?,
     onToggleViewMode: () -> Unit,
+    onUpdateSortMode: (String) -> Unit = {},
+    onToggleFavoriteApps: (keys: List<String>, favorite: Boolean) -> Unit = { _, _ -> },
+    onApplyCategorySuggestions: (Map<String, List<String>>) -> Unit = {},
     onUndo: () -> Unit,
     onDismissUndo: () -> Unit,
     onOpenWebLinkCreator: () -> Unit,
@@ -137,6 +149,11 @@ fun AppDrawerScreen(
 ) {
     var activeTab by remember { mutableStateOf(initialTab) }
     var searchQuery by remember { mutableStateOf("") }
+    var filterFavoritesOnly by remember { mutableStateOf(false) }
+    var filterWorkProfileOnly by remember { mutableStateOf(false) }
+    var selectedTagFilter by remember { mutableStateOf<String?>(null) }
+    var showSuggestionsDialog by remember { mutableStateOf(false) }
+
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
     val coroutineScope = rememberCoroutineScope()
@@ -153,6 +170,8 @@ fun AppDrawerScreen(
 
     val foldersById = remember(folders) { folders.associateBy { it.folderId } }
     val activeBadgeMode = remember(gridConfig.badgeMode) { NotificationBadgeMode.fromName(gridConfig.badgeMode) }
+    val activeBadgePlacement = remember(gridConfig.badgePlacement) { BadgePlacement.fromId(gridConfig.badgePlacement) }
+    val activeSortMode = remember(gridConfig.drawerSortMode) { DrawerSortMode.fromId(gridConfig.drawerSortMode) }
     val isListView = gridConfig.drawerViewMode == "LIST"
     val drawerCols = gridConfig.drawerColumns.coerceIn(3, 6)
 
@@ -160,29 +179,83 @@ fun AppDrawerScreen(
     val listState = rememberLazyListState()
 
     BackHandler {
-        if (selectedKeys.isNotEmpty()) {
-            selectedKeys.clear()
-        } else if (searchQuery.isNotEmpty()) {
-            searchQuery = ""
-        } else {
-            onCloseDrawer()
+        when {
+            showSuggestionsDialog -> showSuggestionsDialog = false
+            selectedKeys.isNotEmpty() -> selectedKeys.clear()
+            searchQuery.isNotEmpty() -> searchQuery = ""
+            filterFavoritesOnly || filterWorkProfileOnly || selectedTagFilter != null -> {
+                filterFavoritesOnly = false
+                filterWorkProfileOnly = false
+                selectedTagFilter = null
+            }
+            else -> onCloseDrawer()
         }
     }
 
-    val filteredApps by remember(activeTab, unsortedApps, allApps, searchQuery) {
+    val hasWorkProfileApps by remember(allApps) {
+        derivedStateOf { allApps.any { it.userSerial != 0L } }
+    }
+
+    val availableTags by remember(activeTab, unsortedApps, allApps) {
         derivedStateOf {
             val source = if (activeTab == DrawerTab.UNSORTED) unsortedApps else allApps
-            if (searchQuery.isBlank()) {
-                source
-            } else {
-                val q = searchQuery.trim().lowercase()
-                source.filter { app ->
+            source.flatMap { app ->
+                app.customTags.orEmpty()
+                    .split(',', ';')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+            }.distinct().sortedBy { it.lowercase() }
+        }
+    }
+
+    val filteredApps by remember(
+        activeTab,
+        unsortedApps,
+        allApps,
+        searchQuery,
+        filterFavoritesOnly,
+        filterWorkProfileOnly,
+        selectedTagFilter,
+        activeSortMode
+    ) {
+        derivedStateOf {
+            val source = if (activeTab == DrawerTab.UNSORTED) unsortedApps else allApps
+            val q = searchQuery.trim().lowercase()
+            val tagNeedle = selectedTagFilter?.lowercase()
+
+            val matched = source.filter { app ->
+                val matchesFav = !filterFavoritesOnly || app.isFavorite
+                val matchesWork = !filterWorkProfileOnly || app.userSerial != 0L
+                val matchesTag = if (tagNeedle == null) {
+                    true
+                } else {
+                    app.customTags.orEmpty()
+                        .split(',', ';')
+                        .any { it.trim().lowercase() == tagNeedle }
+                }
+                val matchesSearch = if (q.isEmpty()) {
+                    true
+                } else {
                     app.labelLower.contains(q) ||
                         (app.customLabel?.lowercase()?.contains(q) == true) ||
                         (app.searchAliases?.lowercase()?.contains(q) == true) ||
+                        (app.customTags?.lowercase()?.contains(q) == true) ||
                         (app.notes?.lowercase()?.contains(q) == true) ||
                         (app.webUrl?.lowercase()?.contains(q) == true)
                 }
+                matchesFav && matchesWork && matchesTag && matchesSearch
+            }
+
+            when (activeSortMode) {
+                DrawerSortMode.ALPHA -> matched.sortedBy { (it.customLabel ?: it.label).lowercase() }
+                DrawerSortMode.MOST_USED -> matched.sortedWith(
+                    compareByDescending<AppEntry> { it.usageCount }
+                        .thenBy { (it.customLabel ?: it.label).lowercase() }
+                )
+                DrawerSortMode.RECENT -> matched.sortedWith(
+                    compareByDescending<AppEntry> { it.lastInstalledAt }
+                        .thenBy { (it.customLabel ?: it.label).lowercase() }
+                )
             }
         }
     }
@@ -209,6 +282,13 @@ fun AppDrawerScreen(
                 }
             }
             map
+        }
+    }
+
+    val categorySuggestions by remember(unsortedApps, showSuggestionsDialog) {
+        derivedStateOf {
+            if (showSuggestionsDialog) CategorySuggestionHelper.suggestCategories(unsortedApps)
+            else emptyList()
         }
     }
 
@@ -247,7 +327,7 @@ fun AppDrawerScreen(
                     placeholder = {
                         Text(
                             text = if (activeTab == DrawerTab.ALL) {
-                                "Search all ${allApps.size} apps & aliases..."
+                                "Search all ${allApps.size} apps, tags & aliases..."
                             } else {
                                 "Search ${unsortedApps.size} unsorted..."
                             },
@@ -354,6 +434,91 @@ fun AppDrawerScreen(
                 )
             }
 
+            // Sort, Filter & Reviewable Suggestion Strip
+            if (activeTab != DrawerTab.FOLDERS) {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (activeTab == DrawerTab.UNSORTED && unsortedApps.isNotEmpty()) {
+                        item(key = "suggest_folders") {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CutCornerShape(6.dp))
+                                    .background(BloodOathRed.copy(alpha = 0.2f))
+                                    .border(1.dp, BloodOathRed, CutCornerShape(6.dp))
+                                    .clickable { showSuggestionsDialog = true }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .testTag("drawer_suggest_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = BloodOathRed,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "SUGGEST",
+                                        color = GhostSkinWhite,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    items(DrawerSortMode.entries, key = { it.id }) { mode ->
+                        val isSelected = activeSortMode == mode
+                        DrawerFilterChip(
+                            label = mode.label,
+                            isSelected = isSelected,
+                            onClick = { onUpdateSortMode(mode.id) },
+                            modifier = Modifier.testTag("drawer_sort_${mode.id.lowercase()}")
+                        )
+                    }
+
+                    item(key = "filter_fav") {
+                        DrawerFilterChip(
+                            label = "★ Favs",
+                            isSelected = filterFavoritesOnly,
+                            accentColor = Color(0xFFFFC107),
+                            onClick = { filterFavoritesOnly = !filterFavoritesOnly },
+                            modifier = Modifier.testTag("drawer_filter_favorites")
+                        )
+                    }
+
+                    if (hasWorkProfileApps || filterWorkProfileOnly) {
+                        item(key = "filter_work") {
+                            DrawerFilterChip(
+                                label = "Work / Dual",
+                                isSelected = filterWorkProfileOnly,
+                                accentColor = Color(0xFF38BDF8),
+                                onClick = { filterWorkProfileOnly = !filterWorkProfileOnly },
+                                modifier = Modifier.testTag("drawer_filter_work_profile")
+                            )
+                        }
+                    }
+
+                    items(availableTags, key = { "tag_$it" }) { tag ->
+                        val selected = selectedTagFilter.equals(tag, ignoreCase = true)
+                        DrawerFilterChip(
+                            label = "#$tag",
+                            isSelected = selected,
+                            onClick = {
+                                selectedTagFilter = if (selected) null else tag
+                            }
+                        )
+                    }
+                }
+            }
+
             // Session Undo Banner
             AnimatedVisibility(visible = lastUndoAction != null && selectedKeys.isEmpty()) {
                 if (lastUndoAction != null) {
@@ -379,6 +544,7 @@ fun AppDrawerScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clip(CutCornerShape(4.dp))
                                     .background(BloodOathRed)
                                     .clickable(onClick = onUndo)
@@ -395,12 +561,12 @@ fun AppDrawerScreen(
                                 Text("UNDO", color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Black)
                             }
                             Spacer(modifier = Modifier.width(6.dp))
-                            IconButton(onClick = onDismissUndo, modifier = Modifier.size(28.dp)) {
+                            IconButton(onClick = onDismissUndo) {
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Dismiss",
                                     tint = AftermathAsh,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -435,6 +601,8 @@ fun AppDrawerScreen(
                             showLabel = true,
                             alertCount = folderAlertCount,
                             badgeMode = activeBadgeMode,
+                            badgePlacement = activeBadgePlacement,
+                            globalBadgeColorHex = gridConfig.badgeColorHex,
                             onClick = { onFolderClick(folder) },
                             onLongClick = { onFolderLongClick(folder) }
                         )
@@ -470,15 +638,29 @@ fun AppDrawerScreen(
                     }
                 }
             } else {
-                // Apps Grid or List with optional Alphabetical Jump Rail
+                // Apps Grid or List with optional Alphabetical Jump Rail (active during ALPHA sort)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .weight(1f)
                 ) {
-                    val rightRailPadding = if (gridConfig.showAlphaJumpRail && alphaIndexMap.size > 3) 26.dp else 8.dp
+                    val showRail = activeSortMode == DrawerSortMode.ALPHA &&
+                        gridConfig.showAlphaJumpRail &&
+                        alphaIndexMap.size > 3
+                    val rightRailPadding = if (showRail) 26.dp else 8.dp
 
-                    if (isListView) {
+                    if (filteredApps.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No apps match current search or filters.",
+                                color = AftermathAsh,
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else if (isListView) {
                         LazyColumn(
                             state = listState,
                             contentPadding = PaddingValues(start = 12.dp, end = rightRailPadding, top = 6.dp, bottom = 96.dp),
@@ -499,6 +681,8 @@ fun AppDrawerScreen(
                                     isSelected = isSelected,
                                     alertCount = appAlertCounts[app.packageName] ?: 0,
                                     badgeMode = activeBadgeMode,
+                                    globalBadgeColorHex = gridConfig.badgeColorHex,
+                                    showProfileBadge = gridConfig.showProfileBadges,
                                     onClick = {
                                         if (selectedKeys.isNotEmpty()) {
                                             if (isSelected) selectedKeys.remove(app.componentKey)
@@ -554,6 +738,9 @@ fun AppDrawerScreen(
                                         showLabel = gridConfig.showDrawerLabels,
                                         alertCount = appAlertCounts[app.packageName] ?: 0,
                                         badgeMode = activeBadgeMode,
+                                        badgePlacement = activeBadgePlacement,
+                                        globalBadgeColorHex = gridConfig.badgeColorHex,
+                                        showProfileBadge = gridConfig.showProfileBadges,
                                         onClick = {
                                             if (selectedKeys.isNotEmpty()) {
                                                 if (isSelected) selectedKeys.remove(app.componentKey)
@@ -594,7 +781,7 @@ fun AppDrawerScreen(
                     }
 
                     // Alphabetical Jump Rail
-                    if (gridConfig.showAlphaJumpRail && alphaIndexMap.size > 3) {
+                    if (showRail) {
                         Column(
                             modifier = Modifier
                                 .align(Alignment.CenterEnd)
@@ -636,6 +823,10 @@ fun AppDrawerScreen(
             exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
+            val allSelectedFav = selectedKeys.all { k ->
+                allApps.find { it.componentKey == k }?.isFavorite == true
+            }
+
             Surface(
                 color = DarkTitaniumSurface,
                 shape = CutCornerShape(topStart = 16.dp, topEnd = 16.dp),
@@ -664,6 +855,7 @@ fun AppDrawerScreen(
                                 color = AftermathAsh,
                                 fontSize = 11.sp,
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clickable {
                                         selectedKeys.clear()
                                         selectedKeys.addAll(filteredApps.map { it.componentKey })
@@ -675,13 +867,44 @@ fun AppDrawerScreen(
                                 color = AftermathAsh,
                                 fontSize = 11.sp,
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .clickable { selectedKeys.clear() }
                                     .padding(top = 2.dp)
                             )
                         }
                     }
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 8.dp)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
+                    ) {
+                        Button(
+                            onClick = {
+                                onToggleFavoriteApps(selectedKeys.toList(), !allSelectedFav)
+                                selectedKeys.clear()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF282214)),
+                            shape = CutCornerShape(8.dp),
+                            modifier = Modifier.testTag("bulk_star_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Star,
+                                contentDescription = "Toggle Favorite",
+                                tint = Color(0xFFFFC107),
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (allSelectedFav) "UNSTAR" else "STAR",
+                                color = GhostSkinWhite,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
                         Button(
                             onClick = {
                                 onHideAppsToVault(selectedKeys.toList())
@@ -750,6 +973,49 @@ fun AppDrawerScreen(
                 onDismiss = { showFolderPickerDialog = false }
             )
         }
+
+        // Reviewable Category Suggestions Modal
+        if (showSuggestionsDialog) {
+            CategorySuggestionDialog(
+                suggestions = categorySuggestions,
+                existingFolders = folders,
+                onApplySuggestions = onApplyCategorySuggestions,
+                onDismiss = { showSuggestionsDialog = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DrawerFilterChip(
+    label: String,
+    isSelected: Boolean,
+    accentColor: Color = BloodOathRed,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(CutCornerShape(6.dp))
+            .background(if (isSelected) accentColor.copy(alpha = 0.25f) else DarkTitaniumSurface)
+            .border(
+                width = 1.dp,
+                color = if (isSelected) accentColor else GunmetalGray.copy(alpha = 0.55f),
+                shape = CutCornerShape(6.dp)
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (isSelected) GhostSkinWhite else AftermathAsh,
+            fontSize = 10.sp,
+            fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -761,6 +1027,8 @@ fun DrawerAppListRow(
     isSelected: Boolean,
     alertCount: Int = 0,
     badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
+    globalBadgeColorHex: String = "#981518",
+    showProfileBadge: Boolean = true,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -772,16 +1040,19 @@ fun DrawerAppListRow(
         iconCache.styleSignature.collectAsState().value
     } else ""
 
-    var bitmap by remember(app.componentKey, app.customIconUri, styleSig) {
+    var bitmap by remember(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
         mutableStateOf(iconCache?.getFromMemory(app))
     }
 
-    LaunchedEffect(app.componentKey, app.customIconUri, styleSig) {
+    LaunchedEffect(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
         val loaded = iconCache?.getOrLoadIcon(app)
         if (loaded != null) bitmap = loaded
     }
 
     val displayLabel = app.customLabel ?: app.label
+    val resolvedBadgeColor = remember(app.customBadgeColorHex, globalBadgeColorHex) {
+        parseHexColor(app.customBadgeColorHex ?: globalBadgeColorHex, BloodOathRed)
+    }
 
     Row(
         modifier = Modifier
@@ -821,18 +1092,40 @@ fun DrawerAppListRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (app.isFavorite) {
+                    Icon(
+                        imageVector = Icons.Default.Star,
+                        contentDescription = "Favorite",
+                        tint = Color(0xFFFFC107),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
                 Text(
                     text = displayLabel,
                     color = GhostSkinWhite,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (showProfileBadge && app.userSerial != 0L) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFF0F172A), CutCornerShape(4.dp))
+                            .border(1.dp, Color(0xFF38BDF8), CutCornerShape(4.dp))
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                    ) {
+                        Text("WORK", color = Color(0xFF38BDF8), fontSize = 8.sp, fontWeight = FontWeight.Black)
+                    }
+                }
                 if (alertCount > 0 && badgeMode != NotificationBadgeMode.OFF) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .background(BloodOathRed, CutCornerShape(4.dp))
+                            .background(resolvedBadgeColor, CutCornerShape(4.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
                         Text(
@@ -883,6 +1176,23 @@ fun DrawerAppListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+
+            if (!app.customTags.isNullOrBlank()) {
+                val formattedTags = app.customTags.split(',', ';')
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .joinToString("  ") { "#$it" }
+                if (formattedTags.isNotEmpty()) {
+                    Text(
+                        text = formattedTags,
+                        color = AftermathAsh.copy(alpha = 0.9f),
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
             }
 
             if (!app.notes.isNullOrBlank()) {

@@ -24,5 +24,9 @@ data class AppEntry(
     val lastInstalledAt: Long = 0L,
     val usageCount: Int = 0,
     val pinnedToDock: Boolean = false,
-    val dockOrder: Int = -1
+    val dockOrder: Int = -1,
+    val customPackIconSpec: String? = null, // "packPackage::drawableName"
+    val isFavorite: Boolean = false,
+    val customTags: String? = null, // comma-separated tags
+    val customBadgeColorHex: String? = null
 )

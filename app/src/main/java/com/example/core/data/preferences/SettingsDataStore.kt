@@ -10,6 +10,8 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.core.theme.AllThemePresets
+import com.example.core.theme.BadgePlacement
+import com.example.core.theme.DrawerSortMode
 import com.example.core.theme.FontPreset
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
@@ -67,6 +69,10 @@ class SettingsDataStore(private val context: Context) {
         val BADGE_MODE = stringPreferencesKey("badge_mode")
         val SHOW_DOCK_INBOX_BADGE = booleanPreferencesKey("show_dock_inbox_badge")
         val APP_ALERT_COUNTS_JSON = stringPreferencesKey("app_alert_counts_json")
+        val DRAWER_SORT_MODE = stringPreferencesKey("drawer_sort_mode")
+        val SHOW_PROFILE_BADGES = booleanPreferencesKey("show_profile_badges")
+        val BADGE_PLACEMENT = stringPreferencesKey("badge_placement")
+        val BADGE_COLOR_HEX = stringPreferencesKey("badge_color_hex")
     }
 
     val appAlertCountsFlow: Flow<Map<String, Int>> = context.dataStore.data.map { prefs ->
@@ -110,7 +116,11 @@ class SettingsDataStore(private val context: Context) {
             wallpaperGrayscale = prefs[PreferencesKeys.WALLPAPER_GRAYSCALE] ?: false,
             wallpaperVignette = prefs[PreferencesKeys.WALLPAPER_VIGNETTE] ?: 0.25f,
             badgeMode = prefs[PreferencesKeys.BADGE_MODE] ?: NotificationBadgeMode.COUNT.name,
-            showDockInboxBadge = prefs[PreferencesKeys.SHOW_DOCK_INBOX_BADGE] ?: true
+            showDockInboxBadge = prefs[PreferencesKeys.SHOW_DOCK_INBOX_BADGE] ?: true,
+            drawerSortMode = prefs[PreferencesKeys.DRAWER_SORT_MODE] ?: DrawerSortMode.ALPHA.id,
+            showProfileBadges = prefs[PreferencesKeys.SHOW_PROFILE_BADGES] ?: true,
+            badgePlacement = prefs[PreferencesKeys.BADGE_PLACEMENT] ?: BadgePlacement.TOP_END.id,
+            badgeColorHex = prefs[PreferencesKeys.BADGE_COLOR_HEX] ?: "#981518"
         )
     }
 
@@ -206,6 +216,16 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.WALLPAPER_VIGNETTE] = config.wallpaperVignette
             prefs[PreferencesKeys.BADGE_MODE] = config.badgeMode
             prefs[PreferencesKeys.SHOW_DOCK_INBOX_BADGE] = config.showDockInboxBadge
+            prefs[PreferencesKeys.DRAWER_SORT_MODE] = config.drawerSortMode
+            prefs[PreferencesKeys.SHOW_PROFILE_BADGES] = config.showProfileBadges
+            prefs[PreferencesKeys.BADGE_PLACEMENT] = config.badgePlacement
+            prefs[PreferencesKeys.BADGE_COLOR_HEX] = config.badgeColorHex
+        }
+    }
+
+    suspend fun updateDrawerSortMode(mode: String) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.DRAWER_SORT_MODE] = mode
         }
     }
 

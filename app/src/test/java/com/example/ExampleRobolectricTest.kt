@@ -17,7 +17,9 @@ import com.example.core.icons.IconCache
 import com.example.core.icons.IconPackManager
 import com.example.core.security.VaultSecurity
 import com.example.core.telemetry.DeviceTelemetryReader
+import com.example.core.theme.BadgePlacement
 import com.example.core.theme.DashboardCardType
+import com.example.core.theme.DrawerSortMode
 import com.example.core.theme.FontPreset
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
@@ -26,6 +28,7 @@ import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.WallpaperMode
 import com.example.core.widgets.GridCollisionHelper
+import com.example.feature.drawer.CategorySuggestionHelper
 import com.example.feature.folders.FolderCoverCatalog
 import com.example.feature.folders.FolderCoverMode
 import com.example.feature.folders.FolderOpeningStyle
@@ -567,5 +570,92 @@ class ExampleRobolectricTest {
     assertEquals("f_root", parsed.folders.find { it.folderId == "f_sub" }?.parentFolderId)
     assertEquals(1, parsed.folderMembers.size)
     assertEquals("pkg.a/act/0", parsed.folderMembers.first().componentKey)
+  }
+
+  @Test
+  fun `verify per app icon pack override favorite tags badge config and suggestions`() = runBlocking {
+    val appDao = db.appDao()
+    val workTermux = AppEntry(
+      componentKey = "com.termux/act/10",
+      packageName = "com.termux",
+      activityName = "act",
+      userSerial = 10L,
+      label = "Termux",
+      labelLower = "termux"
+    )
+    val browserApp = AppEntry(
+      componentKey = "org.mozilla.fenix/act/0",
+      packageName = "org.mozilla.fenix",
+      activityName = "act",
+      label = "Firefox Nightly",
+      labelLower = "firefox nightly"
+    )
+    val miscApp = AppEntry(
+      componentKey = "com.unknown.mystery/act/0",
+      packageName = "com.unknown.mystery",
+      activityName = "act",
+      label = "Zeta Blob",
+      labelLower = "zeta blob"
+    )
+    appDao.upsertAll(listOf(workTermux, browserApp, miscApp))
+
+    // Update metadata via DAO
+    appDao.updateAppMetadata(
+      key = workTermux.componentKey,
+      customLabel = "Work Shell",
+      notes = "Work profile SSH client",
+      aliases = "ssh, bash",
+      customIconUri = null,
+      customPackIconSpec = "com.crimson.pack::ic_terminal_alt",
+      isFavorite = true,
+      customTags = "work, daily",
+      customBadgeColorHex = "#00BCD4"
+    )
+    appDao.setAppsFavorite(listOf(browserApp.componentKey), true)
+
+    val loadedWork = appDao.getByKey(workTermux.componentKey)
+    assertNotNull(loadedWork)
+    assertEquals("com.crimson.pack::ic_terminal_alt", loadedWork?.customPackIconSpec)
+    assertEquals(true, loadedWork?.isFavorite)
+    assertEquals("work, daily", loadedWork?.customTags)
+    assertEquals("#00BCD4", loadedWork?.customBadgeColorHex)
+    assertEquals(10L, loadedWork?.userSerial)
+    assertEquals(true, appDao.getByKey(browserApp.componentKey)?.isFavorite)
+
+    // Backup round-trip includes Batch #2 app & GridConfig fields even for unsorted favorited apps
+    val cfg = GridConfig(
+      drawerSortMode = DrawerSortMode.MOST_USED.id,
+      showProfileBadges = false,
+      badgePlacement = BadgePlacement.BOTTOM_START.id,
+      badgeColorHex = "#FFC107"
+    )
+    val json = BackupManager.exportToJson(
+      apps = appDao.observeAllApps().first(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = cfg,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(DrawerSortMode.MOST_USED.id, parsed.gridConfig?.drawerSortMode)
+    assertEquals(false, parsed.gridConfig?.showProfileBadges)
+    assertEquals(BadgePlacement.BOTTOM_START.id, parsed.gridConfig?.badgePlacement)
+    assertEquals("#FFC107", parsed.gridConfig?.badgeColorHex)
+
+    val parsedWork = parsed.appRecords.find { it.componentKey == workTermux.componentKey }
+    assertNotNull(parsedWork)
+    assertEquals("com.crimson.pack::ic_terminal_alt", parsedWork?.customPackIconSpec)
+    assertEquals(true, parsedWork?.isFavorite)
+    assertEquals("work, daily", parsedWork?.customTags)
+    assertEquals("#00BCD4", parsedWork?.customBadgeColorHex)
+
+    // Category suggestions helper groups known apps deterministically and skips unknown ones
+    val suggestions = CategorySuggestionHelper.suggestCategories(listOf(loadedWork!!, browserApp, miscApp))
+    assertEquals(2, suggestions.size)
+    assertTrue(suggestions.any { it.categoryName == "Tools & Terminal" && it.apps.any { a -> a.componentKey == workTermux.componentKey } })
+    assertTrue(suggestions.any { it.categoryName == "Browsers & Web" && it.apps.any { a -> a.componentKey == browserApp.componentKey } })
+    assertFalse(suggestions.any { group -> group.apps.any { it.componentKey == miscApp.componentKey } })
   }
 }
