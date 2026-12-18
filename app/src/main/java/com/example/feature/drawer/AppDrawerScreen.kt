@@ -98,6 +98,7 @@ import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.ShelfItemEntity
 import com.example.core.data.repository.UndoAction
 import com.example.core.rss.RssArticle
+import com.example.core.search.CommandResultKind
 import com.example.core.search.CommandSearchHelper
 import com.example.core.theme.BadgePlacement
 import com.example.core.theme.DrawerSortMode
@@ -326,10 +327,12 @@ fun AppDrawerScreen(
         }
     }
 
+    val blackoutStyle = LocalBlackoutStyle.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(VoidBlack)
+            .background(blackoutStyle.bgColor)
             .statusBarsPadding()
             .testTag("app_drawer_screen")
     ) {
@@ -400,7 +403,24 @@ fun AppDrawerScreen(
                     ),
                     shape = CutCornerShape(8.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                    keyboardActions = KeyboardActions(
+                        onSearch = {
+                            when {
+                                instantCommandResult?.kind == CommandResultKind.DIRECT_URL -> {
+                                    val url = instantCommandResult.answerText
+                                    searchQuery = ""
+                                    focusManager.clearFocus()
+                                    onOpenUrl(url)
+                                }
+                                activeTab != DrawerTab.FOLDERS && filteredApps.size == 1 -> {
+                                    val single = filteredApps.first()
+                                    focusManager.clearFocus()
+                                    onAppClick(single)
+                                }
+                                else -> focusManager.clearFocus()
+                            }
+                        }
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .height(50.dp)

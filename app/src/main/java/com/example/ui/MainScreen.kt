@@ -106,6 +106,7 @@ import com.example.feature.home.StrictGridPage
 import com.example.feature.home.components.DockBar
 import com.example.feature.pages.PageManagerSheet
 import com.example.feature.quickmenu.HomeQuickMenuSheet
+import com.example.feature.quickmenu.WorkspaceProfilesSheet
 import com.example.feature.settings.SettingsScreen
 import com.example.feature.shelf.HomeShelfScreen
 import com.example.feature.vault.HiddenVaultScreen
@@ -153,6 +154,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val isRefreshingRss by viewModel.isRefreshingRss.collectAsState()
     val rssError by viewModel.rssError.collectAsState()
     val focusTimer by viewModel.focusTimer.collectAsState()
+    val workspaceProfiles by viewModel.workspaceProfiles.collectAsState()
 
     val appsMap = remember(allApps) { allApps.associateBy { it.componentKey } }
     val foldersMap = remember(folders) { folders.associateBy { it.folderId } }
@@ -197,6 +199,7 @@ fun MainScreen(viewModel: MainViewModel) {
     var activeAppInspector by remember { mutableStateOf<AppEntry?>(null) }
     var isQuickMenuOpen by remember { mutableStateOf(false) }
     var isPageManagerOpen by remember { mutableStateOf(false) }
+    var isProfilesSheetOpen by remember { mutableStateOf(false) }
     var isSettingsOpen by remember { mutableStateOf(false) }
     var isHiddenVaultOpen by remember { mutableStateOf(false) }
     var showVaultPinPrompt by remember { mutableStateOf(false) }
@@ -1065,6 +1068,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     onOpenHiddenVault = { requestOpenHiddenVault() },
                     onOpenThemes = { isSettingsOpen = true },
                     onOpenGridTuning = { isSettingsOpen = true },
+                    onOpenWorkspaceProfiles = { isProfilesSheetOpen = true },
                     onOpenSettings = { isSettingsOpen = true },
                     onDismiss = { isQuickMenuOpen = false }
                 )
@@ -1126,7 +1130,31 @@ fun MainScreen(viewModel: MainViewModel) {
                     onInspectBackupJson = { json -> viewModel.inspectBackupJson(json) },
                     onApplyBackupJson = { json -> viewModel.applyBackupJson(json) },
                     onClose = { isSettingsOpen = false },
-                    allApps = allApps
+                    allApps = allApps,
+                    savedProfilesCount = workspaceProfiles.size,
+                    onOpenWorkspaceProfiles = { isProfilesSheetOpen = true }
+                )
+            }
+
+            if (isProfilesSheetOpen) {
+                WorkspaceProfilesSheet(
+                    profiles = workspaceProfiles,
+                    onSaveProfile = { name -> viewModel.saveCurrentAsProfile(name) },
+                    onApplyProfile = { meta ->
+                        viewModel.applyWorkspaceProfile(meta.id) { ok ->
+                            if (ok) {
+                                isProfilesSheetOpen = false
+                                Toast.makeText(context, "Loaded profile \"${meta.name}\"", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Failed to load profile", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    onDeleteProfile = { meta ->
+                        viewModel.deleteWorkspaceProfile(meta.id)
+                        Toast.makeText(context, "Deleted profile \"${meta.name}\"", Toast.LENGTH_SHORT).show()
+                    },
+                    onDismiss = { isProfilesSheetOpen = false }
                 )
             }
 

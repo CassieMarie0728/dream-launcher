@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
@@ -556,6 +557,8 @@ internal fun SettingsBackupAndEngineSection(
     unsortedAppsCount: Int,
     foldersCount: Int,
     layoutStyle: String,
+    savedProfilesCount: Int = 0,
+    onOpenWorkspaceProfiles: () -> Unit = {},
     onExportClick: () -> Unit,
     onImportClick: () -> Unit,
     onSeedStressApps: () -> Unit,
@@ -575,6 +578,31 @@ internal fun SettingsBackupAndEngineSection(
                 fontSize = 11.sp,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
+            Button(
+                onClick = onOpenWorkspaceProfiles,
+                colors = ButtonDefaults.buttonColors(containerColor = DarkTitaniumSurface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor.copy(alpha = 0.7f)),
+                shape = CutCornerShape(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("open_workspace_profiles_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Style,
+                    contentDescription = null,
+                    tint = blackoutStyle.accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "SAVED WORKSPACE PROFILES ($savedProfilesCount)",
+                    color = GhostSkinWhite,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)

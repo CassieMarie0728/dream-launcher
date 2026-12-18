@@ -16,7 +16,9 @@ import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.ShelfItemEntity
 import com.example.core.data.repository.BackupManager
 import com.example.core.data.repository.BackupPreviewReport
+import com.example.core.data.repository.ProfileSnapshotsManager
 import com.example.core.data.repository.UndoAction
+import com.example.core.data.repository.WorkspaceProfileMeta
 import com.example.core.icons.InstalledIconPack
 import com.example.core.rss.RssArticle
 import com.example.core.theme.ClockStyle
@@ -185,6 +187,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val focusTimer: StateFlow<FocusTimerState> = _focusTimer.asStateFlow()
     private var focusTimerJob: Job? = null
 
+    private val _workspaceProfiles = MutableStateFlow<List<WorkspaceProfileMeta>>(emptyList())
+    val workspaceProfiles: StateFlow<List<WorkspaceProfileMeta>> = _workspaceProfiles.asStateFlow()
+
     private var lastSyncedRssRaw: String? = null
     private var pendingWidgetPlacement: PendingWidgetPlacement? = null
     private var isReconfiguringExistingWidget = false
@@ -210,6 +215,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         refreshIconPacks()
         refreshNotificationListenerStatus()
+        refreshWorkspaceProfiles()
     }
 
     fun refreshRssFeeds(rawOverride: String? = null) {
@@ -1132,5 +1138,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             remainingSeconds = current.durationSeconds,
             isRunning = false
         )
+    }
+
+    fun refreshWorkspaceProfiles() {
+        viewModelScope.launch {
+            _workspaceProfiles.value = ProfileSnapshotsManager.listProfiles(getApplication())
+        }
+    }
+
+    fun saveCurrentAsProfile(name: String) {
+        viewModelScope.launch {
+            val json = generateBackupJson()
+            ProfileSnapshotsManager.saveProfile(
+                context = getApplication(),
+                name = name,
+                backupJson = json,
+                themeId = themePreset.value.id,
+                folderCount = folders.value.size,
+                pageCount = homePages.value.size.coerceAtLeast(1)
+            )
+            _workspaceProfiles.value = ProfileSnapshotsManager.listProfiles(getApplication())
+        }
+    }
+
+    fun applyWorkspaceProfile(profileId: String, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val json = ProfileSnapshotsManager.loadProfileJson(getApplication(), profileId)
+            if (json.isNullOrBlank()) {
+                onDone(false)
+                return@launch
+            }
+            applyBackupJson(json)
+            onDone(true)
+        }
+    }
+
+    fun deleteWorkspaceProfile(profileId: String) {
+        viewModelScope.launch {
+            ProfileSnapshotsManager.deleteProfile(getApplication(), profileId)
+            _workspaceProfiles.value = ProfileSnapshotsManager.listProfiles(getApplication())
+        }
     }
 }

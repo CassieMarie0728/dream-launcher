@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,7 +68,8 @@ fun HomeQuickMenuSheet(
     onOpenThemes: () -> Unit,
     onOpenGridTuning: () -> Unit,
     onOpenSettings: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onOpenWorkspaceProfiles: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -202,6 +204,17 @@ fun HomeQuickMenuSheet(
                     accentColor = BloodOathRed,
                     onClick = {
                         onOpenHiddenVault()
+                        onDismiss()
+                    }
+                )
+
+                QuickMenuItem(
+                    icon = Icons.Default.Style,
+                    title = "Workspace Profiles",
+                    subtitle = "Save & 1-tap switch complete Home, Theme & Folder setups",
+                    accentColor = BloodOathRed,
+                    onClick = {
+                        onOpenWorkspaceProfiles()
                         onDismiss()
                     }
                 )

@@ -14,6 +14,7 @@ import com.example.core.data.local.ShelfItemEntity
 import com.example.core.data.preferences.SettingsDataStore
 import com.example.core.data.repository.AppsSyncRepository
 import com.example.core.data.repository.BackupManager
+import com.example.core.data.repository.ProfileSnapshotsManager
 import com.example.core.icons.IconCache
 import com.example.core.icons.IconPackManager
 import com.example.core.rss.RssFeedParser
@@ -1200,5 +1201,59 @@ class ExampleRobolectricTest {
     assertEquals(true, parsed.gridConfig?.use12HourClock)
     assertEquals(HomePageTransition.CUBE_TILT.id, parsed.gridConfig?.pageTransitionStyle)
     assertEquals("amber_terminal", parsed.themePresetId)
+  }
+
+  @Test
+  fun `verify workspace profile snapshots save list load rename parse and delete`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // Clear any pre-existing test profiles
+    ProfileSnapshotsManager.listProfiles(context).forEach {
+      ProfileSnapshotsManager.deleteProfile(context, it.id)
+    }
+
+    val sampleJson = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = listOf(FolderEntity(folderId = "f_work", name = "Deep Work")),
+      pages = listOf(
+        HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true),
+        HomePageEntity(pageId = "p1", pageOrder = 1, isDefaultLanding = false)
+      ),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = GridConfig(clockWidgetStyle = ClockStyle.TYPEWRITER.id),
+      themePresetId = "amber_terminal"
+    )
+
+    val savedMeta = ProfileSnapshotsManager.saveProfile(
+      context = context,
+      name = "Night Ops",
+      backupJson = sampleJson,
+      themeId = "amber_terminal",
+      folderCount = 1,
+      pageCount = 2
+    )
+    assertEquals("Night Ops", savedMeta.name)
+    assertEquals("amber_terminal", savedMeta.themeId)
+    assertEquals(1, savedMeta.folderCount)
+    assertEquals(2, savedMeta.pageCount)
+
+    val listed = ProfileSnapshotsManager.listProfiles(context)
+    assertEquals(1, listed.size)
+    assertEquals(savedMeta.id, listed.first().id)
+
+    val loadedJson = ProfileSnapshotsManager.loadProfileJson(context, savedMeta.id)
+    assertNotNull(loadedJson)
+    val parsed = BackupManager.parseBackup(loadedJson!!)
+    assertEquals("amber_terminal", parsed.themePresetId)
+    assertEquals(ClockStyle.TYPEWRITER.id, parsed.gridConfig?.clockWidgetStyle)
+    assertEquals("Deep Work", parsed.folders.first().name)
+
+    ProfileSnapshotsManager.renameProfile(context, savedMeta.id, "Deep Night")
+    val renamedList = ProfileSnapshotsManager.listProfiles(context)
+    assertEquals("Deep Night", renamedList.first().name)
+
+    ProfileSnapshotsManager.deleteProfile(context, savedMeta.id)
+    assertEquals(0, ProfileSnapshotsManager.listProfiles(context).size)
   }
 }

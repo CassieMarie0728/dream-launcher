@@ -117,7 +117,9 @@ fun SettingsScreen(
     onApplyBackupJson: suspend (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    allApps: List<AppEntry> = emptyList()
+    allApps: List<AppEntry> = emptyList(),
+    savedProfilesCount: Int = 0,
+    onOpenWorkspaceProfiles: () -> Unit = {}
 ) {
     BackHandler { onClose() }
 
@@ -416,6 +418,8 @@ fun SettingsScreen(
                                     unsortedAppsCount = unsortedAppsCount,
                                     foldersCount = foldersCount,
                                     layoutStyle = layoutStyle,
+                                    savedProfilesCount = savedProfilesCount,
+                                    onOpenWorkspaceProfiles = onOpenWorkspaceProfiles,
                                     onExportClick = {
                                         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
                                         exportLauncher.launch("blackout_backup_$stamp.json")
@@ -511,6 +515,8 @@ fun SettingsScreen(
                         unsortedAppsCount = unsortedAppsCount,
                         foldersCount = foldersCount,
                         layoutStyle = layoutStyle,
+                        savedProfilesCount = savedProfilesCount,
+                        onOpenWorkspaceProfiles = onOpenWorkspaceProfiles,
                         onExportClick = {
                             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
                             exportLauncher.launch("blackout_backup_$stamp.json")
