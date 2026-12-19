@@ -114,6 +114,21 @@ internal fun SettingsDrawerAndBadgesSection(
                 checked = grid.showAlphaJumpRail,
                 onCheckedChange = { onUpdateGrid(grid.copy(showAlphaJumpRail = it)) }
             )
+            ToggleSetting(
+                title = "AUTO-OPEN SEARCH KEYBOARD",
+                checked = grid.autoFocusSearchKeyboard,
+                onCheckedChange = { onUpdateGrid(grid.copy(autoFocusSearchKeyboard = it)) }
+            )
+            ToggleSetting(
+                title = "DRAWER FOLDER TABS",
+                checked = grid.showDrawerFolderTabs,
+                onCheckedChange = { onUpdateGrid(grid.copy(showDrawerFolderTabs = it)) }
+            )
+            ToggleSetting(
+                title = "EDGE QUICKDRAWER & QUICKPAGE",
+                checked = grid.enableEdgePanels,
+                onCheckedChange = { onUpdateGrid(grid.copy(enableEdgePanels = it)) }
+            )
 
             Spacer(modifier = Modifier.height(8.dp))
             Text("DEFAULT DRAWER SORT", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)

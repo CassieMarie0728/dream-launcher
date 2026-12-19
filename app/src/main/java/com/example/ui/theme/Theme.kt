@@ -5,11 +5,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.text.font.FontFamily
+import com.example.core.theme.CustomFontStorage
 import com.example.core.theme.FontPreset
 import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
@@ -43,6 +45,8 @@ fun BlackoutHomeTheme(
     preset: ThemePreset = VoidBlackPreset,
     titleFontPreset: FontPreset = FontPreset.SYSTEM,
     fontPreset: FontPreset = FontPreset.SYSTEM,
+    customTitleFontPath: String? = null,
+    customLabelFontPath: String? = null,
     labelColorHex: String? = null,
     labelShadowEnabled: Boolean = true,
     content: @Composable () -> Unit
@@ -76,6 +80,15 @@ fun BlackoutHomeTheme(
         outlineVariant = GunmetalGray.copy(alpha = 0.5f)
     )
 
+    val customTitleFamily = remember(customTitleFontPath) {
+        CustomFontStorage.loadCustomFontFamily(customTitleFontPath)
+    }
+    val customLabelFamily = remember(customLabelFontPath) {
+        CustomFontStorage.loadCustomFontFamily(customLabelFontPath)
+    }
+    val resolvedTitleFamily = customTitleFamily ?: fontFamilyForPreset(titleFontPreset)
+    val resolvedLabelFamily = customLabelFamily ?: fontFamilyForPreset(fontPreset)
+
     val visualStyle = BlackoutVisualStyle(
         bgColor = bgColor,
         surfaceColor = surfaceColor,
@@ -84,8 +97,8 @@ fun BlackoutHomeTheme(
         textMutedColor = textMuted,
         labelColor = resolvedLabelColor,
         labelShadowEnabled = labelShadowEnabled,
-        titleFontFamily = fontFamilyForPreset(titleFontPreset),
-        labelFontFamily = fontFamilyForPreset(fontPreset)
+        titleFontFamily = resolvedTitleFamily,
+        labelFontFamily = resolvedLabelFamily
     )
 
     CompositionLocalProvider(LocalBlackoutStyle provides visualStyle) {
@@ -93,7 +106,9 @@ fun BlackoutHomeTheme(
             colorScheme = colorScheme,
             typography = buildBlackoutTypography(
                 titlePreset = titleFontPreset,
-                labelPreset = fontPreset
+                labelPreset = fontPreset,
+                customTitleFamily = customTitleFamily,
+                customLabelFamily = customLabelFamily
             ),
             content = content
         )

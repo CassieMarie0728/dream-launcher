@@ -18,17 +18,23 @@ import com.example.core.data.repository.BackupManager
 import com.example.core.data.repository.BackupPreviewReport
 import com.example.core.data.repository.ProfileSnapshotsManager
 import com.example.core.data.repository.UndoAction
+import com.example.core.data.repository.UndoHistoryManager
 import com.example.core.data.repository.WorkspaceProfileMeta
 import com.example.core.icons.InstalledIconPack
 import com.example.core.rss.RssArticle
 import com.example.core.theme.ClockStyle
+import com.example.core.theme.CustomFontStorage
 import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
 import com.example.core.theme.IconShapeMask
 import com.example.core.theme.IconStyleTreatment
+import com.example.core.theme.PageMood
+import com.example.core.theme.QuickthemeExtractor
 import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
 import com.example.core.theme.WallpaperMode
+import com.example.core.theme.decodePageMoods
+import com.example.core.theme.encodePageMoods
 import com.example.core.widgets.GridCollisionHelper
 import com.example.notifications.BlackoutNotificationListenerService
 import kotlinx.coroutines.Job
@@ -37,9 +43,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 data class FocusTimerState(
@@ -171,8 +180,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
-    private val _lastUndoAction = MutableStateFlow<UndoAction?>(null)
-    val lastUndoAction: StateFlow<UndoAction?> = _lastUndoAction.asStateFlow()
+    private val _undoStack = MutableStateFlow<List<UndoAction>>(emptyList())
+    val undoStack: StateFlow<List<UndoAction>> = _undoStack.asStateFlow()
+    val lastUndoAction: StateFlow<UndoAction?> = _undoStack
+        .map { it.lastOrNull() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     private val _installedIconPacks = MutableStateFlow<List<InstalledIconPack>>(emptyList())
     val installedIconPacks: StateFlow<List<InstalledIconPack>> = _installedIconPacks.asStateFlow()
@@ -219,6 +231,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshIconPacks()
         refreshNotificationListenerStatus()
         refreshWorkspaceProfiles()
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                UndoHistoryManager.loadStack(getApplication())
+            }
+            if (loaded.isNotEmpty() && _undoStack.value.isEmpty()) {
+                _undoStack.value = loaded
+            }
+        }
     }
 
     fun refreshRssFeeds(rawOverride: String? = null) {
@@ -282,6 +302,80 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun applyQuickthemeFromWallpaper(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val path = gridConfig.value.customWallpaperPath
+            val extracted = withContext(Dispatchers.IO) {
+                QuickthemeExtractor.extractFromFile(path)
+            }
+            if (extracted != null) {
+                settings.setCustomPaletteOverrides(
+                    bgHex = extracted.bgHex,
+                    surfaceHex = extracted.surfaceHex,
+                    accentHex = extracted.accentHex,
+                    textPrimaryHex = extracted.textPrimaryHex,
+                    textMutedHex = extracted.textMutedHex
+                )
+                settings.updateGridConfig(
+                    gridConfig.value.copy(badgeColorHex = extracted.accentHex)
+                )
+                onResult(true)
+            } else {
+                onResult(false)
+            }
+        }
+    }
+
+    fun updatePageMood(pageId: String, mood: PageMood?) {
+        viewModelScope.launch {
+            val current = gridConfig.value
+            val map = decodePageMoods(current.pageMoodsJson).toMutableMap()
+            if (mood == null || (mood.accentHex.isNullOrBlank() && mood.dimAlpha == null)) {
+                map.remove(pageId)
+            } else {
+                map[pageId] = mood
+            }
+            settings.updateGridConfig(current.copy(pageMoodsJson = encodePageMoods(map)))
+        }
+    }
+
+    fun importCustomFontFromUri(slot: String, uri: Uri, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val current = gridConfig.value
+            val previousPath = if (slot == "TITLE") current.customTitleFontPath else current.customLabelFontPath
+            val savedPath = withContext(Dispatchers.IO) {
+                CustomFontStorage.importFontFromUri(getApplication(), uri, slot, previousPath)
+            }
+            if (savedPath != null) {
+                val updated = if (slot == "TITLE") {
+                    current.copy(customTitleFontPath = savedPath)
+                } else {
+                    current.copy(customLabelFontPath = savedPath)
+                }
+                settings.updateGridConfig(updated)
+                onResult(true)
+            } else {
+                onResult(false)
+            }
+        }
+    }
+
+    fun clearCustomFont(slot: String) {
+        viewModelScope.launch {
+            val current = gridConfig.value
+            val path = if (slot == "TITLE") current.customTitleFontPath else current.customLabelFontPath
+            withContext(Dispatchers.IO) {
+                CustomFontStorage.deleteCustomFont(path)
+            }
+            val updated = if (slot == "TITLE") {
+                current.copy(customTitleFontPath = null)
+            } else {
+                current.copy(customLabelFontPath = null)
+            }
+            settings.updateGridConfig(updated)
+        }
+    }
+
     fun hideAppsToVault(keys: List<String>) {
         viewModelScope.launch {
             repo.hideAppsToVault(keys)
@@ -304,17 +398,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return settings.verifyVaultPin(pin)
     }
 
+    private fun pushUndo(action: UndoAction?) {
+        if (action == null) return
+        val updated = UndoHistoryManager.pushToStack(_undoStack.value, action)
+        _undoStack.value = updated
+        viewModelScope.launch(Dispatchers.IO) {
+            UndoHistoryManager.saveStack(getApplication(), updated)
+        }
+    }
+
     fun moveAppsToFolderAndEvict(keys: List<String>, folderId: String) {
         viewModelScope.launch {
             val undo = repo.moveAppsToFolderAndEvictWithUndo(keys, folderId)
-            _lastUndoAction.value = undo
+            pushUndo(undo)
         }
     }
 
     fun evictAppsBackToUnsorted(keys: List<String>) {
         viewModelScope.launch {
             val undo = repo.evictAppsBackToUnsortedWithUndo(keys)
-            _lastUndoAction.value = undo
+            pushUndo(undo)
         }
     }
 
@@ -323,21 +426,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val folderId = repo.createFolder(folderName)
             if (keys.isNotEmpty()) {
                 val undo = repo.moveAppsToFolderAndEvictWithUndo(keys, folderId)
-                _lastUndoAction.value = undo
+                pushUndo(undo)
             }
         }
     }
 
     fun performUndo() {
-        val action = _lastUndoAction.value ?: return
+        val current = _undoStack.value
+        val action = current.lastOrNull() ?: return
+        val remaining = current.dropLast(1)
+        _undoStack.value = remaining
         viewModelScope.launch {
             repo.performUndo(action)
-            _lastUndoAction.value = null
+            withContext(Dispatchers.IO) {
+                UndoHistoryManager.saveStack(getApplication(), remaining)
+            }
         }
     }
 
     fun dismissUndo() {
-        _lastUndoAction.value = null
+        val current = _undoStack.value
+        if (current.isEmpty()) return
+        val remaining = current.dropLast(1)
+        _undoStack.value = remaining
+        viewModelScope.launch(Dispatchers.IO) {
+            UndoHistoryManager.saveStack(getApplication(), remaining)
+        }
+    }
+
+    fun clearAllUndo() {
+        _undoStack.value = emptyList()
+        viewModelScope.launch(Dispatchers.IO) {
+            UndoHistoryManager.clearStack(getApplication())
+        }
     }
 
     fun updateFolder(folder: FolderEntity) {
@@ -406,7 +527,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun deleteFolder(folderId: String) {
         viewModelScope.launch {
             val undo = repo.deleteFolderWithUndo(folderId)
-            _lastUndoAction.value = undo
+            pushUndo(undo)
         }
     }
 
@@ -513,9 +634,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             if (totalMoved > 0) {
-                _lastUndoAction.value = UndoAction.AppsMoved(
-                    previousStates = allPrevStates,
-                    description = "Auto-filed $totalMoved item${if (totalMoved == 1) "" else "s"} across ${categoryToKeys.size} folders"
+                pushUndo(
+                    UndoAction.AppsMoved(
+                        previousStates = allPrevStates,
+                        description = "Auto-filed $totalMoved item${if (totalMoved == 1) "" else "s"} across ${categoryToKeys.size} folders"
+                    )
                 )
             }
         }

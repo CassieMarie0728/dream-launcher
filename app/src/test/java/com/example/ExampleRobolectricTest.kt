@@ -15,6 +15,8 @@ import com.example.core.data.preferences.SettingsDataStore
 import com.example.core.data.repository.AppsSyncRepository
 import com.example.core.data.repository.BackupManager
 import com.example.core.data.repository.ProfileSnapshotsManager
+import com.example.core.data.repository.UndoAction
+import com.example.core.data.repository.UndoHistoryManager
 import com.example.core.icons.IconCache
 import com.example.core.icons.IconPackManager
 import com.example.core.rss.RssFeedParser
@@ -22,10 +24,14 @@ import com.example.core.rss.RssFeedSource
 import com.example.core.search.CommandResultKind
 import com.example.core.search.CommandSearchHelper
 import com.example.core.security.VaultSecurity
+import com.example.core.telemetry.CalendarAgendaReader
+import com.example.core.telemetry.CalendarEventItem
 import com.example.core.telemetry.DeviceTelemetryReader
+import com.example.core.weather.WeatherClient
 import com.example.core.theme.AllThemePresets
 import com.example.core.theme.BadgePlacement
 import com.example.core.theme.ClockStyle
+import com.example.core.theme.CustomFontStorage
 import com.example.core.theme.DashboardCardType
 import com.example.core.theme.DrawerSortMode
 import com.example.core.theme.FontPreset
@@ -35,14 +41,22 @@ import com.example.core.theme.HomePageTransition
 import com.example.core.theme.IconShapeMask
 import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.NotificationBadgeMode
+import com.example.core.theme.PageMood
+import com.example.core.theme.QuickthemeExtractor
 import com.example.core.theme.SettingsLayoutStyle
 import com.example.core.theme.WallpaperMode
+import com.example.core.theme.decodePageMoods
+import com.example.core.theme.encodePageMoods
 import com.example.core.widgets.GridCollisionHelper
 import com.example.core.window.MediaAndDeviceControlsHelper
 import com.example.core.window.WindowLaunchHelper
 import com.example.ui.FocusTimerState
 import com.example.ui.theme.normalizeHexColor
 import com.example.feature.drawer.CategorySuggestionHelper
+import com.example.feature.drawer.buildBlitzFolderSuggestions
+import com.example.feature.edge.buildEdgeLetterIndexMap
+import com.example.feature.edge.orderedEdgeLetters
+import com.example.feature.folders.filterAddAppsCandidates
 import com.example.feature.folders.FolderCoverCatalog
 import com.example.feature.folders.FolderCoverMode
 import com.example.feature.folders.FolderOpeningStyle
@@ -1340,5 +1354,330 @@ class ExampleRobolectricTest {
     )
     val parsed = BackupManager.parseBackup(json)
     assertEquals(clamped, parsed.pages.first { it.pageId == pageId }.label)
+  }
+
+  @Test
+  fun `verify folder add apps picker defaults to unsorted and supports include filed opt in`() {
+    val unsortedAlpha = AppEntry("a/act/0", "a", "act", label = "Alpha", labelLower = "alpha", notes = "mystery note")
+    val unsortedBeta = AppEntry("b/act/0", "b", "act", label = "Beta", labelLower = "beta", searchAliases = "radar")
+    val filedOther = AppEntry("c/act/0", "c", "act", label = "Gamma", labelLower = "gamma", folderId = "f_other", isEvictedFromMainDrawer = true)
+    val alreadyInside = AppEntry("d/act/0", "d", "act", label = "Delta", labelLower = "delta", folderId = "f_target", isEvictedFromMainDrawer = true)
+    val hiddenApp = AppEntry("e/act/0", "e", "act", label = "Vaulted", labelLower = "vaulted", isHidden = true)
+
+    val all = listOf(filedOther, unsortedBeta, hiddenApp, alreadyInside, unsortedAlpha)
+    val existingKeys = setOf("d/act/0")
+
+    // Default mode: Unsorted only, excludes hidden & existing folder members
+    val defaultCandidates = filterAddAppsCandidates(
+      allApps = all,
+      existingMemberKeys = existingKeys,
+      includeAlreadyFiled = false,
+      query = ""
+    )
+    assertEquals(listOf("a/act/0", "b/act/0"), defaultCandidates.map { it.componentKey })
+
+    // Opt-in include already-filed: unsorted still sorted ahead of already-filed
+    val withFiled = filterAddAppsCandidates(
+      allApps = all,
+      existingMemberKeys = existingKeys,
+      includeAlreadyFiled = true,
+      query = ""
+    )
+    assertEquals(listOf("a/act/0", "b/act/0", "c/act/0"), withFiled.map { it.componentKey })
+
+    // Search matches personal notes & search aliases
+    val aliasMatch = filterAddAppsCandidates(all, existingKeys, includeAlreadyFiled = false, query = "radar")
+    assertEquals(listOf("b/act/0"), aliasMatch.map { it.componentKey })
+    val noteMatch = filterAddAppsCandidates(all, existingKeys, includeAlreadyFiled = false, query = "mystery")
+    assertEquals(listOf("a/act/0"), noteMatch.map { it.componentKey })
+  }
+
+  @Test
+  fun `verify persistent multi step undo stack serialization cap and round trip`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    UndoHistoryManager.clearStack(context)
+
+    val moveAction = UndoAction.AppsMoved(
+      previousStates = listOf("a/act/0" to null, "b/act/0" to "f_old"),
+      description = "Filed 2 items into Tools"
+    )
+    val deletedFolder = FolderEntity(
+      folderId = "f_del",
+      name = "Chaos Archive",
+      accentColorHex = "#E86A33",
+      backgroundColorHex = "#111214",
+      coverMode = "SYMBOL",
+      coverSymbol = "STAR",
+      isLocked = true
+    )
+    val deletedHomeItem = HomeItemEntity(
+      itemId = "hi_1",
+      pageId = "p0",
+      itemType = "FOLDER",
+      refId = "f_del",
+      gridRow = 2,
+      gridCol = 3,
+      rowSpan = 1,
+      colSpan = 1,
+      customLabel = "Archive"
+    )
+    val folderAction = UndoAction.FolderDeleted(
+      folder = deletedFolder,
+      previousAppKeys = listOf("x/act/0", "y/act/0"),
+      previousHomeItems = listOf(deletedHomeItem)
+    )
+
+    // Save & reload round-trip preserves order, nulls, folder metadata, and home placements
+    val initialStack = listOf(moveAction, folderAction)
+    UndoHistoryManager.saveStack(context, initialStack)
+    val reloaded = UndoHistoryManager.loadStack(context)
+    assertEquals(2, reloaded.size)
+    val rMove = reloaded[0] as UndoAction.AppsMoved
+    assertEquals("Filed 2 items into Tools", rMove.description)
+    assertEquals(listOf("a/act/0" to null, "b/act/0" to "f_old"), rMove.previousStates)
+    val rFolder = reloaded[1] as UndoAction.FolderDeleted
+    assertEquals("Chaos Archive", rFolder.folder.name)
+    assertEquals("#E86A33", rFolder.folder.accentColorHex)
+    assertTrue(rFolder.folder.isLocked)
+    assertEquals(listOf("x/act/0", "y/act/0"), rFolder.previousAppKeys)
+    assertEquals(1, rFolder.previousHomeItems.size)
+    assertEquals("Archive", rFolder.previousHomeItems.first().customLabel)
+
+    // Cap enforcement keeps only the most recent MAX_HISTORY_SIZE steps
+    var bigStack = emptyList<UndoAction>()
+    for (i in 1..30) {
+      bigStack = UndoHistoryManager.pushToStack(
+        bigStack,
+        UndoAction.AppsMoved(listOf("k$i/act/0" to null), "Step $i")
+      )
+    }
+    assertEquals(UndoHistoryManager.MAX_HISTORY_SIZE, bigStack.size)
+    assertEquals("Step 6", bigStack.first().summary)
+    assertEquals("Step 30", bigStack.last().summary)
+
+    UndoHistoryManager.clearStack(context)
+    assertTrue(UndoHistoryManager.loadStack(context).isEmpty())
+  }
+
+  @Test
+  fun `verify custom font validation naming and search keyboard preference round trip`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // 1. Header signature validation accepts TTF/OTF/TTC and rejects arbitrary files
+    assertTrue(CustomFontStorage.isValidFontHeader(byteArrayOf(0x00, 0x01, 0x00, 0x00)))
+    assertTrue(CustomFontStorage.isValidFontHeader("OTTO".toByteArray()))
+    assertTrue(CustomFontStorage.isValidFontHeader("true".toByteArray()))
+    assertTrue(CustomFontStorage.isValidFontHeader("ttcf".toByteArray()))
+    assertFalse(CustomFontStorage.isValidFontHeader("PNG!".toByteArray()))
+    assertFalse(CustomFontStorage.isValidFontHeader(byteArrayOf(0x00, 0x01)))
+
+    // 2. Safe filename sanitization & friendly display name extraction
+    val sanitized = CustomFontStorage.sanitizeFontFileName("My Chaos Font (Bold)!.otf", "TITLE")
+    assertTrue(sanitized.startsWith("title__"))
+    assertTrue(sanitized.endsWith(".otf"))
+    assertEquals("My Chaos Font Bold", CustomFontStorage.displayFontName("/data/custom_fonts/$sanitized"))
+    assertNull(CustomFontStorage.displayFontName(null))
+
+    // 3. Invalid font path fails gracefully without crashing
+    assertNull(CustomFontStorage.loadCustomFontFamily("/nonexistent/path/font.ttf"))
+
+    // 4. SettingsDataStore persists custom font paths + autoFocusSearchKeyboard
+    val settings = SettingsDataStore(context)
+    val cfg = GridConfig(
+      autoFocusSearchKeyboard = true,
+      customTitleFontPath = "/data/custom_fonts/title__display.ttf",
+      customLabelFontPath = "/data/custom_fonts/label__body.otf"
+    )
+    settings.updateGridConfig(cfg)
+    val loaded = settings.gridConfigFlow.first()
+    assertTrue(loaded.autoFocusSearchKeyboard)
+    assertEquals("/data/custom_fonts/title__display.ttf", loaded.customTitleFontPath)
+    assertEquals("/data/custom_fonts/label__body.otf", loaded.customLabelFontPath)
+
+    // 5. Backup preserves autoFocusSearchKeyboard flag
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loaded,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(true, parsed.gridConfig?.autoFocusSearchKeyboard)
+  }
+
+  @Test
+  fun `verify calendar agenda formatter weather parsers and dashboard card persistence`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // 1. New DashboardCardType entries resolve cleanly
+    assertEquals(DashboardCardType.CALENDAR, DashboardCardType.fromItemType("DASHBOARD_CALENDAR"))
+    assertEquals(DashboardCardType.WEATHER, DashboardCardType.fromItemType("DASHBOARD_WEATHER"))
+
+    // 2. CalendarAgendaReader formatting for today all-day and tomorrow timed events
+    val cal = java.util.Calendar.getInstance().apply {
+      set(2026, java.util.Calendar.DECEMBER, 18, 9, 0, 0)
+      set(java.util.Calendar.MILLISECOND, 0)
+    }
+    val nowMs = cal.timeInMillis
+    val allDayToday = CalendarEventItem(1L, "Ship Day", nowMs, nowMs + 3600_000L, allDay = true)
+    assertEquals("TODAY • ALL DAY", CalendarAgendaReader.formatEventWhen(allDayToday, nowMs, use12Hour = true))
+
+    val tmrwCal = java.util.Calendar.getInstance().apply {
+      timeInMillis = nowMs
+      add(java.util.Calendar.DAY_OF_YEAR, 1)
+      set(java.util.Calendar.HOUR_OF_DAY, 14)
+      set(java.util.Calendar.MINUTE, 30)
+    }
+    val tmrwEvent = CalendarEventItem(2L, "Design Sync", tmrwCal.timeInMillis, tmrwCal.timeInMillis + 1800_000L, allDay = false)
+    assertEquals("TMRW • 14:30", CalendarAgendaReader.formatEventWhen(tmrwEvent, nowMs, use12Hour = false))
+
+    // 3. Open-Meteo WMO code & JSON parsers
+    assertEquals("Clear", WeatherClient.describeWmoCode(0))
+    assertEquals("Rain", WeatherClient.describeWmoCode(63))
+    assertEquals("Thunderstorm", WeatherClient.describeWmoCode(95))
+
+    val geoJson = """
+      {"results":[{"name":"Denver","admin1":"Colorado","country_code":"US","latitude":39.7392,"longitude":-104.9903}]}
+    """.trimIndent()
+    val cities = WeatherClient.parseGeocodingResponse(geoJson)
+    assertEquals(1, cities.size)
+    assertEquals("Denver, Colorado, US", cities[0].displayName)
+    assertEquals(39.7392, cities[0].latitude, 0.0001)
+
+    val forecastJson = """
+      {
+        "current": {"temperature_2m": 67.6, "apparent_temperature": 65.2, "relative_humidity_2m": 41, "wind_speed_10m": 8.4, "weather_code": 2},
+        "daily": {"temperature_2m_max": [72.1], "temperature_2m_min": [44.8]}
+      }
+    """.trimIndent()
+    val snap = WeatherClient.parseForecastResponse(forecastJson, "Denver, Colorado, US", 39.7392, -104.9903, isFahrenheit = true)
+    assertEquals(68, snap?.temperature)
+    assertEquals(65, snap?.feelsLike)
+    assertEquals(72, snap?.high)
+    assertEquals(45, snap?.low)
+    assertEquals(41, snap?.humidityPercent)
+    assertEquals(8, snap?.windSpeed)
+    assertEquals("Partly Cloudy", snap?.conditionLabel)
+    assertEquals("°F", snap?.unitSymbol)
+
+    // 4. DataStore + BackupManager round-trip for weather settings
+    val settings = SettingsDataStore(context)
+    val cfg = GridConfig(
+      weatherCityLabel = "Denver, Colorado, US",
+      weatherLat = 39.7392,
+      weatherLon = -104.9903,
+      weatherUseFahrenheit = false
+    )
+    settings.updateGridConfig(cfg)
+    val loaded = settings.gridConfigFlow.first()
+    assertEquals("Denver, Colorado, US", loaded.weatherCityLabel)
+    assertEquals(39.7392, loaded.weatherLat ?: 0.0, 0.0001)
+    assertEquals(-104.9903, loaded.weatherLon ?: 0.0, 0.0001)
+    assertFalse(loaded.weatherUseFahrenheit)
+
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loaded,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals("Denver, Colorado, US", parsed.gridConfig?.weatherCityLabel)
+    assertEquals(false, parsed.gridConfig?.weatherUseFahrenheit)
+  }
+
+  @Test
+  fun `verify quicktheme extraction page moods blitz suggestions edge rail and backup`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // 1. Quicktheme pixel extraction
+    val fallback = QuickthemeExtractor.extractPaletteFromPixels(intArrayOf())
+    assertEquals("#981518", fallback.accentHex)
+
+    val cyanPixels = IntArray(40) { 0xFF00BCD4.toInt() }
+    val cyanPalette = QuickthemeExtractor.extractPaletteFromPixels(cyanPixels)
+    assertTrue(cyanPalette.accentHex.startsWith("#"))
+    val accCyan = android.graphics.Color.parseColor(cyanPalette.accentHex)
+    assertTrue(android.graphics.Color.blue(accCyan) > android.graphics.Color.red(accCyan))
+
+    val crimsonPixels = IntArray(40) { 0xFFD32F2F.toInt() }
+    val crimsonPalette = QuickthemeExtractor.extractPaletteFromPixels(crimsonPixels)
+    val accRed = android.graphics.Color.parseColor(crimsonPalette.accentHex)
+    assertTrue(android.graphics.Color.red(accRed) > android.graphics.Color.blue(accRed))
+
+    // 2. Per-Page Moods JSON encode/decode + clamping + empty stripping
+    val moodsEncoded = encodePageMoods(
+      mapOf(
+        "p0" to PageMood(accentHex = "#E86A33", dimAlpha = 0.4f),
+        "p1" to PageMood(accentHex = "#38BDF8", dimAlpha = 1.5f),
+        "empty" to PageMood(accentHex = null, dimAlpha = null)
+      )
+    )
+    val moodsDecoded = decodePageMoods(moodsEncoded)
+    assertEquals(2, moodsDecoded.size)
+    assertEquals("#E86A33", moodsDecoded["p0"]?.accentHex)
+    assertEquals(0.4f, moodsDecoded["p0"]?.dimAlpha ?: 0f, 0.001f)
+    assertEquals(0.85f, moodsDecoded["p1"]?.dimAlpha ?: 0f, 0.001f)
+    assertNull(moodsDecoded["empty"])
+
+    // 3. SettingsDataStore + BackupManager round-trip
+    val settings = SettingsDataStore(context)
+    val customGrid = GridConfig(
+      pageMoodsJson = moodsEncoded,
+      showDrawerFolderTabs = false,
+      enableEdgePanels = false
+    )
+    settings.updateGridConfig(customGrid)
+    val loaded = settings.gridConfigFlow.first()
+    assertEquals(moodsEncoded, loaded.pageMoodsJson)
+    assertFalse(loaded.showDrawerFolderTabs)
+    assertFalse(loaded.enableEdgePanels)
+
+    val backupJson = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loaded,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(backupJson)
+    assertEquals(moodsEncoded, parsed.gridConfig?.pageMoodsJson)
+    assertEquals(false, parsed.gridConfig?.showDrawerFolderTabs)
+    assertEquals(false, parsed.gridConfig?.enableEdgePanels)
+
+    // 4. Speed-Sort Blitz suggestions helper
+    val spotify = AppEntry("com.spotify/a/0", "com.spotify", "a", label = "Spotify", labelLower = "spotify")
+    val existingMedia = FolderEntity(folderId = "f_media", name = "Media & Audio")
+    val existingWork = FolderEntity(folderId = "f_work", name = "Work")
+    val existingNotes = FolderEntity(folderId = "f_notes", name = "Notes")
+    val matchedSuggestions = buildBlitzFolderSuggestions(spotify, listOf(existingWork, existingMedia, existingNotes))
+    assertEquals("f_media", matchedSuggestions.first().folderId)
+    assertTrue(matchedSuggestions.first().isSmartSuggestion)
+
+    val createdSuggestions = buildBlitzFolderSuggestions(spotify, listOf(existingWork))
+    assertNull(createdSuggestions.first().folderId)
+    assertEquals("Media & Audio", createdSuggestions.first().label)
+    assertTrue(createdSuggestions.first().isSmartSuggestion)
+
+    // 5. Edge Quickdrawer A-Z grouping helpers
+    val railApps = listOf(
+      AppEntry("1", "p1", "a", label = "9GAG", labelLower = "9gag"),
+      AppEntry("2", "p2", "a", label = "Alpha", labelLower = "alpha"),
+      AppEntry("3", "p3", "a", label = "Apex", labelLower = "apex"),
+      AppEntry("4", "p4", "a", label = "Zoom", labelLower = "zoom")
+    )
+    assertEquals(listOf('A', 'Z', '#'), orderedEdgeLetters(railApps))
+    val idxMap = buildEdgeLetterIndexMap(railApps)
+    assertEquals(0, idxMap['#'])
+    assertEquals(1, idxMap['A'])
+    assertEquals(3, idxMap['Z'])
   }
 }

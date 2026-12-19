@@ -116,6 +116,14 @@ object BackupManager {
             put("doubleTapAppKey", gridConfig.doubleTapAppKey ?: JSONObject.NULL)
             put("use12HourClock", gridConfig.use12HourClock)
             put("pageTransitionStyle", gridConfig.pageTransitionStyle)
+            put("autoFocusSearchKeyboard", gridConfig.autoFocusSearchKeyboard)
+            put("weatherCityLabel", gridConfig.weatherCityLabel ?: JSONObject.NULL)
+            put("weatherLat", gridConfig.weatherLat ?: JSONObject.NULL)
+            put("weatherLon", gridConfig.weatherLon ?: JSONObject.NULL)
+            put("weatherUseFahrenheit", gridConfig.weatherUseFahrenheit)
+            put("pageMoodsJson", gridConfig.pageMoodsJson)
+            put("showDrawerFolderTabs", gridConfig.showDrawerFolderTabs)
+            put("enableEdgePanels", gridConfig.enableEdgePanels)
         }
         root.put("gridConfig", gridJson)
 
@@ -376,7 +384,15 @@ object BackupManager {
                 swipeDownAppKey = g.optString("swipeDownAppKey").takeIf { it.isNotBlank() && it != "null" },
                 doubleTapAppKey = g.optString("doubleTapAppKey").takeIf { it.isNotBlank() && it != "null" },
                 use12HourClock = g.optBoolean("use12HourClock", false),
-                pageTransitionStyle = g.optString("pageTransitionStyle", "SLIDE")
+                pageTransitionStyle = g.optString("pageTransitionStyle", "SLIDE"),
+                autoFocusSearchKeyboard = g.optBoolean("autoFocusSearchKeyboard", false),
+                weatherCityLabel = g.optString("weatherCityLabel").takeIf { it.isNotBlank() && it != "null" },
+                weatherLat = if (g.has("weatherLat") && !g.isNull("weatherLat")) g.optDouble("weatherLat").takeIf { !it.isNaN() } else null,
+                weatherLon = if (g.has("weatherLon") && !g.isNull("weatherLon")) g.optDouble("weatherLon").takeIf { !it.isNaN() } else null,
+                weatherUseFahrenheit = g.optBoolean("weatherUseFahrenheit", true),
+                pageMoodsJson = g.optString("pageMoodsJson", ""),
+                showDrawerFolderTabs = g.optBoolean("showDrawerFolderTabs", true),
+                enableEdgePanels = g.optBoolean("enableEdgePanels", true)
             )
         }
 

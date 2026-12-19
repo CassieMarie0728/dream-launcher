@@ -97,6 +97,16 @@ class SettingsDataStore(private val context: Context) {
         val DOUBLE_TAP_APP_KEY = stringPreferencesKey("double_tap_app_key")
         val USE_12_HOUR_CLOCK = booleanPreferencesKey("use_12_hour_clock")
         val PAGE_TRANSITION_STYLE = stringPreferencesKey("page_transition_style")
+        val AUTO_FOCUS_SEARCH_KEYBOARD = booleanPreferencesKey("auto_focus_search_keyboard")
+        val CUSTOM_TITLE_FONT_PATH = stringPreferencesKey("custom_title_font_path")
+        val CUSTOM_LABEL_FONT_PATH = stringPreferencesKey("custom_label_font_path")
+        val WEATHER_CITY_LABEL = stringPreferencesKey("weather_city_label")
+        val WEATHER_LAT = stringPreferencesKey("weather_lat")
+        val WEATHER_LON = stringPreferencesKey("weather_lon")
+        val WEATHER_USE_FAHRENHEIT = booleanPreferencesKey("weather_use_fahrenheit")
+        val PAGE_MOODS_JSON = stringPreferencesKey("page_moods_json")
+        val SHOW_DRAWER_FOLDER_TABS = booleanPreferencesKey("show_drawer_folder_tabs")
+        val ENABLE_EDGE_PANELS = booleanPreferencesKey("enable_edge_panels")
     }
 
     val appAlertCountsFlow: Flow<Map<String, Int>> = context.dataStore.data.map { prefs ->
@@ -162,7 +172,17 @@ class SettingsDataStore(private val context: Context) {
             swipeDownAppKey = prefs[PreferencesKeys.SWIPE_DOWN_APP_KEY]?.takeIf { it.isNotBlank() },
             doubleTapAppKey = prefs[PreferencesKeys.DOUBLE_TAP_APP_KEY]?.takeIf { it.isNotBlank() },
             use12HourClock = prefs[PreferencesKeys.USE_12_HOUR_CLOCK] ?: false,
-            pageTransitionStyle = prefs[PreferencesKeys.PAGE_TRANSITION_STYLE] ?: com.example.core.theme.HomePageTransition.SLIDE.id
+            pageTransitionStyle = prefs[PreferencesKeys.PAGE_TRANSITION_STYLE] ?: com.example.core.theme.HomePageTransition.SLIDE.id,
+            autoFocusSearchKeyboard = prefs[PreferencesKeys.AUTO_FOCUS_SEARCH_KEYBOARD] ?: false,
+            customTitleFontPath = prefs[PreferencesKeys.CUSTOM_TITLE_FONT_PATH]?.takeIf { it.isNotBlank() },
+            customLabelFontPath = prefs[PreferencesKeys.CUSTOM_LABEL_FONT_PATH]?.takeIf { it.isNotBlank() },
+            weatherCityLabel = prefs[PreferencesKeys.WEATHER_CITY_LABEL]?.takeIf { it.isNotBlank() },
+            weatherLat = prefs[PreferencesKeys.WEATHER_LAT]?.toDoubleOrNull(),
+            weatherLon = prefs[PreferencesKeys.WEATHER_LON]?.toDoubleOrNull(),
+            weatherUseFahrenheit = prefs[PreferencesKeys.WEATHER_USE_FAHRENHEIT] ?: true,
+            pageMoodsJson = prefs[PreferencesKeys.PAGE_MOODS_JSON] ?: "",
+            showDrawerFolderTabs = prefs[PreferencesKeys.SHOW_DRAWER_FOLDER_TABS] ?: true,
+            enableEdgePanels = prefs[PreferencesKeys.ENABLE_EDGE_PANELS] ?: true
         )
     }
 
@@ -334,6 +354,16 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.DOUBLE_TAP_APP_KEY] = config.doubleTapAppKey ?: ""
             prefs[PreferencesKeys.USE_12_HOUR_CLOCK] = config.use12HourClock
             prefs[PreferencesKeys.PAGE_TRANSITION_STYLE] = config.pageTransitionStyle
+            prefs[PreferencesKeys.AUTO_FOCUS_SEARCH_KEYBOARD] = config.autoFocusSearchKeyboard
+            prefs[PreferencesKeys.CUSTOM_TITLE_FONT_PATH] = config.customTitleFontPath ?: ""
+            prefs[PreferencesKeys.CUSTOM_LABEL_FONT_PATH] = config.customLabelFontPath ?: ""
+            prefs[PreferencesKeys.WEATHER_CITY_LABEL] = config.weatherCityLabel ?: ""
+            prefs[PreferencesKeys.WEATHER_LAT] = config.weatherLat?.toString() ?: ""
+            prefs[PreferencesKeys.WEATHER_LON] = config.weatherLon?.toString() ?: ""
+            prefs[PreferencesKeys.WEATHER_USE_FAHRENHEIT] = config.weatherUseFahrenheit
+            prefs[PreferencesKeys.PAGE_MOODS_JSON] = config.pageMoodsJson
+            prefs[PreferencesKeys.SHOW_DRAWER_FOLDER_TABS] = config.showDrawerFolderTabs
+            prefs[PreferencesKeys.ENABLE_EDGE_PANELS] = config.enableEdgePanels
         }
     }
 

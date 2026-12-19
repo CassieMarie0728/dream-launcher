@@ -48,6 +48,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -134,6 +135,7 @@ fun AppDrawerScreen(
     shelfItems: List<ShelfItemEntity> = emptyList(),
     rssArticles: List<RssArticle> = emptyList(),
     lastUndoAction: UndoAction?,
+    undoCount: Int = if (lastUndoAction != null) 1 else 0,
     onToggleViewMode: () -> Unit,
     onUpdateSortMode: (String) -> Unit = {},
     onToggleFavoriteApps: (keys: List<String>, favorite: Boolean) -> Unit = { _, _ -> },
@@ -143,6 +145,7 @@ fun AppDrawerScreen(
     onOpenWebLinkCreator: () -> Unit,
     onOpenUrl: (String) -> Unit = {},
     onOpenShelf: () -> Unit = {},
+    onOpenBlitzSort: () -> Unit = {},
     onAppClick: (AppEntry) -> Unit,
     onAppLongClick: (AppEntry) -> Unit,
     onFolderClick: (FolderEntity) -> Unit,
@@ -157,6 +160,7 @@ fun AppDrawerScreen(
     modifier: Modifier = Modifier
 ) {
     var activeTab by remember { mutableStateOf(initialTab) }
+    var selectedFolderTabId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
     var filterFavoritesOnly by remember { mutableStateOf(false) }
     var filterWorkProfileOnly by remember { mutableStateOf(false) }
@@ -167,9 +171,9 @@ fun AppDrawerScreen(
     val searchFocusRequester = remember { FocusRequester() }
     val coroutineScope = rememberCoroutineScope()
 
-    LaunchedEffect(initialTab, focusSearchOnOpen) {
+    LaunchedEffect(initialTab, focusSearchOnOpen, gridConfig.autoFocusSearchKeyboard) {
         activeTab = initialTab
-        if (focusSearchOnOpen) {
+        if (focusSearchOnOpen || gridConfig.autoFocusSearchKeyboard) {
             searchFocusRequester.requestFocus()
         }
     }
@@ -192,6 +196,7 @@ fun AppDrawerScreen(
             showSuggestionsDialog -> showSuggestionsDialog = false
             selectedKeys.isNotEmpty() -> selectedKeys.clear()
             searchQuery.isNotEmpty() -> searchQuery = ""
+            selectedFolderTabId != null -> selectedFolderTabId = null
             filterFavoritesOnly || filterWorkProfileOnly || selectedTagFilter != null -> {
                 filterFavoritesOnly = false
                 filterWorkProfileOnly = false
@@ -219,6 +224,8 @@ fun AppDrawerScreen(
 
     val filteredApps by remember(
         activeTab,
+        selectedFolderTabId,
+        folderAppsMap,
         unsortedApps,
         allApps,
         searchQuery,
@@ -228,7 +235,11 @@ fun AppDrawerScreen(
         activeSortMode
     ) {
         derivedStateOf {
-            val source = if (activeTab == DrawerTab.UNSORTED) unsortedApps else allApps
+            val source = when {
+                selectedFolderTabId != null -> folderAppsMap[selectedFolderTabId].orEmpty()
+                activeTab == DrawerTab.UNSORTED -> unsortedApps
+                else -> allApps
+            }
             val q = searchQuery.trim().lowercase()
             val tagNeedle = selectedTagFilter?.lowercase()
 
@@ -464,8 +475,11 @@ fun AppDrawerScreen(
             ) {
                 DrawerTabButton(
                     title = "UNSORTED (${unsortedApps.size})",
-                    isSelected = activeTab == DrawerTab.UNSORTED,
-                    onClick = { activeTab = DrawerTab.UNSORTED },
+                    isSelected = activeTab == DrawerTab.UNSORTED && selectedFolderTabId == null,
+                    onClick = {
+                        selectedFolderTabId = null
+                        activeTab = DrawerTab.UNSORTED
+                    },
                     modifier = Modifier.weight(1f)
                 )
 
@@ -473,8 +487,11 @@ fun AppDrawerScreen(
 
                 DrawerTabButton(
                     title = "ALL (${allApps.size})",
-                    isSelected = activeTab == DrawerTab.ALL,
-                    onClick = { activeTab = DrawerTab.ALL },
+                    isSelected = activeTab == DrawerTab.ALL && selectedFolderTabId == null,
+                    onClick = {
+                        selectedFolderTabId = null
+                        activeTab = DrawerTab.ALL
+                    },
                     modifier = Modifier.weight(1f)
                 )
 
@@ -483,9 +500,57 @@ fun AppDrawerScreen(
                 DrawerTabButton(
                     title = "FOLDERS (${folders.size})",
                     isSelected = activeTab == DrawerTab.FOLDERS,
-                    onClick = { activeTab = DrawerTab.FOLDERS },
+                    onClick = {
+                        selectedFolderTabId = null
+                        activeTab = DrawerTab.FOLDERS
+                    },
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // Optional swipeable Folder Tabs bar for one-handed navigation across 1,000+ apps
+            if (gridConfig.showDrawerFolderTabs && folders.isNotEmpty() && activeTab != DrawerTab.FOLDERS) {
+                val orderedTabFolders = remember(folders) {
+                    folders.sortedWith(
+                        compareBy<FolderEntity> { if (it.parentFolderId == null) 0 else 1 }
+                            .thenBy { it.name.lowercase() }
+                    )
+                }
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 3.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("drawer_folder_tabs_row")
+                ) {
+                    items(orderedTabFolders, key = { "ftab_${it.folderId}" }) { folder ->
+                        val isSel = selectedFolderTabId == folder.folderId
+                        val count = folderAppsMap[folder.folderId]?.size ?: 0
+                        DrawerFilterChip(
+                            label = "${folder.name} ($count)",
+                            isSelected = isSel,
+                            accentColor = folder.accentColorHex?.let { parseHexColor(it, blackoutStyle.accentColor) }
+                                ?: blackoutStyle.accentColor,
+                            onClick = {
+                                selectedFolderTabId = if (isSel) null else folder.folderId
+                            },
+                            modifier = Modifier.testTag("drawer_folder_tab_${folder.folderId}")
+                        )
+                    }
+                    val activeFolder = selectedFolderTabId?.let { foldersById[it] }
+                    if (activeFolder != null) {
+                        item(key = "ftab_open_overlay") {
+                            DrawerFilterChip(
+                                label = "OPEN FULL",
+                                isSelected = false,
+                                accentColor = blackoutStyle.accentColor,
+                                onClick = { onFolderClick(activeFolder) },
+                                modifier = Modifier.testTag("drawer_folder_tab_open_full")
+                            )
+                        }
+                    }
+                }
             }
 
             // Sort, Filter & Reviewable Suggestion Strip
@@ -496,7 +561,36 @@ fun AppDrawerScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (activeTab == DrawerTab.UNSORTED && unsortedApps.isNotEmpty()) {
+                    if (activeTab == DrawerTab.UNSORTED && selectedFolderTabId == null && unsortedApps.isNotEmpty()) {
+                        item(key = "blitz_sort") {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CutCornerShape(6.dp))
+                                    .background(blackoutStyle.accentColor)
+                                    .clickable { onOpenBlitzSort() }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .testTag("drawer_blitz_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = Icons.Default.Bolt,
+                                        contentDescription = null,
+                                        tint = GhostSkinWhite,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(3.dp))
+                                    Text(
+                                        text = "BLITZ",
+                                        color = GhostSkinWhite,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+
                         item(key = "suggest_folders") {
                             Box(
                                 modifier = Modifier
@@ -589,14 +683,24 @@ fun AppDrawerScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = lastUndoAction.summary,
-                            color = blackoutStyle.textPrimaryColor,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = lastUndoAction.summary,
+                                color = blackoutStyle.textPrimaryColor,
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (undoCount > 1) {
+                                Text(
+                                    text = "$undoCount undo steps saved locally",
+                                    color = blackoutStyle.textMutedColor,
+                                    fontSize = 9.sp,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Row(
                                 modifier = Modifier
@@ -604,7 +708,8 @@ fun AppDrawerScreen(
                                     .clip(CutCornerShape(4.dp))
                                     .background(blackoutStyle.accentColor)
                                     .clickable(onClick = onUndo)
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .testTag("drawer_undo_button"),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
@@ -614,7 +719,12 @@ fun AppDrawerScreen(
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("UNDO", color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Black)
+                                Text(
+                                    text = if (undoCount > 1) "UNDO ($undoCount)" else "UNDO",
+                                    color = GhostSkinWhite,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Black
+                                )
                             }
                             Spacer(modifier = Modifier.width(6.dp))
                             IconButton(onClick = onDismissUndo) {

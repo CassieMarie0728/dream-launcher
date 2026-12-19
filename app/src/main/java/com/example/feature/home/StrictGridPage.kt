@@ -51,6 +51,7 @@ import com.example.core.theme.NotificationBadgeMode
 import com.example.core.widgets.GridCollisionHelper
 import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
+import com.example.feature.home.widgets.CalendarAgendaDashboardCard
 import com.example.feature.home.widgets.ClockWidgetSlot
 import com.example.feature.home.widgets.EvictionHudDashboardCard
 import com.example.feature.home.widgets.FocusTimerDashboardCard
@@ -60,6 +61,7 @@ import com.example.feature.home.widgets.QuickControlsDashboardCard
 import com.example.feature.home.widgets.RssFeedDashboardCard
 import com.example.feature.home.widgets.ShelfFeedDashboardCard
 import com.example.feature.home.widgets.TelemetryDashboardCard
+import com.example.feature.home.widgets.WeatherDashboardCard
 import com.example.feature.home.widgets.WidgetHostCell
 import com.example.ui.FocusTimerState
 import com.example.ui.theme.GunmetalGray
@@ -113,7 +115,9 @@ fun StrictGridPage(
     onResetFocusTimer: () -> Unit = {},
     onToggleLayoutLock: () -> Unit = {},
     onOpenCommandSearch: () -> Unit = {},
-    onFrequentAppLongClick: (AppEntry) -> Unit = {}
+    onFrequentAppLongClick: (AppEntry) -> Unit = {},
+    onSaveWeatherCity: (label: String, lat: Double, lon: Double) -> Unit = { _, _, _ -> },
+    onToggleWeatherUnit: (Boolean) -> Unit = {}
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -462,6 +466,29 @@ fun StrictGridPage(
                             showProfileBadges = config.showProfileBadges,
                             onAppClick = { app -> if (!isRearrangeMode) onAppClick(app) },
                             onAppLongClick = { app -> if (!isRearrangeMode) onFrequentAppLongClick(app) },
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.CALENDAR.itemType -> {
+                        CalendarAgendaDashboardCard(
+                            use12HourClock = config.use12HourClock,
+                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                        )
+                    }
+
+                    DashboardCardType.WEATHER.itemType -> {
+                        WeatherDashboardCard(
+                            cityLabel = config.weatherCityLabel,
+                            latitude = config.weatherLat,
+                            longitude = config.weatherLon,
+                            useFahrenheit = config.weatherUseFahrenheit,
+                            onSaveCity = { label, lat, lon ->
+                                if (!isRearrangeMode) onSaveWeatherCity(label, lat, lon)
+                            },
+                            onToggleUnit = { f ->
+                                if (!isRearrangeMode) onToggleWeatherUnit(f)
+                            },
                             onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
                         )
                     }

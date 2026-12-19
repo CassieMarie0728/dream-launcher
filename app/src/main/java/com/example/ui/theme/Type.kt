@@ -37,10 +37,12 @@ fun fontFamilyForPreset(preset: FontPreset): FontFamily {
 
 fun buildBlackoutTypography(
     titlePreset: FontPreset,
-    labelPreset: FontPreset = titlePreset
+    labelPreset: FontPreset = titlePreset,
+    customTitleFamily: FontFamily? = null,
+    customLabelFamily: FontFamily? = null
 ): Typography {
-    val titleFamily = fontFamilyForPreset(titlePreset)
-    val labelFamily = fontFamilyForPreset(labelPreset)
+    val titleFamily = customTitleFamily ?: fontFamilyForPreset(titlePreset)
+    val labelFamily = customLabelFamily ?: fontFamilyForPreset(labelPreset)
     val base = Typography()
     return Typography(
         displayLarge = base.displayLarge.copy(fontFamily = titleFamily),

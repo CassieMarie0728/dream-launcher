@@ -28,7 +28,9 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.Bookmarks
+import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.MusicNote
@@ -245,6 +247,8 @@ fun WidgetPickerSheet(
                                     DashboardCardType.CONTROLS -> Icons.Default.Tune
                                     DashboardCardType.FOCUS -> Icons.Default.Timer
                                     DashboardCardType.FREQUENT -> Icons.Default.Whatshot
+                                    DashboardCardType.CALENDAR -> Icons.Default.CalendarMonth
+                                    DashboardCardType.WEATHER -> Icons.Default.Cloud
                                 }
                                 Row(
                                     modifier = Modifier

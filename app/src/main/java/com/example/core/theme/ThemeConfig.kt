@@ -161,6 +161,20 @@ enum class DashboardCardType(
         subtitle = "Auto-ranked Top 5 most-launched apps with launch counters (5×2)",
         defaultRowSpan = 2,
         defaultColSpan = 5
+    ),
+    CALENDAR(
+        itemType = "DASHBOARD_CALENDAR",
+        title = "Calendar Agenda Card",
+        subtitle = "Next upcoming events from your Android Calendar (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
+    ),
+    WEATHER(
+        itemType = "DASHBOARD_WEATHER",
+        title = "Local Weather Card",
+        subtitle = "Free Open-Meteo weather by city search — no GPS required (5×2)",
+        defaultRowSpan = 2,
+        defaultColSpan = 5
     );
 
     companion object {
@@ -193,6 +207,45 @@ enum class HomePageTransition(val id: String, val label: String) {
         fun fromId(id: String?): HomePageTransition =
             entries.find { it.id.equals(id, ignoreCase = true) } ?: SLIDE
     }
+}
+
+data class PageMood(
+    val accentHex: String? = null,
+    val dimAlpha: Float? = null
+)
+
+fun encodePageMoods(map: Map<String, PageMood>): String {
+    val root = org.json.JSONObject()
+    map.forEach { (pageId, mood) ->
+        if (!mood.accentHex.isNullOrBlank() || mood.dimAlpha != null) {
+            val obj = org.json.JSONObject()
+            if (!mood.accentHex.isNullOrBlank()) obj.put("accentHex", mood.accentHex)
+            if (mood.dimAlpha != null) obj.put("dimAlpha", mood.dimAlpha.coerceIn(0f, 0.85f).toDouble())
+            root.put(pageId, obj)
+        }
+    }
+    return root.toString()
+}
+
+fun decodePageMoods(raw: String?): Map<String, PageMood> {
+    if (raw.isNullOrBlank()) return emptyMap()
+    return runCatching {
+        val root = org.json.JSONObject(raw)
+        val out = mutableMapOf<String, PageMood>()
+        val keys = root.keys()
+        while (keys.hasNext()) {
+            val id = keys.next()
+            val obj = root.optJSONObject(id) ?: continue
+            val accent = obj.optString("accentHex").takeIf { it.isNotBlank() && it != "null" }
+            val dim = if (obj.has("dimAlpha") && !obj.isNull("dimAlpha")) {
+                obj.optDouble("dimAlpha").toFloat().takeIf { !it.isNaN() }?.coerceIn(0f, 0.85f)
+            } else null
+            if (accent != null || dim != null) {
+                out[id] = PageMood(accentHex = accent, dimAlpha = dim)
+            }
+        }
+        out
+    }.getOrDefault(emptyMap())
 }
 
 data class GridConfig(
@@ -248,7 +301,17 @@ data class GridConfig(
     val swipeDownAppKey: String? = null,
     val doubleTapAppKey: String? = null,
     val use12HourClock: Boolean = false,
-    val pageTransitionStyle: String = HomePageTransition.SLIDE.id
+    val pageTransitionStyle: String = HomePageTransition.SLIDE.id,
+    val autoFocusSearchKeyboard: Boolean = false,
+    val customTitleFontPath: String? = null,
+    val customLabelFontPath: String? = null,
+    val weatherCityLabel: String? = null,
+    val weatherLat: Double? = null,
+    val weatherLon: Double? = null,
+    val weatherUseFahrenheit: Boolean = true,
+    val pageMoodsJson: String = "",
+    val showDrawerFolderTabs: Boolean = true,
+    val enableEdgePanels: Boolean = true
 )
 
 enum class SettingsLayoutStyle(val id: String, val label: String) {

@@ -119,7 +119,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     allApps: List<AppEntry> = emptyList(),
     savedProfilesCount: Int = 0,
-    onOpenWorkspaceProfiles: () -> Unit = {}
+    onOpenWorkspaceProfiles: () -> Unit = {},
+    onImportCustomFont: (slot: String, uri: Uri, onResult: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
+    onClearCustomFont: (slot: String) -> Unit = {},
+    onApplyQuicktheme: ((Boolean) -> Unit) -> Unit = { cb -> cb(false) }
 ) {
     BackHandler { onClose() }
 
@@ -132,6 +135,7 @@ fun SettingsScreen(
     var editingGestureSlot by remember { mutableStateOf<String?>(null) }
     var pickingAppForGestureSlot by remember { mutableStateOf<String?>(null) }
     var gestureAppSearch by remember { mutableStateOf("") }
+    var pendingFontSlot by remember { mutableStateOf("TITLE") }
     var activeSidebarCategory by remember { mutableStateOf(SettingsCategory.APPEARANCE) }
 
     BackHandler(enabled = editingGestureSlot != null || pickingAppForGestureSlot != null) {
@@ -152,6 +156,20 @@ fun SettingsScreen(
         if (uri != null) {
             onPickWallpaperUri(uri)
             Toast.makeText(context, "Custom wallpaper applied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val fontPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            onImportCustomFont(pendingFontSlot, uri) { success ->
+                Toast.makeText(
+                    context,
+                    if (success) "Custom ${pendingFontSlot.lowercase()} font imported" else "Invalid or unsupported font file (.ttf/.otf)",
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
     }
 
@@ -253,6 +271,13 @@ fun SettingsScreen(
                     Text("HOME APP", color = blackoutStyle.textPrimaryColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
+
+            // Live Home Screen Mini-Preview (updates instantaneously with theme/font/grid tweaks)
+            SettingsLivePreviewCard(
+                currentTheme = currentTheme,
+                grid = grid,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            )
 
             if (layoutStyle == "SIDEBAR") {
                 BoxWithConstraints(
@@ -366,7 +391,14 @@ fun SettingsScreen(
                                 SettingsCategory.TYPOGRAPHY -> SettingsTypographySection(
                                     grid = grid,
                                     layoutStyle = layoutStyle,
-                                    onUpdateGrid = updateGridState
+                                    onUpdateGrid = updateGridState,
+                                    onImportCustomFont = { slot ->
+                                        pendingFontSlot = slot
+                                        fontPickerLauncher.launch(
+                                            arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype", "application/octet-stream", "*/*")
+                                        )
+                                    },
+                                    onClearCustomFont = onClearCustomFont
                                 )
 
                                 SettingsCategory.ICONS_WALLPAPER -> SettingsIconsAndWallpaperSection(
@@ -382,7 +414,16 @@ fun SettingsScreen(
                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                         )
                                     },
-                                    onClearCustomWallpaper = onClearCustomWallpaper
+                                    onClearCustomWallpaper = onClearCustomWallpaper,
+                                    onApplyQuicktheme = {
+                                        onApplyQuicktheme { ok ->
+                                            Toast.makeText(
+                                                context,
+                                                if (ok) "Quicktheme palette extracted from wallpaper" else "Pick a custom wallpaper first",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                    }
                                 )
 
                                 SettingsCategory.DRAWER_BADGES -> SettingsDrawerAndBadgesSection(
@@ -458,7 +499,14 @@ fun SettingsScreen(
                     SettingsTypographySection(
                         grid = grid,
                         layoutStyle = layoutStyle,
-                        onUpdateGrid = updateGridState
+                        onUpdateGrid = updateGridState,
+                        onImportCustomFont = { slot ->
+                            pendingFontSlot = slot
+                            fontPickerLauncher.launch(
+                                arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-opentype", "application/octet-stream", "*/*")
+                            )
+                        },
+                        onClearCustomFont = onClearCustomFont
                     )
                     Spacer(modifier = Modifier.height(20.dp))
 
@@ -475,7 +523,16 @@ fun SettingsScreen(
                                 PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                             )
                         },
-                        onClearCustomWallpaper = onClearCustomWallpaper
+                        onClearCustomWallpaper = onClearCustomWallpaper,
+                        onApplyQuicktheme = {
+                            onApplyQuicktheme { ok ->
+                                Toast.makeText(
+                                    context,
+                                    if (ok) "Quicktheme palette extracted from wallpaper" else "Pick a custom wallpaper first",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
                     )
                     Spacer(modifier = Modifier.height(20.dp))
 
@@ -629,7 +686,7 @@ fun SettingsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    color = DarkTitaniumSurface,
+                    color = blackoutStyle.surfaceColor,
                     shape = CutCornerShape(16.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
                     modifier = Modifier
@@ -637,8 +694,8 @@ fun SettingsScreen(
                         .clickable(enabled = false) {}
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
-                        Text(title, color = GhostSkinWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                        Text("Choose tactical action to execute:", color = AftermathAsh, fontSize = 11.sp)
+                        Text(title, color = blackoutStyle.textPrimaryColor, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                        Text("Choose tactical action to execute:", color = blackoutStyle.textMutedColor, fontSize = 11.sp)
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Column(
@@ -654,7 +711,7 @@ fun SettingsScreen(
                                         .minimumInteractiveComponentSize()
                                         .padding(vertical = 3.dp)
                                         .clip(CutCornerShape(6.dp))
-                                        .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.25f) else Color(0xFF0F1113))
+                                        .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.25f) else blackoutStyle.bgColor)
                                         .border(
                                             1.dp,
                                             if (isSelected) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.45f),
@@ -681,7 +738,7 @@ fun SettingsScreen(
                                 ) {
                                     Text(
                                         text = action.label,
-                                        color = GhostSkinWhite,
+                                        color = blackoutStyle.textPrimaryColor,
                                         fontSize = 13.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                         modifier = Modifier.weight(1f)
@@ -731,7 +788,7 @@ fun SettingsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    color = DarkTitaniumSurface,
+                    color = blackoutStyle.surfaceColor,
                     shape = CutCornerShape(16.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
                     modifier = Modifier
@@ -742,20 +799,20 @@ fun SettingsScreen(
                     Column(modifier = Modifier.padding(18.dp)) {
                         Text(
                             text = "BIND APP TO GESTURE",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Black
                         )
                         Text(
                             text = "Pick an installed app or web shortcut to launch directly:",
-                            color = AftermathAsh,
+                            color = blackoutStyle.textMutedColor,
                             fontSize = 11.sp
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         OutlinedTextField(
                             value = gestureAppSearch,
                             onValueChange = { gestureAppSearch = it },
-                            placeholder = { Text("Search apps...", color = AftermathAsh, fontSize = 12.sp) },
+                            placeholder = { Text("Search apps...", color = blackoutStyle.textMutedColor, fontSize = 12.sp) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Default.Search,
@@ -765,8 +822,8 @@ fun SettingsScreen(
                             },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = GhostSkinWhite,
-                                unfocusedTextColor = GhostSkinWhite,
+                                focusedTextColor = blackoutStyle.textPrimaryColor,
+                                unfocusedTextColor = blackoutStyle.textPrimaryColor,
                                 focusedBorderColor = blackoutStyle.accentColor,
                                 unfocusedBorderColor = GunmetalGray
                             ),
@@ -778,7 +835,7 @@ fun SettingsScreen(
                         if (filteredApps.isEmpty()) {
                             Text(
                                 text = "No matching apps found.",
-                                color = AftermathAsh,
+                                color = blackoutStyle.textMutedColor,
                                 fontSize = 12.sp,
                                 modifier = Modifier.padding(vertical = 20.dp)
                             )
@@ -798,7 +855,7 @@ fun SettingsScreen(
                                             .fillMaxWidth()
                                             .minimumInteractiveComponentSize()
                                             .clip(CutCornerShape(6.dp))
-                                            .background(if (isChosen) blackoutStyle.accentColor.copy(alpha = 0.25f) else Color(0xFF0F1113))
+                                            .background(if (isChosen) blackoutStyle.accentColor.copy(alpha = 0.25f) else blackoutStyle.bgColor)
                                             .border(
                                                 1.dp,
                                                 if (isChosen) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.45f),
@@ -828,7 +885,7 @@ fun SettingsScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = displayName,
-                                                color = GhostSkinWhite,
+                                                color = blackoutStyle.textPrimaryColor,
                                                 fontSize = 13.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
@@ -836,7 +893,7 @@ fun SettingsScreen(
                                             )
                                             Text(
                                                 text = if (!app.webUrl.isNullOrBlank()) app.webUrl else app.packageName,
-                                                color = AftermathAsh,
+                                                color = blackoutStyle.textMutedColor,
                                                 fontSize = 10.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis

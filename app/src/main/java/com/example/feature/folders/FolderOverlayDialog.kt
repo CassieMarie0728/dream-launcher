@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.LibraryAdd
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SwapVert
@@ -92,6 +93,7 @@ fun FolderOverlayDialog(
     initialFolder: FolderEntity,
     allFolders: List<FolderEntity>,
     folderAppsMap: Map<String, List<AppEntry>>,
+    allApps: List<AppEntry> = emptyList(),
     appAlertCounts: Map<String, Int> = emptyMap(),
     badgeMode: NotificationBadgeMode = NotificationBadgeMode.COUNT,
     badgePlacement: BadgePlacement = BadgePlacement.TOP_END,
@@ -103,6 +105,7 @@ fun FolderOverlayDialog(
     onRemoveAppFromFolder: (AppEntry, FolderEntity) -> Unit,
     onMoveAppToAnotherFolder: (AppEntry) -> Unit,
     onLinkAppToAnotherFolder: (AppEntry) -> Unit,
+    onAddAppsToFolder: (folderId: String, keys: List<String>, linkInsteadOfMove: Boolean) -> Unit = { _, _, _ -> },
     onInspectApp: (AppEntry) -> Unit,
     onOpenInspector: (FolderEntity) -> Unit,
     onToggleSortMode: (FolderEntity, String) -> Unit,
@@ -128,11 +131,14 @@ fun FolderOverlayDialog(
     var folderSearchQuery by remember(currentFolder.folderId) { mutableStateOf("") }
     var showSubFolderCreator by remember { mutableStateOf(false) }
     var newSubFolderName by remember { mutableStateOf("") }
+    var showAddAppsPicker by remember { mutableStateOf(false) }
     var pendingLockedSubFolder by remember { mutableStateOf<FolderEntity?>(null) }
 
     BackHandler {
         when {
             pendingLockedSubFolder != null -> pendingLockedSubFolder = null
+            showAddAppsPicker -> showAddAppsPicker = false
+            showSubFolderCreator -> showSubFolderCreator = false
             selectedAppForAction != null -> selectedAppForAction = null
             isReorderMode -> isReorderMode = false
             folderStack.size > 1 -> folderStack = folderStack.dropLast(1)
@@ -339,6 +345,19 @@ fun FolderOverlayDialog(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (allApps.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { showAddAppsPicker = true },
+                                    modifier = Modifier.testTag("folder_add_apps_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LibraryAdd,
+                                        contentDescription = "Add Apps to Folder",
+                                        tint = accentColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                             IconButton(
                                 onClick = { showSubFolderCreator = true },
                                 modifier = Modifier.testTag("folder_add_subfolder_button")
@@ -860,6 +879,20 @@ fun FolderOverlayDialog(
                         Text("Cancel", color = blackoutStyle.textMutedColor)
                     }
                 }
+            )
+        }
+
+        if (showAddAppsPicker) {
+            val existingKeys = remember(appsInside) { appsInside.map { it.componentKey }.toSet() }
+            FolderAddAppsDialog(
+                targetFolder = currentFolder,
+                allApps = allApps,
+                allFolders = allFolders,
+                existingMemberKeys = existingKeys,
+                onConfirmAdd = { selectedKeys, linkInstead ->
+                    onAddAppsToFolder(currentFolder.folderId, selectedKeys, linkInstead)
+                },
+                onDismiss = { showAddAppsPicker = false }
             )
         }
 

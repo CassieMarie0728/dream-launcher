@@ -94,12 +94,15 @@ import com.example.core.theme.HomeGestureAction
 import com.example.core.theme.HomePageTransition
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.WallpaperMode
+import com.example.core.theme.decodePageMoods
 import com.example.core.window.GestureSystemHelper
 import com.example.feature.apps.AppInspectorSheet
 import com.example.feature.apps.SwipeUpActionPickerDialog
 import com.example.feature.drawer.AppDrawerScreen
 import com.example.feature.drawer.DrawerTab
 import com.example.feature.drawer.FolderPickerModal
+import com.example.feature.drawer.SpeedSortBlitzScreen
+import com.example.feature.edge.EdgePanelsOverlay
 import com.example.feature.folders.FolderInspectorSheet
 import com.example.feature.folders.FolderOverlayDialog
 import com.example.feature.home.StrictGridPage
@@ -150,6 +153,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val totalAppsCount by viewModel.totalAppsCount.collectAsState()
     val unsortedAppsCount by viewModel.unsortedAppsCount.collectAsState()
     val folderAppsMap by viewModel.folderAppsMap.collectAsState()
+    val undoStack by viewModel.undoStack.collectAsState()
     val lastUndoAction by viewModel.lastUndoAction.collectAsState()
     val installedIconPacks by viewModel.installedIconPacks.collectAsState()
     val rssArticles by viewModel.rssArticles.collectAsState()
@@ -203,6 +207,7 @@ fun MainScreen(viewModel: MainViewModel) {
     var isPageManagerOpen by remember { mutableStateOf(false) }
     var isProfilesSheetOpen by remember { mutableStateOf(false) }
     var isSettingsOpen by remember { mutableStateOf(false) }
+    var isBlitzOpen by remember { mutableStateOf(false) }
     var isHiddenVaultOpen by remember { mutableStateOf(false) }
     var showVaultPinPrompt by remember { mutableStateOf(false) }
     var pendingLockedAppLaunch by remember { mutableStateOf<Pair<AppEntry, Boolean>?>(null) }
@@ -346,6 +351,8 @@ fun MainScreen(viewModel: MainViewModel) {
         preset = themePreset,
         titleFontPreset = activeTitleFontPreset,
         fontPreset = activeFontPreset,
+        customTitleFontPath = gridConfig.customTitleFontPath,
+        customLabelFontPath = gridConfig.customLabelFontPath,
         labelColorHex = gridConfig.labelColorHex,
         labelShadowEnabled = gridConfig.labelShadowEnabled
     ) {
@@ -459,11 +466,16 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
 
-            if (gridConfig.wallpaperDimAlpha > 0.01f) {
+            val pageMoods = remember(gridConfig.pageMoodsJson) { decodePageMoods(gridConfig.pageMoodsJson) }
+            val activePageEntity = homePages.getOrNull(pagerState.currentPage)
+            val activePageMood = activePageEntity?.let { pageMoods[it.pageId] }
+            val totalDimAlpha = (gridConfig.wallpaperDimAlpha + (activePageMood?.dimAlpha ?: 0f)).coerceIn(0f, 0.92f)
+
+            if (totalDimAlpha > 0.01f) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = gridConfig.wallpaperDimAlpha))
+                        .background(Color.Black.copy(alpha = totalDimAlpha))
                 )
             }
 
@@ -472,8 +484,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
-                val activeAccent = parseHexColor(themePreset.accentHex, BloodOathRed)
-                val activePageLabel = homePages.getOrNull(pagerState.currentPage)?.label?.takeIf { it.isNotBlank() }
+                val baseAccent = parseHexColor(themePreset.accentHex, BloodOathRed)
+                val activeAccent = activePageMood?.accentHex?.let { parseHexColor(it, baseAccent) } ?: baseAccent
+                val activePageLabel = activePageEntity?.label?.takeIf { it.isNotBlank() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -485,7 +498,8 @@ fun MainScreen(viewModel: MainViewModel) {
                         if (activePageLabel != null) {
                             Text(
                                 text = activePageLabel.uppercase(),
-                                color = parseHexColor(themePreset.textMutedHex, AftermathAsh).copy(alpha = 0.85f),
+                                color = if (activePageMood?.accentHex != null) activeAccent
+                                else parseHexColor(themePreset.textMutedHex, AftermathAsh).copy(alpha = 0.85f),
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.sp,
@@ -494,6 +508,9 @@ fun MainScreen(viewModel: MainViewModel) {
                         }
                         homePages.indices.forEach { index ->
                             val isSelected = pagerState.currentPage == index
+                            val dotMoodAccent = homePages.getOrNull(index)
+                                ?.let { pageMoods[it.pageId]?.accentHex }
+                                ?.let { parseHexColor(it, activeAccent) }
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 3.dp)
@@ -501,7 +518,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                     .clip(CutCornerShape(2.dp))
                                     .background(
                                         if (isSelected) activeAccent
-                                        else GunmetalGray.copy(alpha = 0.6f)
+                                        else dotMoodAccent?.copy(alpha = 0.55f) ?: GunmetalGray.copy(alpha = 0.6f)
                                     )
                             )
                         }
@@ -710,7 +727,19 @@ fun MainScreen(viewModel: MainViewModel) {
                                 drawerFocusSearch = true
                                 isDrawerOpen = true
                             },
-                            onFrequentAppLongClick = { app -> contextualAppAction = app to null }
+                            onFrequentAppLongClick = { app -> contextualAppAction = app to null },
+                            onSaveWeatherCity = { label, lat, lon ->
+                                viewModel.updateGridConfig(
+                                    gridConfig.copy(
+                                        weatherCityLabel = label,
+                                        weatherLat = lat,
+                                        weatherLon = lon
+                                    )
+                                )
+                            },
+                            onToggleWeatherUnit = { useF ->
+                                viewModel.updateGridConfig(gridConfig.copy(weatherUseFahrenheit = useF))
+                            }
                         )
                     }
                 }
@@ -742,6 +771,45 @@ fun MainScreen(viewModel: MainViewModel) {
                 }
             }
 
+            // Edge Quickdrawer (Left) & Quickpage Stash (Right)
+            val isAnyHomeOverlayOpen = isDrawerOpen || isShelfOpen || isSettingsOpen || isBlitzOpen ||
+                isHiddenVaultOpen || isQuickMenuOpen || isPageManagerOpen || isProfilesSheetOpen ||
+                isWidgetPickerOpen || activeFolderOverlay != null || activeFolderInspector != null ||
+                activeAppInspector != null || contextualAppAction != null || contextualFolderAction != null ||
+                showWebLinkCreator || showVaultPinPrompt || isRearrangeMode
+
+            EdgePanelsOverlay(
+                enabled = gridConfig.enableEdgePanels,
+                showHandles = !isAnyHomeOverlayOpen,
+                allApps = allApps,
+                unsortedCount = unsortedAppsCount,
+                shelfItems = shelfItems,
+                focusTimer = focusTimer,
+                onLaunchApp = { app -> requestLaunchApp(app) },
+                onOpenSearch = {
+                    drawerInitialTab = DrawerTab.ALL
+                    drawerFocusSearch = true
+                    isDrawerOpen = true
+                },
+                onOpenBlitzSort = { isBlitzOpen = true },
+                onOpenShelf = {
+                    shelfInitialTab = "NOTES"
+                    isShelfOpen = true
+                },
+                onOpenSettings = { isSettingsOpen = true },
+                onAddQuickNote = { text ->
+                    viewModel.addShelfItem(
+                        title = text.take(48),
+                        content = text,
+                        url = null
+                    )
+                    Toast.makeText(context, "Dropped to Shelf", Toast.LENGTH_SHORT).show()
+                },
+                onSelectFocusDuration = { mins -> viewModel.selectFocusDuration(mins) },
+                onToggleFocusTimer = { viewModel.toggleFocusTimer() },
+                onResetFocusTimer = { viewModel.resetFocusTimer() }
+            )
+
             // App Drawer Overlay Screen
             AnimatedVisibility(
                 visible = isDrawerOpen,
@@ -756,6 +824,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     gridConfig = gridConfig,
                     appAlertCounts = appAlertCounts,
                     lastUndoAction = lastUndoAction,
+                    undoCount = undoStack.size,
                     onToggleViewMode = { viewModel.toggleDrawerViewMode() },
                     onUpdateSortMode = { mode -> viewModel.updateDrawerSortMode(mode) },
                     onToggleFavoriteApps = { keys, fav -> viewModel.setAppsFavorite(keys, fav) },
@@ -804,7 +873,55 @@ fun MainScreen(viewModel: MainViewModel) {
                         isDrawerOpen = false
                         shelfInitialTab = "NOTES"
                         isShelfOpen = true
+                    },
+                    onOpenBlitzSort = {
+                        isDrawerOpen = false
+                        isBlitzOpen = true
                     }
+                )
+            }
+
+            // Speed-Sort Blitz Mode Screen
+            AnimatedVisibility(
+                visible = isBlitzOpen,
+                enter = drawerEnter,
+                exit = drawerExit
+            ) {
+                SpeedSortBlitzScreen(
+                    unsortedApps = unsortedApps,
+                    folders = folders,
+                    undoCount = undoStack.size,
+                    onMoveToFolder = { app, folderId ->
+                        viewModel.moveAppsToFolderAndEvict(listOf(app.componentKey), folderId)
+                    },
+                    onCreateFolderAndMove = { app, folderName ->
+                        viewModel.createFolderAndMove(listOf(app.componentKey), folderName)
+                    },
+                    onSaveNote = { app, newNotes ->
+                        viewModel.updateAppMetadata(
+                            componentKey = app.componentKey,
+                            customLabel = app.customLabel,
+                            notes = newNotes.ifBlank { null },
+                            aliases = app.searchAliases,
+                            customIconUri = app.customIconUri,
+                            customPackIconSpec = app.customPackIconSpec,
+                            isFavorite = app.isFavorite,
+                            customTags = app.customTags,
+                            customBadgeColorHex = app.customBadgeColorHex,
+                            isLocked = app.isLocked,
+                            preferFreeform = app.preferFreeform
+                        )
+                    },
+                    onToggleFavorite = { app, fav ->
+                        viewModel.setAppsFavorite(listOf(app.componentKey), fav)
+                    },
+                    onHideToVault = { app ->
+                        viewModel.hideAppsToVault(listOf(app.componentKey))
+                        Toast.makeText(context, "Hidden ${app.customLabel ?: app.label} in Vault", Toast.LENGTH_SHORT).show()
+                    },
+                    onLaunchApp = { app -> requestLaunchApp(app) },
+                    onUndo = { viewModel.performUndo() },
+                    onClose = { isBlitzOpen = false }
                 )
             }
 
@@ -848,6 +965,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     initialFolder = initial,
                     allFolders = folders,
                     folderAppsMap = folderAppsMap,
+                    allApps = allApps,
                     appAlertCounts = appAlertCounts,
                     badgeMode = NotificationBadgeMode.fromName(gridConfig.badgeMode),
                     badgePlacement = BadgePlacement.fromId(gridConfig.badgePlacement),
@@ -868,6 +986,15 @@ fun MainScreen(viewModel: MainViewModel) {
                         contextualAppAction = app to null
                         linkSingleAppInsteadOfMove = true
                         showFolderPickerForSingleApp = true
+                    },
+                    onAddAppsToFolder = { targetFolderId, keys, linkInstead ->
+                        if (linkInstead) {
+                            viewModel.linkAppsToFolder(keys, targetFolderId)
+                            Toast.makeText(context, "Linked ${keys.size} app(s) into folder", Toast.LENGTH_SHORT).show()
+                        } else {
+                            viewModel.moveAppsToFolderAndEvict(keys, targetFolderId)
+                            Toast.makeText(context, "Added ${keys.size} app(s) to folder (undo saved)", Toast.LENGTH_SHORT).show()
+                        }
                     },
                     onInspectApp = { app -> activeAppInspector = app },
                     onOpenInspector = { f ->
@@ -1099,6 +1226,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     pages = homePages,
                     items = allHomeItems,
                     currentPageIndex = pagerState.currentPage,
+                    pageMoods = pageMoods,
+                    onUpdatePageMood = { id, mood -> viewModel.updatePageMood(id, mood) },
                     onSelectPage = { index ->
                         coroutineScope.launch { pagerState.animateScrollToPage(index) }
                     },
@@ -1153,7 +1282,16 @@ fun MainScreen(viewModel: MainViewModel) {
                     onClose = { isSettingsOpen = false },
                     allApps = allApps,
                     savedProfilesCount = workspaceProfiles.size,
-                    onOpenWorkspaceProfiles = { isProfilesSheetOpen = true }
+                    onOpenWorkspaceProfiles = { isProfilesSheetOpen = true },
+                    onImportCustomFont = { slot, uri, onResult ->
+                        viewModel.importCustomFontFromUri(slot, uri, onResult)
+                    },
+                    onClearCustomFont = { slot ->
+                        viewModel.clearCustomFont(slot)
+                    },
+                    onApplyQuicktheme = { onResult ->
+                        viewModel.applyQuickthemeFromWallpaper(onResult)
+                    }
                 )
             }
 
