@@ -81,6 +81,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 import com.example.ui.theme.parseHexColor
 import kotlinx.coroutines.launch
 
@@ -99,6 +100,7 @@ fun FolderInspectorSheet(
     BackHandler { onDismiss() }
 
     val context = LocalContext.current
+    val blackoutStyle = LocalBlackoutStyle.current
     val scope = rememberCoroutineScope()
     val iconCache = remember(context) {
         (context.applicationContext as? LauncherApp)?.container?.iconCache
@@ -187,9 +189,9 @@ fun FolderInspectorSheet(
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = false) {}
@@ -209,12 +211,13 @@ fun FolderInspectorSheet(
                 ) {
                     Text(
                         text = "FOLDER STYLE INSPECTOR",
-                        color = GhostSkinWhite,
+                        color = blackoutStyle.textPrimaryColor,
+                        fontFamily = blackoutStyle.titleFontFamily,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = AftermathAsh)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = blackoutStyle.textMutedColor)
                     }
                 }
 
@@ -226,7 +229,7 @@ fun FolderInspectorSheet(
                         .fillMaxWidth()
                         .height(118.dp)
                         .clip(CutCornerShape(12.dp))
-                        .background(Color(0xFF0F1113))
+                        .background(blackoutStyle.bgColor)
                         .border(1.dp, GunmetalGray.copy(alpha = 0.5f), CutCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -252,9 +255,9 @@ fun FolderInspectorSheet(
                     onValueChange = { name = it },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -292,13 +295,13 @@ fun FolderInspectorSheet(
                         ) {
                             FolderCoverCatalog.symbols.forEach { sym ->
                                 val selected = coverSymbol.equals(sym.id, ignoreCase = true)
-                                val accent = parseHexColor(accentColorHex, BloodOathRed)
+                                val accent = parseHexColor(accentColorHex, blackoutStyle.accentColor)
                                 Box(
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .size(44.dp)
                                         .clip(CutCornerShape(6.dp))
-                                        .background(if (selected) accent.copy(alpha = 0.28f) else Color(0xFF0F1113))
+                                        .background(if (selected) accent.copy(alpha = 0.28f) else blackoutStyle.bgColor)
                                         .border(1.dp, if (selected) accent else GunmetalGray.copy(alpha = 0.5f), CutCornerShape(6.dp))
                                         .clickable { coverSymbol = sym.id },
                                     contentAlignment = Alignment.Center
@@ -306,7 +309,7 @@ fun FolderInspectorSheet(
                                     Icon(
                                         imageVector = sym.icon,
                                         contentDescription = sym.label,
-                                        tint = if (selected) accent else GhostSkinWhite,
+                                        tint = if (selected) accent else blackoutStyle.textPrimaryColor,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -323,7 +326,7 @@ fun FolderInspectorSheet(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                                colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                                 shape = CutCornerShape(8.dp)
                             ) {
                                 Icon(imageVector = Icons.Default.Image, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -352,7 +355,7 @@ fun FolderInspectorSheet(
                         if (installedIconPacks.isEmpty()) {
                             Text(
                                 text = "No third-party icon packs detected on device.",
-                                color = AftermathAsh,
+                                color = blackoutStyle.textMutedColor,
                                 fontSize = 11.sp
                             )
                         } else {
@@ -381,7 +384,7 @@ fun FolderInspectorSheet(
                                         .fillMaxWidth()
                                         .height(150.dp)
                                         .clip(CutCornerShape(8.dp))
-                                        .background(Color(0xFF0F1113))
+                                        .background(blackoutStyle.bgColor)
                                         .padding(8.dp)
                                 ) {
                                     items(packDrawables) { drawableName ->
@@ -396,8 +399,8 @@ fun FolderInspectorSheet(
                                                 .minimumInteractiveComponentSize()
                                                 .size(44.dp)
                                                 .clip(CutCornerShape(6.dp))
-                                                .background(if (isPicked) BloodOathRed.copy(alpha = 0.25f) else Color.Transparent)
-                                                .border(1.dp, if (isPicked) BloodOathRed else GunmetalGray.copy(alpha = 0.3f), CutCornerShape(6.dp))
+                                                .background(if (isPicked) blackoutStyle.accentColor.copy(alpha = 0.25f) else Color.Transparent)
+                                                .border(1.dp, if (isPicked) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.3f), CutCornerShape(6.dp))
                                                 .clickable { coverPackIconName = spec },
                                             contentAlignment = Alignment.Center
                                         ) {
@@ -444,16 +447,16 @@ fun FolderInspectorSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("CORNER RADIUS", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("${cornerRadiusDp.toInt()} dp", color = GhostSkinWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("CORNER RADIUS", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("${cornerRadiusDp.toInt()} dp", color = blackoutStyle.textPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Slider(
                         value = cornerRadiusDp,
                         onValueChange = { cornerRadiusDp = it },
                         valueRange = 4f..28f,
                         colors = SliderDefaults.colors(
-                            thumbColor = BloodOathRed,
-                            activeTrackColor = BloodOathRed,
+                            thumbColor = blackoutStyle.accentColor,
+                            activeTrackColor = blackoutStyle.accentColor,
                             inactiveTrackColor = GunmetalGray
                         )
                     )
@@ -511,9 +514,9 @@ fun FolderInspectorSheet(
                     label = { Text("Custom BG Hex (#RRGGBB)", fontSize = 10.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -536,9 +539,9 @@ fun FolderInspectorSheet(
                     label = { Text("Custom Accent Hex (#RRGGBB)", fontSize = 10.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -552,16 +555,16 @@ fun FolderInspectorSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("BACKGROUND OPACITY", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("${(bgOpacity * 100).toInt()}%", color = GhostSkinWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("BACKGROUND OPACITY", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("${(bgOpacity * 100).toInt()}%", color = blackoutStyle.textPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
                 Slider(
                     value = bgOpacity,
                     onValueChange = { bgOpacity = it },
                     valueRange = 0.25f..1f,
                     colors = SliderDefaults.colors(
-                        thumbColor = BloodOathRed,
-                        activeTrackColor = BloodOathRed,
+                        thumbColor = blackoutStyle.accentColor,
+                        activeTrackColor = blackoutStyle.accentColor,
                         inactiveTrackColor = GunmetalGray
                     )
                 )
@@ -573,16 +576,16 @@ fun FolderInspectorSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("GLASS / ACRYLIC BACKDROP", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("Frosted edge sheen & blurred ambient glow", color = AftermathAsh.copy(alpha = 0.65f), fontSize = 10.sp)
+                        Text("GLASS / ACRYLIC BACKDROP", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Frosted edge sheen & blurred ambient glow", color = blackoutStyle.textMutedColor.copy(alpha = 0.65f), fontSize = 10.sp)
                     }
                     Switch(
                         checked = blurEnabled,
                         onCheckedChange = { blurEnabled = it },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = GhostSkinWhite,
-                            checkedTrackColor = BloodOathRed,
-                            uncheckedThumbColor = AftermathAsh,
+                            checkedThumbColor = blackoutStyle.textPrimaryColor,
+                            checkedTrackColor = blackoutStyle.accentColor,
+                            uncheckedThumbColor = blackoutStyle.textMutedColor,
                             uncheckedTrackColor = GunmetalGray
                         )
                     )
@@ -613,8 +616,8 @@ fun FolderInspectorSheet(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("INNER COLUMNS", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    Text("$innerColumns cols", color = GhostSkinWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("INNER COLUMNS", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("$innerColumns cols", color = blackoutStyle.textPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
                 Slider(
                     value = innerColumns.toFloat(),
@@ -622,8 +625,8 @@ fun FolderInspectorSheet(
                     valueRange = 3f..6f,
                     steps = 2,
                     colors = SliderDefaults.colors(
-                        thumbColor = BloodOathRed,
-                        activeTrackColor = BloodOathRed,
+                        thumbColor = blackoutStyle.accentColor,
+                        activeTrackColor = blackoutStyle.accentColor,
                         inactiveTrackColor = GunmetalGray
                     )
                 )
@@ -634,14 +637,14 @@ fun FolderInspectorSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("SHOW LABELS INSIDE", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("SHOW LABELS INSIDE", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Switch(
                         checked = showLabelsInside,
                         onCheckedChange = { showLabelsInside = it },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = GhostSkinWhite,
-                            checkedTrackColor = BloodOathRed,
-                            uncheckedThumbColor = AftermathAsh,
+                            checkedThumbColor = blackoutStyle.textPrimaryColor,
+                            checkedTrackColor = blackoutStyle.accentColor,
+                            uncheckedThumbColor = blackoutStyle.textMutedColor,
                             uncheckedTrackColor = GunmetalGray
                         )
                     )
@@ -655,16 +658,16 @@ fun FolderInspectorSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("REQUIRE PIN TO OPEN FOLDER", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("Locks opening this folder behind your Vault PIN", color = AftermathAsh.copy(alpha = 0.65f), fontSize = 10.sp)
+                        Text("REQUIRE PIN TO OPEN FOLDER", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Locks opening this folder behind your Vault PIN", color = blackoutStyle.textMutedColor.copy(alpha = 0.65f), fontSize = 10.sp)
                     }
                     Switch(
                         checked = isLocked,
                         onCheckedChange = { isLocked = it },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = GhostSkinWhite,
-                            checkedTrackColor = BloodOathRed,
-                            uncheckedThumbColor = AftermathAsh,
+                            checkedThumbColor = blackoutStyle.textPrimaryColor,
+                            checkedTrackColor = blackoutStyle.accentColor,
+                            uncheckedThumbColor = blackoutStyle.textMutedColor,
                             uncheckedTrackColor = GunmetalGray
                         )
                     )
@@ -702,14 +705,14 @@ fun FolderInspectorSheet(
                         onCreateIndependentCopy(draftFolder)
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F2226)),
+                    colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.bgColor),
                     border = androidx.compose.foundation.BorderStroke(1.dp, GunmetalGray),
                     shape = CutCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, tint = GhostSkinWhite, modifier = Modifier.size(16.dp))
+                    Icon(imageVector = Icons.Default.ContentCopy, contentDescription = null, tint = blackoutStyle.textPrimaryColor, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("MAKE INDEPENDENT COPY (DIVERGE APPS)", color = GhostSkinWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("MAKE INDEPENDENT COPY (DIVERGE APPS)", color = blackoutStyle.textPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -724,13 +727,13 @@ fun FolderInspectorSheet(
                             onDelete(folder)
                             onDismiss()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A1012)),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor.copy(alpha = 0.16f)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor.copy(alpha = 0.55f)),
                         shape = CutCornerShape(8.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = BloodOathRed, modifier = Modifier.size(16.dp))
+                        Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = blackoutStyle.accentColor, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("DELETE FOLDER", color = BloodOathRed, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("DELETE FOLDER", color = blackoutStyle.accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -738,7 +741,7 @@ fun FolderInspectorSheet(
                             onSave(draftFolder)
                             onDismiss()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                         shape = CutCornerShape(8.dp)
                     ) {
                         Text("SAVE CHANGES", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -751,9 +754,11 @@ fun FolderInspectorSheet(
 
 @Composable
 private fun InspectorLabel(text: String) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Text(
         text = text,
-        color = AftermathAsh,
+        color = blackoutStyle.textMutedColor,
+        fontFamily = blackoutStyle.labelFontFamily,
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.padding(bottom = 6.dp)
@@ -767,19 +772,20 @@ private fun InspectorChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(CutCornerShape(6.dp))
-            .background(if (isSelected) BloodOathRed.copy(alpha = 0.3f) else Color(0xFF0F1113))
-            .border(1.dp, if (isSelected) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
+            .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
-            color = if (isSelected) GhostSkinWhite else AftermathAsh,
+            color = if (isSelected) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
@@ -794,12 +800,13 @@ private fun ColorSwatchRow(
     selectedHex: String,
     onSelectHex: (String) -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         swatches.forEach { colorHex ->
-            val c = parseHexColor(colorHex, BloodOathRed)
+            val c = parseHexColor(colorHex, blackoutStyle.accentColor)
             val isSelected = selectedHex.equals(colorHex, ignoreCase = true)
             Box(
                 modifier = Modifier
@@ -809,7 +816,7 @@ private fun ColorSwatchRow(
                     .background(c)
                     .border(
                         width = if (isSelected) 2.5.dp else 1.dp,
-                        color = if (isSelected) GhostSkinWhite else GunmetalGray,
+                        color = if (isSelected) blackoutStyle.textPrimaryColor else GunmetalGray,
                         shape = CircleShape
                     )
                     .clickable { onSelectHex(colorHex) },
@@ -819,7 +826,7 @@ private fun ColorSwatchRow(
                     Icon(
                         imageVector = Icons.Default.Check,
                         contentDescription = null,
-                        tint = if (colorHex.equals("#F5F5F5", true)) Color.Black else GhostSkinWhite,
+                        tint = if (colorHex.equals("#F5F5F5", true)) Color.Black else blackoutStyle.textPrimaryColor,
                         modifier = Modifier.size(16.dp)
                     )
                 }

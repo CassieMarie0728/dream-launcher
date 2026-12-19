@@ -59,6 +59,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @Composable
 fun RssReaderPanel(
@@ -72,6 +73,7 @@ fun RssReaderPanel(
     onSaveArticleToShelf: (title: String, source: String, url: String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     val sources = remember(rssFeedsRaw) { RssFeedParser.parseFeedSources(rssFeedsRaw) }
     var newFeedUrl by remember { mutableStateOf("") }
     var newFeedLabel by remember { mutableStateOf("") }
@@ -92,7 +94,7 @@ fun RssReaderPanel(
         ) {
             Text(
                 text = "${sources.size} FEED${if (sources.size == 1) "" else "S"} • ${articles.size} HEADLINES",
-                color = AftermathAsh,
+                color = blackoutStyle.textMutedColor,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -101,7 +103,7 @@ fun RssReaderPanel(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(CutCornerShape(6.dp))
-                        .background(Color(0xFF14171A))
+                        .background(blackoutStyle.surfaceColor)
                         .border(1.dp, GunmetalGray, CutCornerShape(6.dp))
                         .clickable { showAddForm = !showAddForm }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -109,7 +111,7 @@ fun RssReaderPanel(
                 ) {
                     Text(
                         text = if (showAddForm) "HIDE URL" else "+ FEED URL",
-                        color = GhostSkinWhite,
+                        color = blackoutStyle.textPrimaryColor,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -119,8 +121,8 @@ fun RssReaderPanel(
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .clip(CutCornerShape(6.dp))
-                        .background(BloodOathRed.copy(alpha = 0.25f))
-                        .border(1.dp, BloodOathRed, CutCornerShape(6.dp))
+                        .background(blackoutStyle.accentColor.copy(alpha = 0.25f))
+                        .border(1.dp, blackoutStyle.accentColor, CutCornerShape(6.dp))
                         .clickable(enabled = !isRefreshing && sources.isNotEmpty()) { onRefreshFeeds() }
                         .padding(horizontal = 10.dp, vertical = 6.dp)
                         .testTag("rss_refresh_button"),
@@ -129,7 +131,7 @@ fun RssReaderPanel(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (isRefreshing) {
                             CircularProgressIndicator(
-                                color = BloodOathRed,
+                                color = blackoutStyle.accentColor,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(12.dp)
                             )
@@ -137,12 +139,12 @@ fun RssReaderPanel(
                             Icon(
                                 imageVector = Icons.Default.Refresh,
                                 contentDescription = "Refresh Feeds",
-                                tint = GhostSkinWhite,
+                                tint = blackoutStyle.textPrimaryColor,
                                 modifier = Modifier.size(13.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("SYNC", color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("SYNC", color = blackoutStyle.textPrimaryColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -162,7 +164,7 @@ fun RssReaderPanel(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
-                            .background(DarkTitaniumSurface)
+                            .background(blackoutStyle.surfaceColor)
                             .border(1.dp, GunmetalGray.copy(alpha = 0.6f), CutCornerShape(6.dp))
                             .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -170,13 +172,13 @@ fun RssReaderPanel(
                         Icon(
                             imageVector = Icons.Default.RssFeed,
                             contentDescription = null,
-                            tint = BloodOathRed,
+                            tint = blackoutStyle.accentColor,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = src.label,
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
@@ -190,7 +192,7 @@ fun RssReaderPanel(
                             Icon(
                                 imageVector = Icons.Default.Close,
                                 contentDescription = "Remove ${src.label}",
-                                tint = AftermathAsh,
+                                tint = blackoutStyle.textMutedColor,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -201,9 +203,9 @@ fun RssReaderPanel(
 
         if (showAddForm) {
             Surface(
-                color = DarkTitaniumSurface,
+                color = blackoutStyle.surfaceColor,
                 shape = CutCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+                border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -212,12 +214,12 @@ fun RssReaderPanel(
                     OutlinedTextField(
                         value = newFeedUrl,
                         onValueChange = { newFeedUrl = it },
-                        placeholder = { Text("RSS or Atom URL (e.g., https://hnrss.org/frontpage)", color = AftermathAsh, fontSize = 11.sp) },
+                        placeholder = { Text("RSS or Atom URL (e.g., https://hnrss.org/frontpage)", color = blackoutStyle.textMutedColor, fontSize = 11.sp) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = GhostSkinWhite,
-                            unfocusedTextColor = GhostSkinWhite,
-                            focusedBorderColor = BloodOathRed,
+                            focusedTextColor = blackoutStyle.textPrimaryColor,
+                            unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                            focusedBorderColor = blackoutStyle.accentColor,
                             unfocusedBorderColor = GunmetalGray
                         ),
                         modifier = Modifier
@@ -228,12 +230,12 @@ fun RssReaderPanel(
                     OutlinedTextField(
                         value = newFeedLabel,
                         onValueChange = { newFeedLabel = it },
-                        placeholder = { Text("Optional source label (e.g., Hacker News)", color = AftermathAsh, fontSize = 11.sp) },
+                        placeholder = { Text("Optional source label (e.g., Hacker News)", color = blackoutStyle.textMutedColor, fontSize = 11.sp) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = GhostSkinWhite,
-                            unfocusedTextColor = GhostSkinWhite,
-                            focusedBorderColor = BloodOathRed,
+                            focusedTextColor = blackoutStyle.textPrimaryColor,
+                            unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                            focusedBorderColor = blackoutStyle.accentColor,
                             unfocusedBorderColor = GunmetalGray
                         ),
                         modifier = Modifier.fillMaxWidth()
@@ -272,7 +274,7 @@ fun RssReaderPanel(
                                     showAddForm = false
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                            colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                             shape = CutCornerShape(6.dp),
                             modifier = Modifier.testTag("rss_add_feed_button")
                         ) {
@@ -288,7 +290,7 @@ fun RssReaderPanel(
         if (!errorMessage.isNullOrBlank()) {
             Text(
                 text = errorMessage,
-                color = BloodOathRed,
+                color = blackoutStyle.accentColor,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
             )
@@ -332,7 +334,7 @@ fun RssReaderPanel(
             ) {
                 items(articles, key = { it.link }) { article ->
                     Surface(
-                        color = DarkTitaniumSurface,
+                        color = blackoutStyle.surfaceColor,
                         shape = CutCornerShape(10.dp),
                         border = androidx.compose.foundation.BorderStroke(1.dp, GunmetalGray.copy(alpha = 0.55f)),
                         modifier = Modifier
@@ -348,12 +350,12 @@ fun RssReaderPanel(
                                 Box(
                                     modifier = Modifier
                                         .clip(CutCornerShape(4.dp))
-                                        .background(BloodOathRed.copy(alpha = 0.22f))
+                                        .background(blackoutStyle.accentColor.copy(alpha = 0.22f))
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = article.source.uppercase(),
-                                        color = BloodOathRed,
+                                        color = blackoutStyle.accentColor,
                                         fontSize = 9.sp,
                                         fontWeight = FontWeight.Black,
                                         maxLines = 1,
@@ -367,7 +369,7 @@ fun RssReaderPanel(
                                         Icon(
                                             imageVector = Icons.Default.BookmarkAdd,
                                             contentDescription = "Save article to Shelf",
-                                            tint = AftermathAsh,
+                                            tint = blackoutStyle.textMutedColor,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -375,7 +377,7 @@ fun RssReaderPanel(
                                         Icon(
                                             imageVector = Icons.Default.OpenInNew,
                                             contentDescription = "Open article",
-                                            tint = GhostSkinWhite,
+                                            tint = blackoutStyle.textPrimaryColor,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -383,7 +385,7 @@ fun RssReaderPanel(
                             }
                             Text(
                                 text = article.title,
-                                color = GhostSkinWhite,
+                                color = blackoutStyle.textPrimaryColor,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 2,
@@ -393,7 +395,7 @@ fun RssReaderPanel(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = article.pubDate,
-                                    color = AftermathAsh.copy(alpha = 0.75f),
+                                    color = blackoutStyle.textMutedColor.copy(alpha = 0.78f),
                                     fontSize = 9.sp,
                                     maxLines = 1
                                 )

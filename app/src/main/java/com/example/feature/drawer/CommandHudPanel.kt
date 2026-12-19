@@ -55,6 +55,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @Composable
 fun CommandHudPanel(
@@ -69,6 +70,7 @@ fun CommandHudPanel(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val blackoutStyle = LocalBlackoutStyle.current
     val trimmed = searchQuery.trim()
     if (trimmed.isEmpty()) return
 
@@ -88,7 +90,7 @@ fun CommandHudPanel(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .clip(CutCornerShape(10.dp))
-            .background(DarkTitaniumSurface.copy(alpha = 0.94f))
+            .background(blackoutStyle.surfaceColor.copy(alpha = 0.94f))
             .border(1.dp, GunmetalGray.copy(alpha = 0.65f), CutCornerShape(10.dp))
             .padding(10.dp)
             .testTag("drawer_command_hud"),
@@ -101,8 +103,8 @@ fun CommandHudPanel(
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .clip(CutCornerShape(8.dp))
-                    .background(Color(0xFF1A0D0F))
-                    .border(1.dp, BloodOathRed, CutCornerShape(8.dp))
+                    .background(blackoutStyle.accentColor.copy(alpha = 0.12f))
+                    .border(1.dp, blackoutStyle.accentColor, CutCornerShape(8.dp))
                     .clickable {
                         if (isDirectUrl) {
                             onOpenUrl(instantResult.copyValue)
@@ -124,7 +126,7 @@ fun CommandHudPanel(
                     Icon(
                         imageVector = if (isDirectUrl) Icons.Default.Language else Icons.Default.Calculate,
                         contentDescription = null,
-                        tint = BloodOathRed,
+                        tint = blackoutStyle.accentColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
@@ -151,7 +153,7 @@ fun CommandHudPanel(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(CutCornerShape(4.dp))
-                        .background(BloodOathRed)
+                        .background(blackoutStyle.accentColor)
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Icon(
@@ -193,7 +195,7 @@ fun CommandHudPanel(
                         Icon(
                             imageVector = Icons.Default.Folder,
                             contentDescription = null,
-                            tint = BloodOathRed,
+                            tint = blackoutStyle.accentColor,
                             modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(5.dp))
@@ -233,7 +235,7 @@ fun CommandHudPanel(
                         Icon(
                             imageVector = Icons.Default.StickyNote2,
                             contentDescription = null,
-                            tint = BloodOathRed,
+                            tint = blackoutStyle.accentColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -270,7 +272,7 @@ fun CommandHudPanel(
                         Icon(
                             imageVector = Icons.Default.RssFeed,
                             contentDescription = null,
-                            tint = BloodOathRed,
+                            tint = blackoutStyle.accentColor,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -325,7 +327,7 @@ fun CommandHudPanel(
                             Icon(
                                 imageVector = Icons.Default.Search,
                                 contentDescription = null,
-                                tint = BloodOathRed,
+                                tint = blackoutStyle.accentColor,
                                 modifier = Modifier.size(12.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))

@@ -84,11 +84,11 @@ fun FolderIconItem(
     val shape = remember(folder.shapeStyle, folder.cornerRadiusDp) {
         getFolderShape(folder.shapeStyle, folder.cornerRadiusDp)
     }
-    val bgColor = remember(folder.backgroundColorHex, folder.bgOpacity) {
-        parseHexColor(folder.backgroundColorHex, DarkTitaniumSurface).copy(alpha = folder.bgOpacity)
+    val bgColor = remember(folder.backgroundColorHex, folder.bgOpacity, blackoutStyle.surfaceColor) {
+        parseHexColor(folder.backgroundColorHex, blackoutStyle.surfaceColor).copy(alpha = folder.bgOpacity)
     }
-    val accentColor = remember(folder.accentColorHex) {
-        parseHexColor(folder.accentColorHex, BloodOathRed)
+    val accentColor = remember(folder.accentColorHex, blackoutStyle.accentColor) {
+        parseHexColor(folder.accentColorHex, blackoutStyle.accentColor)
     }
     val coverMode = remember(folder.coverMode) { FolderCoverMode.fromId(folder.coverMode) }
 
@@ -306,13 +306,13 @@ fun FolderIconItem(
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .background(DarkTitaniumSurface.copy(alpha = 0.92f), RoundedCornerShape(4.dp))
+                        .background(blackoutStyle.surfaceColor.copy(alpha = 0.92f), RoundedCornerShape(4.dp))
                         .border(0.75.dp, accentColor.copy(alpha = 0.75f), RoundedCornerShape(4.dp))
                         .padding(horizontal = 3.dp, vertical = 1.dp)
                 ) {
                     Text(
                         text = "+$subFoldersCount",
-                        color = GhostSkinWhite,
+                        color = blackoutStyle.textPrimaryColor,
                         fontSize = 7.sp,
                         fontWeight = FontWeight.Black
                     )
@@ -326,14 +326,14 @@ fun FolderIconItem(
                         .align(lockAlign)
                         .size(15.dp)
                         .clip(CircleShape)
-                        .background(DarkTitaniumSurface.copy(alpha = 0.95f))
-                        .border(0.75.dp, BloodOathRed.copy(alpha = 0.9f), CircleShape),
+                        .background(blackoutStyle.surfaceColor.copy(alpha = 0.95f))
+                        .border(0.75.dp, blackoutStyle.accentColor.copy(alpha = 0.9f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "PIN Locked Folder",
-                        tint = BloodOathRed,
+                        tint = blackoutStyle.accentColor,
                         modifier = Modifier.size(9.dp)
                     )
                 }
@@ -347,7 +347,7 @@ fun FolderIconItem(
                     BadgePlacement.BOTTOM_END -> Alignment.BottomEnd
                     BadgePlacement.BOTTOM_START -> Alignment.BottomStart
                 }
-                val alertBadgeColor = parseHexColor(globalBadgeColorHex, BloodOathRed)
+                val alertBadgeColor = parseHexColor(globalBadgeColorHex, blackoutStyle.accentColor)
                 val showAlertDot = alertCount > 0 &&
                     (badgeMode == NotificationBadgeMode.DOT || folder.badgeStyle.equals("DOT", ignoreCase = true))
                 val showAlertCount = alertCount > 0 &&

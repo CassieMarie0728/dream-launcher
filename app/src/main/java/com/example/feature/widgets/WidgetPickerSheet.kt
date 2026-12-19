@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,6 +68,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @Composable
 fun WidgetPickerSheet(
@@ -76,6 +78,8 @@ fun WidgetPickerSheet(
     onPickAndroidWidget: (AppWidgetProviderInfo) -> Unit,
     onDismiss: () -> Unit
 ) {
+    BackHandler { onDismiss() }
+    val blackoutStyle = LocalBlackoutStyle.current
     val context = LocalContext.current
     val pm = context.packageManager
     val widgetManager = remember(context) {
@@ -109,9 +113,9 @@ fun WidgetPickerSheet(
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(540.dp)
@@ -132,18 +136,19 @@ fun WidgetPickerSheet(
                     Column {
                         Text(
                             text = "ADD WIDGET TO HOME",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
+                            fontFamily = blackoutStyle.titleFontFamily
                         )
                         Text(
                             text = "${allProviders.size} system & app widgets available",
-                            color = AftermathAsh,
+                            color = blackoutStyle.textMutedColor,
                             fontSize = 11.sp
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = AftermathAsh)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = blackoutStyle.textMutedColor)
                     }
                 }
 
@@ -152,16 +157,16 @@ fun WidgetPickerSheet(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search widgets or app names...", color = AftermathAsh, fontSize = 12.sp) },
-                    leadingIcon = { Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = BloodOathRed) },
+                    placeholder = { Text("Search widgets or app names...", color = blackoutStyle.textMutedColor, fontSize = 12.sp) },
+                    leadingIcon = { Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = blackoutStyle.accentColor) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray,
-                        focusedContainerColor = Color(0xFF0F1113),
-                        unfocusedContainerColor = Color(0xFF0F1113)
+                        focusedContainerColor = blackoutStyle.bgColor,
+                        unfocusedContainerColor = blackoutStyle.bgColor
                     ),
                     shape = CutCornerShape(8.dp),
                     modifier = Modifier
@@ -185,8 +190,8 @@ fun WidgetPickerSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(CutCornerShape(10.dp))
-                                    .background(Color(0xFF1A1112))
-                                    .border(1.dp, BloodOathRed, CutCornerShape(10.dp))
+                                    .background(blackoutStyle.accentColor.copy(alpha = 0.12f))
+                                    .border(1.dp, blackoutStyle.accentColor, CutCornerShape(10.dp))
                                     .clickable {
                                         onPickBuiltInClock()
                                         onDismiss()
@@ -198,13 +203,13 @@ fun WidgetPickerSheet(
                                     modifier = Modifier
                                         .size(44.dp)
                                         .clip(CutCornerShape(8.dp))
-                                        .background(BloodOathRed.copy(alpha = 0.25f)),
+                                        .background(blackoutStyle.accentColor.copy(alpha = 0.25f)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.AccessTime,
                                         contentDescription = null,
-                                        tint = BloodOathRed,
+                                        tint = blackoutStyle.accentColor,
                                         modifier = Modifier.size(24.dp)
                                     )
                                 }
@@ -212,13 +217,13 @@ fun WidgetPickerSheet(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Blackout Tactical Clock",
-                                        color = GhostSkinWhite,
+                                        color = blackoutStyle.textPrimaryColor,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "Built-in • Digital / Typewriter / Nixie / Minimal / Radar / Binary (5×2)",
-                                        color = AftermathAsh,
+                                        color = blackoutStyle.textMutedColor,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -245,8 +250,8 @@ fun WidgetPickerSheet(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(CutCornerShape(10.dp))
-                                        .background(Color(0xFF171214))
-                                        .border(1.dp, BloodOathRed.copy(alpha = 0.7f), CutCornerShape(10.dp))
+                                        .background(blackoutStyle.bgColor)
+                                        .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.65f), CutCornerShape(10.dp))
                                         .clickable {
                                             onPickDashboardCard(cardType)
                                             onDismiss()
@@ -259,13 +264,13 @@ fun WidgetPickerSheet(
                                         modifier = Modifier
                                             .size(44.dp)
                                             .clip(CutCornerShape(8.dp))
-                                            .background(BloodOathRed.copy(alpha = 0.2f)),
+                                            .background(blackoutStyle.accentColor.copy(alpha = 0.2f)),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = cardIcon,
                                             contentDescription = null,
-                                            tint = BloodOathRed,
+                                            tint = blackoutStyle.accentColor,
                                             modifier = Modifier.size(24.dp)
                                         )
                                     }
@@ -273,13 +278,13 @@ fun WidgetPickerSheet(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = cardType.title,
-                                            color = GhostSkinWhite,
+                                            color = blackoutStyle.textPrimaryColor,
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = "Dashboard Card • ${cardType.subtitle}",
-                                            color = AftermathAsh,
+                                            color = blackoutStyle.textMutedColor,
                                             fontSize = 11.sp
                                         )
                                     }

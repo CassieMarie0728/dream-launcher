@@ -1,6 +1,7 @@
 package com.example.feature.apps
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,6 +74,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 import com.example.ui.theme.parseHexColor
 import kotlinx.coroutines.launch
 
@@ -105,7 +107,10 @@ fun AppInspectorSheet(
     ) -> Unit,
     onDismiss: () -> Unit
 ) {
+    BackHandler { onDismiss() }
+
     val context = LocalContext.current
+    val blackoutStyle = LocalBlackoutStyle.current
     val scope = rememberCoroutineScope()
     val iconCache = remember(context) {
         (context.applicationContext as? LauncherApp)?.container?.iconCache
@@ -182,9 +187,9 @@ fun AppInspectorSheet(
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = false) {}
@@ -204,13 +209,14 @@ fun AppInspectorSheet(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "APP & MYSTERY INSPECTOR",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
+                            fontFamily = blackoutStyle.titleFontFamily,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Black
                         )
                         Text(
                             text = "Original: ${app.label} (${app.packageName})",
-                            color = AftermathAsh,
+                            color = blackoutStyle.textMutedColor,
                             fontSize = 10.sp
                         )
                         if (app.userSerial != 0L) {
@@ -243,7 +249,7 @@ fun AppInspectorSheet(
                             )
                         }
                         IconButton(onClick = onDismiss) {
-                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = AftermathAsh)
+                            Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = blackoutStyle.textMutedColor)
                         }
                     }
                 }
@@ -255,7 +261,7 @@ fun AppInspectorSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(CutCornerShape(10.dp))
-                        .background(Color(0xFF0F1113))
+                        .background(blackoutStyle.bgColor)
                         .border(1.dp, GunmetalGray.copy(alpha = 0.5f), CutCornerShape(10.dp))
                         .padding(12.dp)
                 ) {
@@ -271,13 +277,13 @@ fun AppInspectorSheet(
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("CUSTOM ICON OVERRIDE", color = GhostSkinWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text("CUSTOM ICON OVERRIDE", color = blackoutStyle.textPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             val activeIconDesc = when {
                                 !customIconUri.isNullOrBlank() -> "Custom gallery image active"
                                 !customPackIconSpec.isNullOrBlank() -> "Pack icon: ${customPackIconSpec!!.substringAfter("::")}"
                                 else -> "Using global pack or system icon"
                             }
-                            Text(activeIconDesc, color = AftermathAsh, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(activeIconDesc, color = blackoutStyle.textMutedColor, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Spacer(modifier = Modifier.height(6.dp))
                             Row(
                                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -289,7 +295,7 @@ fun AppInspectorSheet(
                                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                         )
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                                    colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                                     shape = CutCornerShape(6.dp)
                                 ) {
                                     Icon(imageVector = Icons.Default.Image, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -345,15 +351,15 @@ fun AppInspectorSheet(
                                         modifier = Modifier
                                             .minimumInteractiveComponentSize()
                                             .clip(CutCornerShape(6.dp))
-                                            .background(if (selected) BloodOathRed.copy(alpha = 0.28f) else DarkTitaniumSurface)
-                                            .border(1.dp, if (selected) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+                                            .background(if (selected) blackoutStyle.accentColor.copy(alpha = 0.28f) else blackoutStyle.surfaceColor)
+                                            .border(1.dp, if (selected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                                             .clickable { selectedPackPkg = pack.packageName }
                                             .padding(horizontal = 10.dp, vertical = 8.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
                                             text = pack.label,
-                                            color = if (selected) GhostSkinWhite else AftermathAsh,
+                                            color = if (selected) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -365,15 +371,15 @@ fun AppInspectorSheet(
                             OutlinedTextField(
                                 value = packSearchQuery,
                                 onValueChange = { packSearchQuery = it },
-                                placeholder = { Text("Filter icons in pack...", color = AftermathAsh.copy(alpha = 0.6f), fontSize = 11.sp) },
+                                placeholder = { Text("Filter icons in pack...", color = blackoutStyle.textMutedColor.copy(alpha = 0.6f), fontSize = 11.sp) },
                                 leadingIcon = {
-                                    Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = BloodOathRed, modifier = Modifier.size(16.dp))
+                                    Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = blackoutStyle.accentColor, modifier = Modifier.size(16.dp))
                                 },
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = GhostSkinWhite,
-                                    unfocusedTextColor = GhostSkinWhite,
-                                    focusedBorderColor = BloodOathRed,
+                                    focusedTextColor = blackoutStyle.textPrimaryColor,
+                                    unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                                    focusedBorderColor = blackoutStyle.accentColor,
                                     unfocusedBorderColor = GunmetalGray
                                 ),
                                 shape = CutCornerShape(8.dp),
@@ -411,8 +417,8 @@ fun AppInspectorSheet(
                                                 .minimumInteractiveComponentSize()
                                                 .size(44.dp)
                                                 .clip(CutCornerShape(6.dp))
-                                                .background(if (isPicked) BloodOathRed.copy(alpha = 0.25f) else Color.Transparent)
-                                                .border(1.dp, if (isPicked) BloodOathRed else GunmetalGray.copy(alpha = 0.35f), CutCornerShape(6.dp))
+                                                .background(if (isPicked) blackoutStyle.accentColor.copy(alpha = 0.25f) else Color.Transparent)
+                                                .border(1.dp, if (isPicked) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.35f), CutCornerShape(6.dp))
                                                 .clickable {
                                                     customPackIconSpec = spec
                                                     customIconUri = null
@@ -449,15 +455,15 @@ fun AppInspectorSheet(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
-                            .background(if (customBadgeColorHex == null) BloodOathRed.copy(alpha = 0.25f) else Color(0xFF0F1113))
-                            .border(1.dp, if (customBadgeColorHex == null) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+                            .background(if (customBadgeColorHex == null) blackoutStyle.accentColor.copy(alpha = 0.25f) else blackoutStyle.bgColor)
+                            .border(1.dp, if (customBadgeColorHex == null) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                             .clickable { customBadgeColorHex = null }
                             .padding(horizontal = 10.dp, vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "Global",
-                            color = if (customBadgeColorHex == null) GhostSkinWhite else AftermathAsh,
+                            color = if (customBadgeColorHex == null) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -469,10 +475,10 @@ fun AppInspectorSheet(
                                 .minimumInteractiveComponentSize()
                                 .size(32.dp)
                                 .clip(CircleShape)
-                                .background(parseHexColor(hex, BloodOathRed))
+                                .background(parseHexColor(hex, blackoutStyle.accentColor))
                                 .border(
                                     width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) GhostSkinWhite else GunmetalGray,
+                                    color = if (isSelected) blackoutStyle.textPrimaryColor else GunmetalGray,
                                     shape = CircleShape
                                 )
                                 .clickable { customBadgeColorHex = hex },
@@ -492,17 +498,17 @@ fun AppInspectorSheet(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Text("CUSTOM DISPLAY NAME (LEAVE BLANK FOR DEFAULT)", color = AftermathAsh, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("CUSTOM DISPLAY NAME (LEAVE BLANK FOR DEFAULT)", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = customLabel,
                     onValueChange = { customLabel = it },
-                    placeholder = { Text(app.label, color = AftermathAsh.copy(alpha = 0.6f)) },
+                    placeholder = { Text(app.label, color = blackoutStyle.textMutedColor.copy(alpha = 0.6f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -511,17 +517,17 @@ fun AppInspectorSheet(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("FILTER TAGS (COMMA SEPARATED)", color = AftermathAsh, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("FILTER TAGS (COMMA SEPARATED)", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = customTags,
                     onValueChange = { customTags = it },
-                    placeholder = { Text("e.g., daily, dev, work, travel...", color = AftermathAsh.copy(alpha = 0.6f)) },
+                    placeholder = { Text("e.g., daily, dev, work, travel...", color = blackoutStyle.textMutedColor.copy(alpha = 0.6f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -532,17 +538,17 @@ fun AppInspectorSheet(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("SEARCH ALIASES", color = AftermathAsh, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("SEARCH ALIASES", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = aliases,
                     onValueChange = { aliases = it },
-                    placeholder = { Text("e.g., ssh, shell, banking...", color = AftermathAsh.copy(alpha = 0.6f)) },
+                    placeholder = { Text("e.g., ssh, shell, banking...", color = blackoutStyle.textMutedColor.copy(alpha = 0.6f)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -551,16 +557,16 @@ fun AppInspectorSheet(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("MYSTERY APP NOTE (WHAT DOES IT DO?)", color = AftermathAsh, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("MYSTERY APP NOTE (WHAT DOES IT DO?)", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    placeholder = { Text("Personal reminder for why you kept this app...", color = AftermathAsh.copy(alpha = 0.6f)) },
+                    placeholder = { Text("Personal reminder for why you kept this app...", color = blackoutStyle.textMutedColor.copy(alpha = 0.6f)) },
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -575,16 +581,16 @@ fun AppInspectorSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("REQUIRE VAULT PIN TO LAUNCH", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                        Text("Prompts your Vault PIN before opening this app", color = AftermathAsh.copy(alpha = 0.65f), fontSize = 10.sp)
+                        Text("REQUIRE VAULT PIN TO LAUNCH", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("Prompts your Vault PIN before opening this app", color = blackoutStyle.textMutedColor.copy(alpha = 0.65f), fontSize = 10.sp)
                     }
                     Switch(
                         checked = isLocked,
                         onCheckedChange = { isLocked = it },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = GhostSkinWhite,
-                            checkedTrackColor = BloodOathRed,
-                            uncheckedThumbColor = AftermathAsh,
+                            checkedThumbColor = blackoutStyle.textPrimaryColor,
+                            checkedTrackColor = blackoutStyle.accentColor,
+                            uncheckedThumbColor = blackoutStyle.textMutedColor,
                             uncheckedTrackColor = GunmetalGray
                         )
                     )
@@ -598,16 +604,16 @@ fun AppInspectorSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("OPEN IN FLOATING WINDOW BY DEFAULT", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text("Requests Android/One UI freeform pop-up window bounds", color = AftermathAsh.copy(alpha = 0.65f), fontSize = 10.sp)
+                            Text("OPEN IN FLOATING WINDOW BY DEFAULT", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Requests Android/One UI freeform pop-up window bounds", color = blackoutStyle.textMutedColor.copy(alpha = 0.65f), fontSize = 10.sp)
                         }
                         Switch(
                             checked = preferFreeform,
                             onCheckedChange = { preferFreeform = it },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = GhostSkinWhite,
-                                checkedTrackColor = BloodOathRed,
-                                uncheckedThumbColor = AftermathAsh,
+                                checkedThumbColor = blackoutStyle.textPrimaryColor,
+                                checkedTrackColor = blackoutStyle.accentColor,
+                                uncheckedThumbColor = blackoutStyle.textMutedColor,
                                 uncheckedTrackColor = GunmetalGray
                             )
                         )
@@ -624,7 +630,7 @@ fun AppInspectorSheet(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
-                        Text("Cancel", color = AftermathAsh)
+                        Text("Cancel", color = blackoutStyle.textMutedColor)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -643,7 +649,7 @@ fun AppInspectorSheet(
                             )
                             onDismiss()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                         shape = CutCornerShape(8.dp),
                         modifier = Modifier.testTag("inspector_save_button")
                     ) {

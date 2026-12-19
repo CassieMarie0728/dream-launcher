@@ -378,7 +378,7 @@ fun AppDrawerScreen(
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = null,
-                            tint = BloodOathRed
+                            tint = blackoutStyle.accentColor
                         )
                     },
                     trailingIcon = {
@@ -387,19 +387,19 @@ fun AppDrawerScreen(
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Clear search",
-                                    tint = AftermathAsh
+                                    tint = blackoutStyle.textMutedColor
                                 )
                             }
                         }
                     },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray.copy(alpha = 0.6f),
-                        focusedContainerColor = DarkTitaniumSurface,
-                        unfocusedContainerColor = DarkTitaniumSurface.copy(alpha = 0.8f)
+                        focusedContainerColor = blackoutStyle.surfaceColor,
+                        unfocusedContainerColor = blackoutStyle.surfaceColor.copy(alpha = 0.8f)
                     ),
                     shape = CutCornerShape(8.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -446,7 +446,7 @@ fun AppDrawerScreen(
                     Icon(
                         imageVector = Icons.Default.Language,
                         contentDescription = "Add Web Link",
-                        tint = BloodOathRed
+                        tint = blackoutStyle.accentColor
                     )
                 }
             }
@@ -457,7 +457,7 @@ fun AppDrawerScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .clip(CutCornerShape(8.dp))
-                    .background(DarkTitaniumSurface)
+                    .background(blackoutStyle.surfaceColor)
                     .border(1.dp, GunmetalGray.copy(alpha = 0.5f), CutCornerShape(8.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -502,8 +502,8 @@ fun AppDrawerScreen(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(CutCornerShape(6.dp))
-                                    .background(BloodOathRed.copy(alpha = 0.2f))
-                                    .border(1.dp, BloodOathRed, CutCornerShape(6.dp))
+                                    .background(blackoutStyle.accentColor.copy(alpha = 0.2f))
+                                    .border(1.dp, blackoutStyle.accentColor, CutCornerShape(6.dp))
                                     .clickable { showSuggestionsDialog = true }
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                                     .testTag("drawer_suggest_button"),
@@ -513,13 +513,13 @@ fun AppDrawerScreen(
                                     Icon(
                                         imageVector = Icons.Default.AutoAwesome,
                                         contentDescription = null,
-                                        tint = BloodOathRed,
+                                        tint = blackoutStyle.accentColor,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
                                         text = "SUGGEST",
-                                        color = GhostSkinWhite,
+                                        color = blackoutStyle.textPrimaryColor,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Black
                                     )
@@ -533,6 +533,7 @@ fun AppDrawerScreen(
                         DrawerFilterChip(
                             label = mode.label,
                             isSelected = isSelected,
+                            accentColor = blackoutStyle.accentColor,
                             onClick = { onUpdateSortMode(mode.id) },
                             modifier = Modifier.testTag("drawer_sort_${mode.id.lowercase()}")
                         )
@@ -565,6 +566,7 @@ fun AppDrawerScreen(
                         DrawerFilterChip(
                             label = "#$tag",
                             isSelected = selected,
+                            accentColor = blackoutStyle.accentColor,
                             onClick = {
                                 selectedTagFilter = if (selected) null else tag
                             }
@@ -581,15 +583,15 @@ fun AppDrawerScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                             .clip(CutCornerShape(8.dp))
-                            .background(Color(0xFF1E1213))
-                            .border(1.dp, BloodOathRed.copy(alpha = 0.7f), CutCornerShape(8.dp))
+                            .background(blackoutStyle.accentColor.copy(alpha = 0.14f))
+                            .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.7f), CutCornerShape(8.dp))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = lastUndoAction.summary,
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 11.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -600,7 +602,7 @@ fun AppDrawerScreen(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clip(CutCornerShape(4.dp))
-                                    .background(BloodOathRed)
+                                    .background(blackoutStyle.accentColor)
                                     .clickable(onClick = onUndo)
                                     .padding(horizontal = 10.dp, vertical = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -682,8 +684,8 @@ fun AppDrawerScreen(
                                 .fillMaxWidth()
                                 .height(94.dp)
                                 .clip(CutCornerShape(12.dp))
-                                .background(DarkTitaniumSurface.copy(alpha = 0.5f))
-                                .border(1.dp, BloodOathRed.copy(alpha = 0.4f), CutCornerShape(12.dp))
+                                .background(blackoutStyle.surfaceColor.copy(alpha = 0.5f))
+                                .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.45f), CutCornerShape(12.dp))
                                 .clickable { showFolderPickerDialog = true },
                             contentAlignment = Alignment.Center
                         ) {
@@ -691,7 +693,7 @@ fun AppDrawerScreen(
                                 Icon(
                                     imageVector = Icons.Default.CreateNewFolder,
                                     contentDescription = "New Folder",
-                                    tint = BloodOathRed,
+                                    tint = blackoutStyle.accentColor,
                                     modifier = Modifier.size(28.dp)
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
@@ -790,12 +792,12 @@ fun AppDrawerScreen(
                                         .height(if (gridConfig.showDrawerLabels) 88.dp else 68.dp)
                                         .clip(RoundedCornerShape(8.dp))
                                         .background(
-                                            if (isSelected) BloodOathRed.copy(alpha = 0.25f)
+                                            if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.25f)
                                             else Color.Transparent
                                         )
                                         .border(
                                             width = if (isSelected) 1.5.dp else 0.dp,
-                                            color = if (isSelected) BloodOathRed else Color.Transparent,
+                                            color = if (isSelected) blackoutStyle.accentColor else Color.Transparent,
                                             shape = RoundedCornerShape(8.dp)
                                         )
                                 ) {
@@ -832,7 +834,7 @@ fun AppDrawerScreen(
                                                 .align(Alignment.TopEnd)
                                                 .padding(4.dp)
                                                 .size(18.dp)
-                                                .background(BloodOathRed, CircleShape),
+                                                .background(blackoutStyle.accentColor, CircleShape),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
@@ -857,7 +859,7 @@ fun AppDrawerScreen(
                                 .fillMaxHeight()
                                 .width(22.dp)
                                 .clip(CutCornerShape(6.dp))
-                                .background(DarkTitaniumSurface.copy(alpha = 0.7f)),
+                                .background(blackoutStyle.surfaceColor.copy(alpha = 0.75f)),
                             verticalArrangement = Arrangement.SpaceEvenly,
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
@@ -896,9 +898,9 @@ fun AppDrawerScreen(
             }
 
             Surface(
-                color = DarkTitaniumSurface,
+                color = blackoutStyle.surfaceColor,
                 shape = CutCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+                border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
@@ -1006,7 +1008,7 @@ fun AppDrawerScreen(
 
                         Button(
                             onClick = { showFolderPickerDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                            colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                             shape = CutCornerShape(8.dp),
                             modifier = Modifier.testTag("bulk_move_button")
                         ) {
@@ -1058,15 +1060,16 @@ fun AppDrawerScreen(
 private fun DrawerFilterChip(
     label: String,
     isSelected: Boolean,
-    accentColor: Color = BloodOathRed,
+    accentColor: Color = LocalBlackoutStyle.current.accentColor,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(CutCornerShape(6.dp))
-            .background(if (isSelected) accentColor.copy(alpha = 0.25f) else DarkTitaniumSurface)
+            .background(if (isSelected) accentColor.copy(alpha = 0.25f) else blackoutStyle.surfaceColor)
             .border(
                 width = 1.dp,
                 color = if (isSelected) accentColor else GunmetalGray.copy(alpha = 0.55f),
@@ -1078,7 +1081,7 @@ private fun DrawerFilterChip(
     ) {
         Text(
             text = label,
-            color = if (isSelected) GhostSkinWhite else AftermathAsh,
+            color = if (isSelected) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
             fontSize = 10.sp,
             fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium,
             maxLines = 1,
@@ -1117,9 +1120,10 @@ fun DrawerAppListRow(
         if (loaded != null) bitmap = loaded
     }
 
+    val blackoutStyle = LocalBlackoutStyle.current
     val displayLabel = app.customLabel ?: app.label
-    val resolvedBadgeColor = remember(app.customBadgeColorHex, globalBadgeColorHex) {
-        parseHexColor(app.customBadgeColorHex ?: globalBadgeColorHex, BloodOathRed)
+    val resolvedBadgeColor = remember(app.customBadgeColorHex, globalBadgeColorHex, blackoutStyle.accentColor) {
+        parseHexColor(app.customBadgeColorHex ?: globalBadgeColorHex, blackoutStyle.accentColor)
     }
 
     Row(
@@ -1127,12 +1131,12 @@ fun DrawerAppListRow(
             .fillMaxWidth()
             .clip(CutCornerShape(8.dp))
             .background(
-                if (isSelected) BloodOathRed.copy(alpha = 0.25f)
-                else DarkTitaniumSurface.copy(alpha = 0.7f)
+                if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.25f)
+                else blackoutStyle.surfaceColor.copy(alpha = 0.72f)
             )
             .border(
                 width = 1.dp,
-                color = if (isSelected) BloodOathRed else GunmetalGray.copy(alpha = 0.4f),
+                color = if (isSelected) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.4f),
                 shape = CutCornerShape(8.dp)
             )
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -1169,7 +1173,6 @@ fun DrawerAppListRow(
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                 }
-                val blackoutStyle = LocalBlackoutStyle.current
                 Text(
                     text = displayLabel,
                     color = blackoutStyle.labelColor,
@@ -1210,11 +1213,11 @@ fun DrawerAppListRow(
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier
-                            .background(BloodOathRed.copy(alpha = 0.25f), CutCornerShape(4.dp))
-                            .border(1.dp, BloodOathRed.copy(alpha = 0.7f), CutCornerShape(4.dp))
+                            .background(blackoutStyle.accentColor.copy(alpha = 0.25f), CutCornerShape(4.dp))
+                            .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.7f), CutCornerShape(4.dp))
                             .padding(horizontal = 5.dp, vertical = 1.dp)
                     ) {
-                        Text("WEB", color = BloodOathRed, fontSize = 8.sp, fontWeight = FontWeight.Black)
+                        Text("WEB", color = blackoutStyle.accentColor, fontSize = 8.sp, fontWeight = FontWeight.Black)
                     }
                 }
             }
@@ -1227,7 +1230,7 @@ fun DrawerAppListRow(
                     Icon(
                         imageVector = Icons.Default.Folder,
                         contentDescription = null,
-                        tint = BloodOathRed,
+                        tint = blackoutStyle.accentColor,
                         modifier = Modifier.size(12.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -1268,7 +1271,7 @@ fun DrawerAppListRow(
             if (!app.notes.isNullOrBlank()) {
                 Text(
                     text = app.notes,
-                    color = BloodOathRed.copy(alpha = 0.9f),
+                    color = blackoutStyle.accentColor.copy(alpha = 0.9f),
                     fontSize = 10.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -1281,7 +1284,7 @@ fun DrawerAppListRow(
             Box(
                 modifier = Modifier
                     .size(20.dp)
-                    .background(BloodOathRed, CircleShape),
+                    .background(blackoutStyle.accentColor, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
@@ -1302,16 +1305,17 @@ private fun DrawerTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Box(
         modifier = modifier
             .clip(CutCornerShape(6.dp))
             .background(
-                if (isSelected) BloodOathRed.copy(alpha = 0.25f)
+                if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.25f)
                 else Color.Transparent
             )
             .border(
                 width = if (isSelected) 1.dp else 0.dp,
-                color = if (isSelected) BloodOathRed else Color.Transparent,
+                color = if (isSelected) blackoutStyle.accentColor else Color.Transparent,
                 shape = CutCornerShape(6.dp)
             )
             .clickable(onClick = onClick)
@@ -1320,7 +1324,7 @@ private fun DrawerTabButton(
     ) {
         Text(
             text = title,
-            color = if (isSelected) GhostSkinWhite else AftermathAsh,
+            color = if (isSelected) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
             fontSize = 11.sp,
             fontWeight = if (isSelected) FontWeight.Black else FontWeight.Medium,
             maxLines = 1,
@@ -1337,6 +1341,7 @@ fun FolderPickerModal(
     onCreateNewFolder: (folderName: String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     var newFolderName by remember { mutableStateOf("") }
     var destinationFilter by remember { mutableStateOf("") }
     var isCreatingNew by remember { mutableStateOf(folders.isEmpty()) }
@@ -1354,9 +1359,9 @@ fun FolderPickerModal(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth(0.9f)
                 .clickable(enabled = false) {}
@@ -1383,9 +1388,9 @@ fun FolderPickerModal(
                         placeholder = { Text("Enter folder name...", color = AftermathAsh) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = GhostSkinWhite,
-                            unfocusedTextColor = GhostSkinWhite,
-                            focusedBorderColor = BloodOathRed,
+                            focusedTextColor = blackoutStyle.textPrimaryColor,
+                            unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                            focusedBorderColor = blackoutStyle.accentColor,
                             unfocusedBorderColor = GunmetalGray
                         ),
                         shape = CutCornerShape(8.dp),
@@ -1415,7 +1420,7 @@ fun FolderPickerModal(
                                     onCreateNewFolder(newFolderName.trim())
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                            colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                             shape = CutCornerShape(8.dp)
                         ) {
                             Text("CREATE & MOVE")
@@ -1426,12 +1431,12 @@ fun FolderPickerModal(
                         OutlinedTextField(
                             value = destinationFilter,
                             onValueChange = { destinationFilter = it },
-                            placeholder = { Text("Filter destination folders...", color = AftermathAsh, fontSize = 12.sp) },
+                            placeholder = { Text("Filter destination folders...", color = blackoutStyle.textMutedColor, fontSize = 12.sp) },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = GhostSkinWhite,
-                                unfocusedTextColor = GhostSkinWhite,
-                                focusedBorderColor = BloodOathRed,
+                                focusedTextColor = blackoutStyle.textPrimaryColor,
+                                unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                                focusedBorderColor = blackoutStyle.accentColor,
                                 unfocusedBorderColor = GunmetalGray
                             ),
                             shape = CutCornerShape(8.dp),
@@ -1453,7 +1458,7 @@ fun FolderPickerModal(
                                     .fillMaxWidth()
                                     .padding(vertical = 4.dp)
                                     .clip(CutCornerShape(8.dp))
-                                    .background(Color(0xFF0F1113))
+                                    .background(blackoutStyle.bgColor)
                                     .border(1.dp, GunmetalGray.copy(alpha = 0.5f), CutCornerShape(8.dp))
                                     .clickable { onSelectFolder(folder.folderId) }
                                     .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -1462,7 +1467,7 @@ fun FolderPickerModal(
                                 Icon(
                                     imageVector = Icons.Default.Folder,
                                     contentDescription = null,
-                                    tint = BloodOathRed,
+                                    tint = blackoutStyle.accentColor,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))

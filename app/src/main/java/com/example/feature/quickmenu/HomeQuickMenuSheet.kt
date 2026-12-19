@@ -52,6 +52,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @Composable
 fun HomeQuickMenuSheet(
@@ -71,6 +72,8 @@ fun HomeQuickMenuSheet(
     onDismiss: () -> Unit,
     onOpenWorkspaceProfiles: () -> Unit = {}
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
+    val accent = blackoutStyle.accentColor
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -80,9 +83,9 @@ fun HomeQuickMenuSheet(
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, accent),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = false) {}
@@ -102,14 +105,15 @@ fun HomeQuickMenuSheet(
                     Column {
                         Text(
                             text = "CHAOS COMMAND QUICK MENU",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Black,
+                            fontFamily = blackoutStyle.titleFontFamily,
                             letterSpacing = 1.sp
                         )
                         Text(
                             text = if (isLayoutLocked) "Home layout is LOCKED" else "Tactical workspace configuration",
-                            color = if (isLayoutLocked) BloodOathRed else AftermathAsh,
+                            color = if (isLayoutLocked) accent else blackoutStyle.textMutedColor,
                             fontSize = 11.sp
                         )
                     }
@@ -124,7 +128,7 @@ fun HomeQuickMenuSheet(
                     icon = if (isLayoutLocked) Icons.Default.Lock else Icons.Default.LockOpen,
                     title = if (isLayoutLocked) "Unlock Home Layout" else "Lock Home Layout",
                     subtitle = if (isLayoutLocked) "Allow removing or placing Home items" else "Prevent accidental Home page changes",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onToggleLayoutLocked()
                         onDismiss()
@@ -135,7 +139,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.OpenWith,
                     title = if (isRearrangeMode) "Exit Rearrange Mode" else "Rearrange Home Grid",
                     subtitle = if (isLayoutLocked) "Unlocks layout and lets you drag & swap items" else "Drag icons, folders, and widgets on the grid",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onToggleRearrangeMode()
                         onDismiss()
@@ -146,7 +150,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.Bookmarks,
                     title = "Open Home Shelf",
                     subtitle = "Notes, rabbit holes, and Android Share links",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onOpenShelf()
                         onDismiss()
@@ -157,7 +161,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.Language,
                     title = "Add Website Shortcut",
                     subtitle = "Create named URL shortcut on Home or Folder",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onAddWebLink()
                         onDismiss()
@@ -168,7 +172,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.AccessTime,
                     title = "Add Android Widget / Clock",
                     subtitle = "Bind system & app widgets or add Blackout Clock",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onAddWidgetClock()
                         onDismiss()
@@ -179,7 +183,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.Layers,
                     title = "Manage Home Pages",
                     subtitle = "Add, reorder, set default landing, or delete",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onManagePages()
                         onDismiss()
@@ -190,7 +194,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.Folder,
                     title = "Folder Library & Eviction",
                     subtitle = "Manage custom folders & evict from Unsorted",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onOpenFolders()
                         onDismiss()
@@ -201,7 +205,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.VisibilityOff,
                     title = "Hidden Vault",
                     subtitle = "Concealed apps & stealth PIN lock",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onOpenHiddenVault()
                         onDismiss()
@@ -212,7 +216,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.Style,
                     title = "Workspace Profiles",
                     subtitle = "Save & 1-tap switch complete Home, Theme & Folder setups",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onOpenWorkspaceProfiles()
                         onDismiss()
@@ -223,7 +227,7 @@ fun HomeQuickMenuSheet(
                     icon = Icons.Default.Palette,
                     title = "Theme, Grid & Backups",
                     subtitle = "Presets, Grid/List drawer, JSON export & restore",
-                    accentColor = BloodOathRed,
+                    accentColor = accent,
                     onClick = {
                         onOpenSettings()
                         onDismiss()

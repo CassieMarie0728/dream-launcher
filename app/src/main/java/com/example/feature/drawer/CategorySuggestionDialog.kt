@@ -1,5 +1,6 @@
 package com.example.feature.drawer
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +54,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -62,6 +64,9 @@ fun CategorySuggestionDialog(
     onApplySuggestions: (Map<String, List<String>>) -> Unit,
     onDismiss: () -> Unit
 ) {
+    BackHandler { onDismiss() }
+
+    val blackoutStyle = LocalBlackoutStyle.current
     val existingNamesLower = remember(existingFolders) {
         existingFolders.map { it.name.trim().lowercase() }.toSet()
     }
@@ -85,9 +90,9 @@ fun CategorySuggestionDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .navigationBarsPadding()
@@ -103,26 +108,27 @@ fun CategorySuggestionDialog(
                         Icon(
                             imageVector = Icons.Default.AutoAwesome,
                             contentDescription = null,
-                            tint = BloodOathRed,
+                            tint = blackoutStyle.accentColor,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Column {
                             Text(
                                 text = "REVIEWABLE FOLDER SUGGESTIONS",
-                                color = GhostSkinWhite,
+                                color = blackoutStyle.textPrimaryColor,
+                                fontFamily = blackoutStyle.titleFontFamily,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
                                 text = "Nothing moves automatically — tap items to approve or skip.",
-                                color = AftermathAsh,
+                                color = blackoutStyle.textMutedColor,
                                 fontSize = 10.sp
                             )
                         }
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = AftermathAsh)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = blackoutStyle.textMutedColor)
                     }
                 }
 
@@ -137,7 +143,7 @@ fun CategorySuggestionDialog(
                     ) {
                         Text(
                             text = "No obvious unsorted category matches found.",
-                            color = AftermathAsh,
+                            color = blackoutStyle.textMutedColor,
                             fontSize = 12.sp
                         )
                     }
@@ -157,10 +163,10 @@ fun CategorySuggestionDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(CutCornerShape(10.dp))
-                                    .background(Color(0xFF0F1113))
+                                    .background(blackoutStyle.bgColor)
                                     .border(
                                         1.dp,
-                                        if (selectedKeys.isNotEmpty()) BloodOathRed.copy(alpha = 0.65f) else GunmetalGray.copy(alpha = 0.45f),
+                                        if (selectedKeys.isNotEmpty()) blackoutStyle.accentColor.copy(alpha = 0.65f) else GunmetalGray.copy(alpha = 0.45f),
                                         CutCornerShape(10.dp)
                                     )
                                     .padding(12.dp)
@@ -185,13 +191,13 @@ fun CategorySuggestionDialog(
                                         Icon(
                                             imageVector = Icons.Default.Folder,
                                             contentDescription = null,
-                                            tint = if (selectedKeys.isNotEmpty()) BloodOathRed else AftermathAsh,
+                                            tint = if (selectedKeys.isNotEmpty()) blackoutStyle.accentColor else blackoutStyle.textMutedColor,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
                                             text = "${group.categoryName} (${selectedKeys.size}/${group.apps.size})",
-                                            color = GhostSkinWhite,
+                                            color = blackoutStyle.textPrimaryColor,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -201,12 +207,12 @@ fun CategorySuggestionDialog(
                                     Box(
                                         modifier = Modifier
                                             .clip(CutCornerShape(4.dp))
-                                            .background(if (matchesExisting) Color(0xFF1A2A1E) else BloodOathRed.copy(alpha = 0.2f))
+                                            .background(if (matchesExisting) Color(0xFF1A2A1E) else blackoutStyle.accentColor.copy(alpha = 0.2f))
                                             .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = if (matchesExisting) "EXISTING" else "NEW FOLDER",
-                                            color = if (matchesExisting) Color(0xFF81C784) else BloodOathRed,
+                                            color = if (matchesExisting) Color(0xFF81C784) else blackoutStyle.accentColor,
                                             fontSize = 9.sp,
                                             fontWeight = FontWeight.Black
                                         )
@@ -225,10 +231,10 @@ fun CategorySuggestionDialog(
                                             modifier = Modifier
                                                 .minimumInteractiveComponentSize()
                                                 .clip(CutCornerShape(6.dp))
-                                                .background(if (isChecked) BloodOathRed.copy(alpha = 0.25f) else DarkTitaniumSurface)
+                                                .background(if (isChecked) blackoutStyle.accentColor.copy(alpha = 0.25f) else blackoutStyle.surfaceColor)
                                                 .border(
                                                     1.dp,
-                                                    if (isChecked) BloodOathRed else GunmetalGray.copy(alpha = 0.5f),
+                                                    if (isChecked) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.5f),
                                                     CutCornerShape(6.dp)
                                                 )
                                                 .clickable {
@@ -246,14 +252,14 @@ fun CategorySuggestionDialog(
                                                 Icon(
                                                     imageVector = Icons.Default.Check,
                                                     contentDescription = null,
-                                                    tint = BloodOathRed,
+                                                    tint = blackoutStyle.accentColor,
                                                     modifier = Modifier.size(12.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                             }
                                             Text(
                                                 text = app.customLabel ?: app.label,
-                                                color = if (isChecked) GhostSkinWhite else AftermathAsh,
+                                                color = if (isChecked) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
                                                 fontSize = 11.sp,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -277,7 +283,7 @@ fun CategorySuggestionDialog(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
-                        Text("Cancel", color = AftermathAsh)
+                        Text("Cancel", color = blackoutStyle.textMutedColor)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -289,7 +295,7 @@ fun CategorySuggestionDialog(
                             onApplySuggestions(approved)
                             onDismiss()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                         shape = CutCornerShape(8.dp),
                         modifier = Modifier.testTag("apply_suggestions_button")
                     ) {

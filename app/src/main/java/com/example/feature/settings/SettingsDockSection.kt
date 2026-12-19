@@ -95,7 +95,7 @@ internal fun SettingsDockSection(
 
                 if (grid.showDockSearchBar) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("DOCK SEARCH POSITION", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("DOCK SEARCH POSITION", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -108,20 +108,20 @@ internal fun SettingsDockSection(
                                     .weight(1f)
                                     .minimumInteractiveComponentSize()
                                     .clip(CutCornerShape(6.dp))
-                                    .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                                    .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
                                     .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                                     .clickable { onUpdateGrid(grid.copy(dockSearchPosition = pos)) }
                                     .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(label, color = GhostSkinWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(label, color = blackoutStyle.textPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Text("DOCK BACKGROUND TINT", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("DOCK BACKGROUND TINT", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -133,13 +133,13 @@ internal fun SettingsDockSection(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
-                            .background(if (isDefaultTint) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                            .background(if (isDefaultTint) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
                             .border(1.dp, if (isDefaultTint) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                             .clickable { onUpdateGrid(grid.copy(dockBgColorHex = null)) }
                             .padding(horizontal = 10.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("Theme", color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("Theme", color = blackoutStyle.textPrimaryColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
 
                     listOf("#0B0F0F", "#1A1C1E", "#2A0E10", "#101B26", "#2A2B2E").forEach { hex ->
@@ -149,10 +149,10 @@ internal fun SettingsDockSection(
                                 .minimumInteractiveComponentSize()
                                 .size(28.dp)
                                 .clip(CircleShape)
-                                .background(parseHexColor(hex, BloodOathRed))
+                                .background(parseHexColor(hex, blackoutStyle.accentColor))
                                 .border(
                                     width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) GhostSkinWhite else GunmetalGray,
+                                    color = if (isSelected) blackoutStyle.textPrimaryColor else GunmetalGray,
                                     shape = CircleShape
                                 )
                                 .clickable { onUpdateGrid(grid.copy(dockBgColorHex = hex)) },
@@ -162,7 +162,7 @@ internal fun SettingsDockSection(
                                 Icon(
                                     imageVector = Icons.Default.Check,
                                     contentDescription = "Selected dock tint $hex",
-                                    tint = GhostSkinWhite,
+                                    tint = blackoutStyle.textPrimaryColor,
                                     modifier = Modifier.size(13.dp)
                                 )
                             }

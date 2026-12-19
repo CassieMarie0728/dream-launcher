@@ -84,13 +84,13 @@ internal fun SettingsDrawerAndBadgesSection(
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
-                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
                             .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                             .clickable { onUpdateGrid(grid.copy(drawerViewMode = mode)) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(label, color = GhostSkinWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(label, color = blackoutStyle.textPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -116,7 +116,7 @@ internal fun SettingsDrawerAndBadgesSection(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
-            Text("DEFAULT DRAWER SORT", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("DEFAULT DRAWER SORT", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -129,13 +129,13 @@ internal fun SettingsDrawerAndBadgesSection(
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
-                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
                             .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                             .clickable { onUpdateGrid(grid.copy(drawerSortMode = sortMode.id)) }
                             .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(sortMode.label, color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(sortMode.label, color = blackoutStyle.textPrimaryColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -180,7 +180,7 @@ internal fun SettingsDrawerAndBadgesSection(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (isNotificationAccessEnabled) "LIVE NOTIFICATION ACCESS ON" else "ENABLE LIVE NOTIFICATION BADGES",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Black
                         )
@@ -191,7 +191,7 @@ internal fun SettingsDrawerAndBadgesSection(
                         } else {
                             "Tap to grant Android Notification Access for real-time app badges"
                         },
-                        color = AftermathAsh,
+                        color = blackoutStyle.textMutedColor,
                         fontSize = 10.sp
                     )
                 }
@@ -205,7 +205,7 @@ internal fun SettingsDrawerAndBadgesSection(
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-            Text("BADGE DISPLAY STYLE", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("BADGE DISPLAY STYLE", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             NotificationBadgeMode.entries.forEach { mode ->
                 IconPackChoiceRow(
@@ -217,7 +217,7 @@ internal fun SettingsDrawerAndBadgesSection(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Text("BADGE CORNER PLACEMENT", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("BADGE CORNER PLACEMENT", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -230,7 +230,7 @@ internal fun SettingsDrawerAndBadgesSection(
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
-                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
                             .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                             .clickable { onUpdateGrid(grid.copy(badgePlacement = placement.id)) }
                             .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -238,7 +238,7 @@ internal fun SettingsDrawerAndBadgesSection(
                     ) {
                         Text(
                             text = placement.label,
-                            color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                            color = if (isSelected) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -247,7 +247,7 @@ internal fun SettingsDrawerAndBadgesSection(
             }
 
             Spacer(modifier = Modifier.height(10.dp))
-            Text("GLOBAL BADGE COLOR", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("GLOBAL BADGE COLOR", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -270,10 +270,10 @@ internal fun SettingsDrawerAndBadgesSection(
                             .minimumInteractiveComponentSize()
                             .size(30.dp)
                             .clip(CircleShape)
-                            .background(parseHexColor(hex, BloodOathRed))
+                            .background(parseHexColor(hex, blackoutStyle.accentColor))
                             .border(
                                 width = if (isSelected) 2.5.dp else 1.dp,
-                                color = if (isSelected) GhostSkinWhite else GunmetalGray,
+                                color = if (isSelected) blackoutStyle.textPrimaryColor else GunmetalGray,
                                 shape = CircleShape
                             )
                             .clickable { onUpdateGrid(grid.copy(badgeColorHex = hex)) },
@@ -283,7 +283,7 @@ internal fun SettingsDrawerAndBadgesSection(
                             Icon(
                                 imageVector = Icons.Default.Check,
                                 contentDescription = "Selected badge color",
-                                tint = if (hex.equals("#F5F5F5", true)) Color.Black else GhostSkinWhite,
+                                tint = if (hex.equals("#F5F5F5", true)) Color.Black else blackoutStyle.textPrimaryColor,
                                 modifier = Modifier.size(14.dp)
                             )
                         }
@@ -369,7 +369,7 @@ internal fun SettingsHomeGridSection(
     SectionHeader(title = "CLOCK & MOTION STUDIO", isTerminal = isTerminal)
     SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text("BUILT-IN CLOCK FACE", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("BUILT-IN CLOCK FACE", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             ClockStyle.entries.chunked(3).forEach { rowStyles ->
                 Row(
@@ -385,7 +385,7 @@ internal fun SettingsHomeGridSection(
                                 .weight(1f)
                                 .minimumInteractiveComponentSize()
                                 .clip(CutCornerShape(6.dp))
-                                .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                                .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
                                 .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                                 .clickable { onUpdateGrid(grid.copy(clockWidgetStyle = style.id)) }
                                 .padding(vertical = 8.dp, horizontal = 4.dp)
@@ -394,7 +394,7 @@ internal fun SettingsHomeGridSection(
                         ) {
                             Text(
                                 text = style.label,
-                                color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                                color = if (isSelected) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -409,7 +409,7 @@ internal fun SettingsHomeGridSection(
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            Text("HOME PAGE TRANSITION", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("HOME PAGE TRANSITION", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -422,7 +422,7 @@ internal fun SettingsHomeGridSection(
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
-                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
+                            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
                             .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                             .clickable { onUpdateGrid(grid.copy(pageTransitionStyle = transition.id)) }
                             .padding(vertical = 8.dp, horizontal = 4.dp)
@@ -431,7 +431,7 @@ internal fun SettingsHomeGridSection(
                     ) {
                         Text(
                             text = transition.label,
-                            color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                            color = if (isSelected) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -521,13 +521,13 @@ internal fun SettingsGesturesAndVaultSection(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "$hiddenAppsCount hidden app(s) • ${if (hasVaultPin) "PIN Locked" else "No PIN Set"}",
-                        color = GhostSkinWhite,
+                        color = blackoutStyle.textPrimaryColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "Concealed apps are hidden from Drawer, Folders, Dock & Home",
-                        color = AftermathAsh,
+                        color = blackoutStyle.textMutedColor,
                         fontSize = 10.sp
                     )
                 }
@@ -574,13 +574,13 @@ internal fun SettingsBackupAndEngineSection(
         Column(modifier = Modifier.padding(14.dp)) {
             Text(
                 text = "Export folders, assignments, notes, aliases, web links, home pages, shelf notes, custom palette colors, and font settings as JSON.",
-                color = AftermathAsh,
+                color = blackoutStyle.textMutedColor,
                 fontSize = 11.sp,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
             Button(
                 onClick = onOpenWorkspaceProfiles,
-                colors = ButtonDefaults.buttonColors(containerColor = DarkTitaniumSurface),
+                colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.surfaceColor),
                 border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor.copy(alpha = 0.7f)),
                 shape = CutCornerShape(6.dp),
                 modifier = Modifier
@@ -597,7 +597,7 @@ internal fun SettingsBackupAndEngineSection(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "SAVED WORKSPACE PROFILES ($savedProfilesCount)",
-                    color = GhostSkinWhite,
+                    color = blackoutStyle.textPrimaryColor,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold
                 )
@@ -642,18 +642,18 @@ internal fun SettingsBackupAndEngineSection(
     SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Total Entries & Links:", color = AftermathAsh, fontSize = 12.sp)
-                Text("$totalAppsCount items", color = GhostSkinWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Total Entries & Links:", color = blackoutStyle.textMutedColor, fontSize = 12.sp)
+                Text("$totalAppsCount items", color = blackoutStyle.textPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(modifier = Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Unsorted Inbox:", color = AftermathAsh, fontSize = 12.sp)
+                Text("Unsorted Inbox:", color = blackoutStyle.textMutedColor, fontSize = 12.sp)
                 Text("$unsortedAppsCount backlog", color = blackoutStyle.accentColor, fontSize = 12.sp, fontWeight = FontWeight.Black)
             }
             Spacer(modifier = Modifier.height(4.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Filed into Folders:", color = AftermathAsh, fontSize = 12.sp)
-                Text("${totalAppsCount - unsortedAppsCount} sorted in $foldersCount folders", color = GhostSkinWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("Filed into Folders:", color = blackoutStyle.textMutedColor, fontSize = 12.sp)
+                Text("${totalAppsCount - unsortedAppsCount} sorted in $foldersCount folders", color = blackoutStyle.textPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
 
             Spacer(modifier = Modifier.height(14.dp))
@@ -682,23 +682,23 @@ internal fun SettingsBackupAndEngineSection(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onRescanApps,
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkTitaniumSurface),
+                    colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.surfaceColor),
                     border = androidx.compose.foundation.BorderStroke(1.dp, GunmetalGray),
                     shape = CutCornerShape(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = GhostSkinWhite)
+                    Icon(imageVector = Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(14.dp), tint = blackoutStyle.textPrimaryColor)
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("RESCAN APPS", color = GhostSkinWhite, fontSize = 10.sp)
+                    Text("RESCAN APPS", color = blackoutStyle.textPrimaryColor, fontSize = 10.sp)
                 }
                 Button(
                     onClick = onClearIconCache,
-                    colors = ButtonDefaults.buttonColors(containerColor = DarkTitaniumSurface),
+                    colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.surfaceColor),
                     border = androidx.compose.foundation.BorderStroke(1.dp, GunmetalGray),
                     shape = CutCornerShape(6.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("CLEAR ICON CACHE", color = GhostSkinWhite, fontSize = 10.sp)
+                    Text("CLEAR ICON CACHE", color = blackoutStyle.textPrimaryColor, fontSize = 10.sp)
                 }
             }
         }

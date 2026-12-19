@@ -1,5 +1,6 @@
 package com.example.feature.apps
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +52,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @Composable
 fun SwipeUpActionPickerDialog(
@@ -60,6 +62,9 @@ fun SwipeUpActionPickerDialog(
     onSelectTarget: (targetKey: String?) -> Unit,
     onDismiss: () -> Unit
 ) {
+    BackHandler { onDismiss() }
+
+    val blackoutStyle = LocalBlackoutStyle.current
     var query by remember { mutableStateOf("") }
 
     val filteredApps = remember(allApps, query) {
@@ -84,9 +89,9 @@ fun SwipeUpActionPickerDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .clickable(enabled = false) {}
@@ -99,19 +104,20 @@ fun SwipeUpActionPickerDialog(
                     Icon(
                         imageVector = Icons.Default.SwipeUp,
                         contentDescription = null,
-                        tint = BloodOathRed,
+                        tint = blackoutStyle.accentColor,
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
                         text = "SWIPE-UP ACTION",
-                        color = GhostSkinWhite,
+                        color = blackoutStyle.textPrimaryColor,
+                        fontFamily = blackoutStyle.titleFontFamily,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black
                     )
                 }
                 Text(
                     text = "Swipe up on \"$itemTitle\" on Home to launch:",
-                    color = AftermathAsh,
+                    color = blackoutStyle.textMutedColor,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
                 )
@@ -122,7 +128,7 @@ fun SwipeUpActionPickerDialog(
                     placeholder = {
                         Text(
                             "Search apps or web links...",
-                            color = AftermathAsh.copy(alpha = 0.6f),
+                            color = blackoutStyle.textMutedColor.copy(alpha = 0.6f),
                             fontSize = 12.sp
                         )
                     },
@@ -132,16 +138,16 @@ fun SwipeUpActionPickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.Clear,
                                     contentDescription = "Clear search",
-                                    tint = AftermathAsh
+                                    tint = blackoutStyle.textMutedColor
                                 )
                             }
                         }
                     },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -178,10 +184,10 @@ fun SwipeUpActionPickerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(CutCornerShape(8.dp))
-                                    .background(if (isSelected) BloodOathRed.copy(alpha = 0.25f) else Color(0xFF0F1113))
+                                    .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.25f) else blackoutStyle.bgColor)
                                     .border(
                                         1.dp,
-                                        if (isSelected) BloodOathRed else GunmetalGray.copy(alpha = 0.5f),
+                                        if (isSelected) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.5f),
                                         CutCornerShape(8.dp)
                                     )
                                     .clickable {
@@ -194,20 +200,20 @@ fun SwipeUpActionPickerDialog(
                                 Icon(
                                     imageVector = Icons.Default.FolderOpen,
                                     contentDescription = null,
-                                    tint = BloodOathRed,
+                                    tint = blackoutStyle.accentColor,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Launch First App in Folder",
-                                        color = GhostSkinWhite,
+                                        color = blackoutStyle.textPrimaryColor,
                                         fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "Tap opens folder overlay; swipe up launches top app",
-                                        color = AftermathAsh,
+                                        color = blackoutStyle.textMutedColor,
                                         fontSize = 10.sp
                                     )
                                 }
@@ -215,7 +221,7 @@ fun SwipeUpActionPickerDialog(
                                     Icon(
                                         imageVector = Icons.Default.Check,
                                         contentDescription = "Selected",
-                                        tint = BloodOathRed,
+                                        tint = blackoutStyle.accentColor,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -264,14 +270,15 @@ private fun SwipeTargetRow(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(CutCornerShape(8.dp))
-            .background(if (isSelected) BloodOathRed.copy(alpha = 0.25f) else Color(0xFF0F1113))
+            .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.25f) else blackoutStyle.bgColor)
             .border(
                 1.dp,
-                if (isSelected) BloodOathRed else GunmetalGray.copy(alpha = 0.5f),
+                if (isSelected) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.5f),
                 CutCornerShape(8.dp)
             )
             .clickable(onClick = onClick)
@@ -281,7 +288,7 @@ private fun SwipeTargetRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                color = GhostSkinWhite,
+                color = blackoutStyle.textPrimaryColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -289,7 +296,7 @@ private fun SwipeTargetRow(
             )
             Text(
                 text = subtitle,
-                color = AftermathAsh,
+                color = blackoutStyle.textMutedColor,
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -300,7 +307,7 @@ private fun SwipeTargetRow(
             Icon(
                 imageVector = Icons.Default.Check,
                 contentDescription = "Selected",
-                tint = BloodOathRed,
+                tint = blackoutStyle.accentColor,
                 modifier = Modifier.size(18.dp)
             )
         }

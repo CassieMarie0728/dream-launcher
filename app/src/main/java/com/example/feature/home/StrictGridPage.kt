@@ -62,9 +62,8 @@ import com.example.feature.home.widgets.ShelfFeedDashboardCard
 import com.example.feature.home.widgets.TelemetryDashboardCard
 import com.example.feature.home.widgets.WidgetHostCell
 import com.example.ui.FocusTimerState
-import com.example.ui.theme.BloodOathRed
-import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -118,6 +117,7 @@ fun StrictGridPage(
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    val blackoutStyle = LocalBlackoutStyle.current
     val canDragItems = isRearrangeMode && !config.isLayoutLocked
     val activeBadgeMode = remember(config.badgeMode) { NotificationBadgeMode.fromName(config.badgeMode) }
     val activeBadgePlacement = remember(config.badgePlacement) { BadgePlacement.fromId(config.badgePlacement) }
@@ -265,8 +265,8 @@ fun StrictGridPage(
             val validDrop = canPlaceDirect || canSwap
             val highlightColor = when {
                 canSwap -> Color(0xFF4CAF50)
-                canPlaceDirect -> GhostSkinWhite
-                else -> BloodOathRed
+                canPlaceDirect -> blackoutStyle.textPrimaryColor
+                else -> blackoutStyle.accentColor
             }
 
             val previewX = config.horizontalPaddingDp.dp + (cellWidth + config.cellGapDp.dp) * targetCol
@@ -321,7 +321,7 @@ fun StrictGridPage(
                             Modifier
                                 .border(
                                     width = if (isDraggingThis) 1.5.dp else 1.dp,
-                                    color = if (isDraggingThis) GhostSkinWhite else BloodOathRed.copy(alpha = 0.5f),
+                                    color = if (isDraggingThis) blackoutStyle.textPrimaryColor else blackoutStyle.accentColor.copy(alpha = 0.5f),
                                     shape = CutCornerShape(8.dp)
                                 )
                                 .pointerInput(item.itemId, items, config.rows, config.columns) {
@@ -538,7 +538,7 @@ fun StrictGridPage(
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowUp,
                         contentDescription = null,
-                        tint = BloodOathRed.copy(alpha = 0.85f),
+                        tint = blackoutStyle.accentColor.copy(alpha = 0.85f),
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = 1.dp)

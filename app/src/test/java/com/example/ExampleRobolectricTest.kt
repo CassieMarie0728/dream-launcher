@@ -1256,4 +1256,89 @@ class ExampleRobolectricTest {
     ProfileSnapshotsManager.deleteProfile(context, savedMeta.id)
     assertEquals(0, ProfileSnapshotsManager.listProfiles(context).size)
   }
+
+  @Test
+  fun `verify shelf item edit archive restore and active isolation`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = AppsSyncRepository(
+      context = context,
+      appDao = db.appDao(),
+      folderDao = db.folderDao(),
+      folderMemberDao = db.folderMemberDao(),
+      homeDao = db.homeDao(),
+      shelfDao = db.shelfDao()
+    )
+
+    repo.addShelfItem(title = "Shader Links", content = "Initial draft", url = "https://shadertoy.com", pinned = true)
+    val activeInitial = repo.shelfItems.first()
+    assertEquals(1, activeInitial.size)
+    val created = activeInitial.first()
+    assertEquals("Shader Links", created.title)
+    assertTrue(created.isPinned)
+
+    // Edit note inline
+    repo.updateShelfItem(created, title = "Raymarch Notes", content = "SDF blending math", url = "https://iquilezles.org")
+    val edited = repo.shelfItems.first().first()
+    assertEquals("Raymarch Notes", edited.title)
+    assertEquals("SDF blending math", edited.content)
+    assertEquals("https://iquilezles.org", edited.url)
+    assertTrue(edited.isPinned)
+
+    // Archive hides it from active shelf and reveals it in archive flow
+    repo.archiveShelfItem(edited.shelfId)
+    assertEquals(0, repo.shelfItems.first().size)
+    val archived = repo.archivedShelfItems.first()
+    assertEquals(1, archived.size)
+    assertEquals(edited.shelfId, archived.first().shelfId)
+
+    // Restore brings it back to active shelf
+    repo.unarchiveShelfItem(edited.shelfId)
+    assertEquals(0, repo.archivedShelfItems.first().size)
+    assertEquals(1, repo.shelfItems.first().size)
+    assertEquals("Raymarch Notes", repo.shelfItems.first().first().title)
+
+    // Delete removes permanently
+    repo.deleteShelfItem(edited.shelfId)
+    assertEquals(0, repo.shelfItems.first().size)
+    assertEquals(0, repo.archivedShelfItems.first().size)
+  }
+
+  @Test
+  fun `verify home page rename blank fallback length clamp and backup round trip`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = AppsSyncRepository(
+      context = context,
+      appDao = db.appDao(),
+      folderDao = db.folderDao(),
+      folderMemberDao = db.folderMemberDao(),
+      homeDao = db.homeDao(),
+      shelfDao = db.shelfDao()
+    )
+
+    val pageId = repo.addPage("Initial")
+    repo.renamePage(pageId, "  Work Ops  ")
+    assertEquals("Work Ops", repo.homePages.first().first { it.pageId == pageId }.label)
+
+    // Blank name falls back cleanly to Page N
+    repo.renamePage(pageId, "   ")
+    assertEquals("Page 1", repo.homePages.first().first { it.pageId == pageId }.label)
+
+    // Long name clamps to 24 characters
+    repo.renamePage(pageId, "Command Center Tactical Dashboard Extended")
+    val clamped = repo.homePages.first().first { it.pageId == pageId }.label
+    assertEquals(24, clamped?.length)
+
+    // Backup preserves custom page label
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = repo.homePages.first(),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = GridConfig(),
+      themePresetId = "amber_terminal"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    assertEquals(clamped, parsed.pages.first { it.pageId == pageId }.label)
+  }
 }

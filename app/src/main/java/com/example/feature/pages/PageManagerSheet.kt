@@ -1,5 +1,6 @@
 package com.example.feature.pages
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -31,6 +33,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,15 +48,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
-import com.example.ui.theme.AftermathAsh
-import com.example.ui.theme.BloodOathRed
-import com.example.ui.theme.DarkTitaniumSurface
-import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @Composable
 fun PageManagerSheet(
@@ -61,12 +63,24 @@ fun PageManagerSheet(
     currentPageIndex: Int,
     onSelectPage: (Int) -> Unit,
     onAddPage: () -> Unit,
+    onRenamePage: (pageId: String, newLabel: String) -> Unit = { _, _ -> },
     onMovePage: (pageId: String, delta: Int) -> Unit,
     onSetDefaultLanding: (pageId: String) -> Unit,
     onDeletePage: (pageId: String, migrateItemsToPage0: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     var pendingDeletePage by remember { mutableStateOf<HomePageEntity?>(null) }
+    var editingLabelPage by remember { mutableStateOf<HomePageEntity?>(null) }
+    var draftLabel by remember { mutableStateOf("") }
+
+    BackHandler {
+        when {
+            editingLabelPage != null -> editingLabelPage = null
+            pendingDeletePage != null -> pendingDeletePage = null
+            else -> onDismiss()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -77,9 +91,9 @@ fun PageManagerSheet(
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = false) {}
@@ -95,21 +109,22 @@ fun PageManagerSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "HOME PAGE MANAGER",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
+                            fontFamily = blackoutStyle.titleFontFamily
                         )
                         Text(
-                            text = "${pages.size} pages • Reorder, set default landing, or delete",
-                            color = AftermathAsh,
+                            text = "${pages.size} pages • Rename, reorder, set landing, or delete",
+                            color = blackoutStyle.textMutedColor,
                             fontSize = 11.sp
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = AftermathAsh)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = blackoutStyle.textMutedColor)
                     }
                 }
 
@@ -122,23 +137,25 @@ fun PageManagerSheet(
                     itemsIndexed(pages, key = { _, p -> p.pageId }) { index, page ->
                         val pageItems = items.filter { it.pageId == page.pageId }
                         val isCurrent = index == currentPageIndex
+                        val displayTitle = page.label?.takeIf { it.isNotBlank() } ?: "PAGE ${index + 1}"
 
                         Box(
                             modifier = Modifier
-                                .width(148.dp)
-                                .height(210.dp)
+                                .width(172.dp)
+                                .height(228.dp)
                                 .clip(CutCornerShape(12.dp))
-                                .background(Color(0xFF0F1113))
+                                .background(blackoutStyle.bgColor)
                                 .border(
                                     width = if (isCurrent) 2.dp else 1.dp,
-                                    color = if (isCurrent) BloodOathRed else GunmetalGray.copy(alpha = 0.6f),
+                                    color = if (isCurrent) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.6f),
                                     shape = CutCornerShape(12.dp)
                                 )
                                 .clickable {
                                     onSelectPage(index)
                                     onDismiss()
                                 }
-                                .padding(10.dp)
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("page_card_${page.pageId}")
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxSize(),
@@ -150,21 +167,26 @@ fun PageManagerSheet(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "PAGE ${index + 1}",
-                                        color = if (isCurrent) BloodOathRed else GhostSkinWhite,
+                                        text = displayTitle.uppercase(),
+                                        color = if (isCurrent) blackoutStyle.accentColor else blackoutStyle.textPrimaryColor,
                                         fontSize = 11.sp,
-                                        fontWeight = FontWeight.Black
+                                        fontWeight = FontWeight.Black,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .padding(start = 4.dp)
                                     )
 
                                     IconButton(
                                         onClick = { onSetDefaultLanding(page.pageId) },
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.testTag("page_default_button_${page.pageId}")
                                     ) {
                                         Icon(
                                             imageVector = if (page.isDefaultLanding) Icons.Default.Star else Icons.Default.StarBorder,
                                             contentDescription = "Set Default Landing",
-                                            tint = if (page.isDefaultLanding) BloodOathRed else AftermathAsh,
-                                            modifier = Modifier.size(16.dp)
+                                            tint = if (page.isDefaultLanding) blackoutStyle.accentColor else blackoutStyle.textMutedColor,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
@@ -172,10 +194,10 @@ fun PageManagerSheet(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(94.dp)
+                                        .height(92.dp)
                                         .clip(CutCornerShape(6.dp))
-                                        .background(Color(0xFF16181B))
-                                        .border(1.dp, GunmetalGray.copy(alpha = 0.3f), CutCornerShape(6.dp))
+                                        .background(blackoutStyle.surfaceColor.copy(alpha = 0.8f))
+                                        .border(1.dp, GunmetalGray.copy(alpha = 0.35f), CutCornerShape(6.dp))
                                         .padding(6.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -184,64 +206,69 @@ fun PageManagerSheet(
                                             Icon(
                                                 imageVector = Icons.Default.Home,
                                                 contentDescription = null,
-                                                tint = BloodOathRed,
-                                                modifier = Modifier.size(16.dp)
+                                                tint = blackoutStyle.accentColor,
+                                                modifier = Modifier.size(18.dp)
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                         }
                                         Text(
-                                            text = "${pageItems.size} placed",
-                                            color = AftermathAsh,
+                                            text = "Slot ${index + 1} • ${pageItems.size} placed",
+                                            color = blackoutStyle.textMutedColor,
                                             fontSize = 10.sp
                                         )
                                     }
                                 }
 
-                                // Reorder & Delete controls
+                                // Reorder, Rename & Delete controls with full 48.dp touch targets
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = {
+                                                draftLabel = page.label?.takeIf { it.isNotBlank() } ?: "Page ${index + 1}"
+                                                editingLabelPage = page
+                                            },
+                                            modifier = Modifier.testTag("page_rename_button_${page.pageId}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Edit,
+                                                contentDescription = "Rename Page",
+                                                tint = blackoutStyle.textMutedColor,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                         if (index > 0) {
-                                            IconButton(
-                                                onClick = { onMovePage(page.pageId, -1) },
-                                                modifier = Modifier.size(28.dp)
-                                            ) {
+                                            IconButton(onClick = { onMovePage(page.pageId, -1) }) {
                                                 Icon(
                                                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                                     contentDescription = "Move Left",
-                                                    tint = GhostSkinWhite,
-                                                    modifier = Modifier.size(15.dp)
+                                                    tint = blackoutStyle.textPrimaryColor,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                         }
                                         if (index < pages.size - 1) {
-                                            IconButton(
-                                                onClick = { onMovePage(page.pageId, 1) },
-                                                modifier = Modifier.size(28.dp)
-                                            ) {
+                                            IconButton(onClick = { onMovePage(page.pageId, 1) }) {
                                                 Icon(
                                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                                     contentDescription = "Move Right",
-                                                    tint = GhostSkinWhite,
-                                                    modifier = Modifier.size(15.dp)
+                                                    tint = blackoutStyle.textPrimaryColor,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                         }
                                     }
 
                                     if (pages.size > 1) {
-                                        IconButton(
-                                            onClick = { pendingDeletePage = page },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
+                                        IconButton(onClick = { pendingDeletePage = page }) {
                                             Icon(
                                                 imageVector = Icons.Default.Delete,
                                                 contentDescription = "Delete Page",
-                                                tint = BloodOathRed.copy(alpha = 0.85f),
-                                                modifier = Modifier.size(16.dp)
+                                                tint = blackoutStyle.accentColor.copy(alpha = 0.85f),
+                                                modifier = Modifier.size(17.dp)
                                             )
                                         }
                                     }
@@ -253,25 +280,26 @@ fun PageManagerSheet(
                     item {
                         Box(
                             modifier = Modifier
-                                .width(110.dp)
-                                .height(210.dp)
+                                .width(114.dp)
+                                .height(228.dp)
                                 .clip(CutCornerShape(12.dp))
-                                .background(DarkTitaniumSurface.copy(alpha = 0.6f))
-                                .border(1.dp, BloodOathRed.copy(alpha = 0.5f), CutCornerShape(12.dp))
-                                .clickable(onClick = onAddPage),
+                                .background(blackoutStyle.surfaceColor.copy(alpha = 0.6f))
+                                .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.5f), CutCornerShape(12.dp))
+                                .clickable(onClick = onAddPage)
+                                .testTag("add_home_page_button"),
                             contentAlignment = Alignment.Center
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Icon(
                                     imageVector = Icons.Default.Add,
                                     contentDescription = "Add Page",
-                                    tint = BloodOathRed,
+                                    tint = blackoutStyle.accentColor,
                                     modifier = Modifier.size(32.dp)
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = "+ ADD PAGE",
-                                    color = GhostSkinWhite,
+                                    color = blackoutStyle.textPrimaryColor,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -281,6 +309,77 @@ fun PageManagerSheet(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+
+        // Rename Page dialog
+        if (editingLabelPage != null) {
+            val target = editingLabelPage!!
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .clickable { editingLabelPage = null },
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    color = blackoutStyle.surfaceColor,
+                    shape = CutCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
+                    modifier = Modifier
+                        .fillMaxWidth(0.88f)
+                        .clickable(enabled = false) {}
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(
+                            text = "RENAME HOME PAGE",
+                            color = blackoutStyle.textPrimaryColor,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Black,
+                            fontFamily = blackoutStyle.titleFontFamily
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = draftLabel,
+                            onValueChange = { if (it.length <= 24) draftLabel = it },
+                            placeholder = { Text("e.g., HUD, Work, Media...", color = blackoutStyle.textMutedColor) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = blackoutStyle.textPrimaryColor,
+                                unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                                focusedBorderColor = blackoutStyle.accentColor,
+                                unfocusedBorderColor = GunmetalGray
+                            ),
+                            shape = CutCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("page_rename_input")
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                        ) {
+                            Button(
+                                onClick = { editingLabelPage = null },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
+                            ) {
+                                Text("Cancel", color = blackoutStyle.textMutedColor)
+                            }
+                            Button(
+                                onClick = {
+                                    onRenamePage(target.pageId, draftLabel)
+                                    editingLabelPage = null
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
+                                shape = CutCornerShape(8.dp),
+                                modifier = Modifier.testTag("page_rename_save_button")
+                            ) {
+                                Text("SAVE NAME", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -296,9 +395,9 @@ fun PageManagerSheet(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    color = DarkTitaniumSurface,
+                    color = blackoutStyle.surfaceColor,
                     shape = CutCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
                     modifier = Modifier
                         .fillMaxWidth(0.88f)
                         .clickable(enabled = false) {}
@@ -306,14 +405,15 @@ fun PageManagerSheet(
                     Column(modifier = Modifier.padding(20.dp)) {
                         Text(
                             text = "DELETE PAGE?",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 15.sp,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
+                            fontFamily = blackoutStyle.titleFontFamily
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "This page has $count placed item(s). Apps and folders are never uninstalled or deleted from your library when removing a page.",
-                            color = AftermathAsh,
+                            color = blackoutStyle.textMutedColor,
                             fontSize = 12.sp
                         )
                         Spacer(modifier = Modifier.height(16.dp))
@@ -324,7 +424,7 @@ fun PageManagerSheet(
                                     onDeletePage(target.pageId, true)
                                     pendingDeletePage = null
                                 },
-                                colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                                colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                                 shape = CutCornerShape(8.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -351,7 +451,7 @@ fun PageManagerSheet(
                             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text("Cancel", color = AftermathAsh)
+                            Text("Cancel", color = blackoutStyle.textMutedColor)
                         }
                     }
                 }

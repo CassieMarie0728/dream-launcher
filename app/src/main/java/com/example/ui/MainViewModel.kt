@@ -130,6 +130,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val shelfItems: StateFlow<List<ShelfItemEntity>> = repo.shelfItems
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val archivedShelfItems: StateFlow<List<ShelfItemEntity>> = repo.archivedShelfItems
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val totalAppsCount: StateFlow<Int> = db.appDao().observeTotalAppsCount()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
@@ -524,6 +527,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateShelfItem(item: ShelfItemEntity, title: String, content: String, url: String?) {
+        viewModelScope.launch {
+            repo.updateShelfItem(item, title, content, url)
+        }
+    }
+
     fun toggleShelfPin(item: ShelfItemEntity) {
         viewModelScope.launch {
             repo.toggleShelfPin(item)
@@ -533,6 +542,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun archiveShelfItem(shelfId: String) {
         viewModelScope.launch {
             repo.archiveShelfItem(shelfId)
+        }
+    }
+
+    fun unarchiveShelfItem(shelfId: String) {
+        viewModelScope.launch {
+            repo.unarchiveShelfItem(shelfId)
         }
     }
 
@@ -549,6 +564,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addHomePage(label: String? = null) {
         viewModelScope.launch {
             repo.addPage(label)
+        }
+    }
+
+    fun renameHomePage(pageId: String, label: String) {
+        viewModelScope.launch {
+            repo.renamePage(pageId, label)
         }
     }
 

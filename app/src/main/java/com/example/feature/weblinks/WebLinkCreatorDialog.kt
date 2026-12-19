@@ -1,5 +1,6 @@
 package com.example.feature.weblinks
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +40,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.local.FolderEntity
-import com.example.ui.theme.AftermathAsh
-import com.example.ui.theme.BloodOathRed
-import com.example.ui.theme.DarkTitaniumSurface
-import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @Composable
 fun WebLinkCreatorDialog(
@@ -52,6 +51,8 @@ fun WebLinkCreatorDialog(
     onCreateWebLink: (title: String, url: String, folderId: String?, pinToCurrentHome: Boolean) -> Unit,
     onDismiss: () -> Unit
 ) {
+    BackHandler { onDismiss() }
+    val blackoutStyle = LocalBlackoutStyle.current
     var title by remember { mutableStateOf(initialTitle) }
     var url by remember { mutableStateOf(initialUrl) }
     var selectedFolderId by remember { mutableStateOf<String?>(null) }
@@ -66,9 +67,9 @@ fun WebLinkCreatorDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .clickable(enabled = false) {}
@@ -76,28 +77,29 @@ fun WebLinkCreatorDialog(
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = "ADD WEBSITE SHORTCUT",
-                    color = GhostSkinWhite,
+                    color = blackoutStyle.textPrimaryColor,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Black,
+                    fontFamily = blackoutStyle.titleFontFamily
                 )
                 Text(
                     text = "Create a named web link that lives cleanly on Home pages or inside folders.",
-                    color = AftermathAsh,
+                    color = blackoutStyle.textMutedColor,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
                 )
 
-                Text("DISPLAY TITLE", color = AftermathAsh, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("DISPLAY TITLE", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    placeholder = { Text("e.g., Obsidian Publish / Bandcamp", color = AftermathAsh) },
+                    placeholder = { Text("e.g., Obsidian Publish / Bandcamp", color = blackoutStyle.textMutedColor) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -106,17 +108,17 @@ fun WebLinkCreatorDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("URL", color = AftermathAsh, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("URL", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
-                    placeholder = { Text("https://...", color = AftermathAsh) },
+                    placeholder = { Text("https://...", color = blackoutStyle.textMutedColor) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -125,20 +127,22 @@ fun WebLinkCreatorDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Text("DESTINATION FOLDER (OPTIONAL)", color = AftermathAsh, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text("DESTINATION FOLDER (OPTIONAL)", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     item {
                         val isUnsorted = selectedFolderId == null
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(CutCornerShape(6.dp))
-                                .background(if (isUnsorted) BloodOathRed.copy(alpha = 0.3f) else Color(0xFF0F1113))
-                                .border(1.dp, if (isUnsorted) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+                                .background(if (isUnsorted) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
+                                .border(1.dp, if (isUnsorted) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                                 .clickable { selectedFolderId = null }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text("Unsorted", color = GhostSkinWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Unsorted", color = blackoutStyle.textPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 
@@ -146,13 +150,15 @@ fun WebLinkCreatorDialog(
                         val isSelected = selectedFolderId == folder.folderId
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(CutCornerShape(6.dp))
-                                .background(if (isSelected) BloodOathRed.copy(alpha = 0.3f) else Color(0xFF0F1113))
-                                .border(1.dp, if (isSelected) BloodOathRed else GunmetalGray, CutCornerShape(6.dp))
+                                .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else blackoutStyle.bgColor)
+                                .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray, CutCornerShape(6.dp))
                                 .clickable { selectedFolderId = folder.folderId }
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(folder.name, color = GhostSkinWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(folder.name, color = blackoutStyle.textPrimaryColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -164,14 +170,14 @@ fun WebLinkCreatorDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("ALSO PLACE ON CURRENT HOME PAGE", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("ALSO PLACE ON CURRENT HOME PAGE", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     Switch(
                         checked = pinToHome,
                         onCheckedChange = { pinToHome = it },
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = GhostSkinWhite,
-                            checkedTrackColor = BloodOathRed,
-                            uncheckedThumbColor = AftermathAsh,
+                            checkedThumbColor = blackoutStyle.textPrimaryColor,
+                            checkedTrackColor = blackoutStyle.accentColor,
+                            uncheckedThumbColor = blackoutStyle.textMutedColor,
                             uncheckedTrackColor = GunmetalGray
                         )
                     )
@@ -187,7 +193,7 @@ fun WebLinkCreatorDialog(
                         onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
-                        Text("Cancel", color = AftermathAsh)
+                        Text("Cancel", color = blackoutStyle.textMutedColor)
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
@@ -197,7 +203,7 @@ fun WebLinkCreatorDialog(
                                 onDismiss()
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                         shape = CutCornerShape(8.dp)
                     ) {
                         Text("CREATE SHORTCUT", fontWeight = FontWeight.Bold)

@@ -111,8 +111,8 @@ fun AppIconItem(
     val profileAlignment = remember(badgePlacement) {
         if (badgePlacement == BadgePlacement.BOTTOM_END) Alignment.BottomStart else Alignment.BottomEnd
     }
-    val badgeColor = remember(app.customBadgeColorHex, globalBadgeColorHex) {
-        parseHexColor(app.customBadgeColorHex ?: globalBadgeColorHex, BloodOathRed)
+    val badgeColor = remember(app.customBadgeColorHex, globalBadgeColorHex, blackoutStyle.accentColor) {
+        parseHexColor(app.customBadgeColorHex ?: globalBadgeColorHex, blackoutStyle.accentColor)
     }
     val badgeTextColor = remember(badgeColor) {
         val luminance = (0.299f * badgeColor.red + 0.587f * badgeColor.green + 0.114f * badgeColor.blue)
@@ -155,7 +155,7 @@ fun AppIconItem(
                         .align(starAlignment)
                         .size(14.dp)
                         .clip(CircleShape)
-                        .background(DarkTitaniumSurface.copy(alpha = 0.9f))
+                        .background(blackoutStyle.surfaceColor.copy(alpha = 0.9f))
                         .border(0.75.dp, Color(0xFFFFC107).copy(alpha = 0.85f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
@@ -175,14 +175,14 @@ fun AppIconItem(
                         .align(lockAlignment)
                         .size(15.dp)
                         .clip(CircleShape)
-                        .background(DarkTitaniumSurface.copy(alpha = 0.94f))
-                        .border(0.75.dp, BloodOathRed.copy(alpha = 0.9f), CircleShape),
+                        .background(blackoutStyle.surfaceColor.copy(alpha = 0.94f))
+                        .border(0.75.dp, blackoutStyle.accentColor.copy(alpha = 0.9f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "PIN Locked",
-                        tint = BloodOathRed,
+                        tint = blackoutStyle.accentColor,
                         modifier = Modifier.size(9.dp)
                     )
                 }

@@ -128,7 +128,7 @@ fun TelemetryDashboardCard(
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Tap card to refresh",
-                        tint = AftermathAsh.copy(alpha = 0.7f),
+                        tint = blackoutStyle.textMutedColor.copy(alpha = 0.7f),
                         modifier = Modifier.size(11.dp)
                     )
                 }
@@ -337,7 +337,7 @@ fun ShelfFeedDashboardCard(
             if (shelfItems.isEmpty()) {
                 Text(
                     text = "No active notes or shared links. Tap card to capture.",
-                    color = AftermathAsh,
+                    color = blackoutStyle.textMutedColor,
                     fontSize = 11.sp
                 )
             } else {
@@ -347,7 +347,7 @@ fun ShelfFeedDashboardCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(CutCornerShape(5.dp))
-                                .background(Color(0xFF0A0C0E))
+                                .background(blackoutStyle.bgColor)
                                 .border(0.75.dp, GunmetalGray.copy(alpha = 0.4f), CutCornerShape(5.dp))
                                 .clickable {
                                     if (!item.url.isNullOrBlank()) onOpenUrl(item.url) else onOpenShelf()
@@ -358,7 +358,7 @@ fun ShelfFeedDashboardCard(
                         ) {
                             Text(
                                 text = (if (item.isPinned) "★ " else "") + item.title,
-                                color = GhostSkinWhite,
+                                color = blackoutStyle.textPrimaryColor,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -369,7 +369,7 @@ fun ShelfFeedDashboardCard(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "URL",
-                                    color = BloodOathRed,
+                                    color = blackoutStyle.accentColor,
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.Black
                                 )
@@ -454,13 +454,13 @@ fun RssFeedDashboardCard(
             if (!hasConfiguredFeeds) {
                 Text(
                     text = "No RSS feeds configured. Tap card to add custom RSS/Atom URLs.",
-                    color = AftermathAsh,
+                    color = blackoutStyle.textMutedColor,
                     fontSize = 11.sp
                 )
             } else if (articles.isEmpty()) {
                 Text(
                     text = if (isRefreshing) "Pulling latest headlines..." else "No cached articles yet. Tap SYNC or tap card to open reader.",
-                    color = AftermathAsh,
+                    color = blackoutStyle.textMutedColor,
                     fontSize = 11.sp
                 )
             } else {
@@ -470,7 +470,7 @@ fun RssFeedDashboardCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(CutCornerShape(5.dp))
-                                .background(Color(0xFF0A0C0E))
+                                .background(blackoutStyle.bgColor)
                                 .border(0.75.dp, GunmetalGray.copy(alpha = 0.4f), CutCornerShape(5.dp))
                                 .clickable { onOpenUrl(article.link) }
                                 .padding(horizontal = 8.dp, vertical = 5.dp),
@@ -479,7 +479,7 @@ fun RssFeedDashboardCard(
                         ) {
                             Text(
                                 text = article.title,
-                                color = GhostSkinWhite,
+                                color = blackoutStyle.textPrimaryColor,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -489,7 +489,7 @@ fun RssFeedDashboardCard(
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
                                 text = article.source.take(10).uppercase(),
-                                color = BloodOathRed,
+                                color = blackoutStyle.accentColor,
                                 fontSize = 8.sp,
                                 fontWeight = FontWeight.Black,
                                 maxLines = 1
@@ -613,14 +613,15 @@ private fun CardActionChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Row(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(CutCornerShape(6.dp))
-            .background(if (isHighlighted) BloodOathRed.copy(alpha = 0.25f) else Color(0xFF0A0C0E))
+            .background(if (isHighlighted) blackoutStyle.accentColor.copy(alpha = 0.25f) else blackoutStyle.bgColor)
             .border(
                 1.dp,
-                if (isHighlighted) BloodOathRed else GunmetalGray.copy(alpha = 0.6f),
+                if (isHighlighted) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.6f),
                 CutCornerShape(6.dp)
             )
             .clickable(onClick = onClick)
@@ -632,14 +633,14 @@ private fun CardActionChip(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = GhostSkinWhite,
+                tint = blackoutStyle.textPrimaryColor,
                 modifier = Modifier.size(11.dp)
             )
             Spacer(modifier = Modifier.width(3.dp))
         }
         Text(
             text = label,
-            color = GhostSkinWhite,
+            color = blackoutStyle.textPrimaryColor,
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,

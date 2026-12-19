@@ -66,8 +66,8 @@ fun DockBar(
     val blackoutStyle = LocalBlackoutStyle.current
     val badgeMode = remember(gridConfig.badgeMode) { NotificationBadgeMode.fromName(gridConfig.badgeMode) }
     val badgePlacement = remember(gridConfig.badgePlacement) { BadgePlacement.fromId(gridConfig.badgePlacement) }
-    val badgeColor = remember(gridConfig.badgeColorHex) {
-        parseHexColor(gridConfig.badgeColorHex, BloodOathRed)
+    val badgeColor = remember(gridConfig.badgeColorHex, blackoutStyle.accentColor) {
+        parseHexColor(gridConfig.badgeColorHex, blackoutStyle.accentColor)
     }
     val badgeAlign = remember(badgePlacement) {
         when (badgePlacement) {

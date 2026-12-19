@@ -121,6 +121,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 import com.example.ui.theme.VoidBlack
 import com.example.ui.theme.parseHexColor
 import kotlin.math.abs
@@ -145,6 +146,7 @@ fun MainScreen(viewModel: MainViewModel) {
     val homePages by viewModel.homePages.collectAsState()
     val allHomeItems by viewModel.allHomeItems.collectAsState()
     val shelfItems by viewModel.shelfItems.collectAsState()
+    val archivedShelfItems by viewModel.archivedShelfItems.collectAsState()
     val totalAppsCount by viewModel.totalAppsCount.collectAsState()
     val unsortedAppsCount by viewModel.unsortedAppsCount.collectAsState()
     val folderAppsMap by viewModel.folderAppsMap.collectAsState()
@@ -470,6 +472,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
+                val activeAccent = parseHexColor(themePreset.accentHex, BloodOathRed)
+                val activePageLabel = homePages.getOrNull(pagerState.currentPage)?.label?.takeIf { it.isNotBlank() }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -478,6 +482,16 @@ fun MainScreen(viewModel: MainViewModel) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (homePages.size > 1) {
+                        if (activePageLabel != null) {
+                            Text(
+                                text = activePageLabel.uppercase(),
+                                color = parseHexColor(themePreset.textMutedHex, AftermathAsh).copy(alpha = 0.85f),
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 1.sp,
+                                modifier = Modifier.padding(end = 8.dp)
+                            )
+                        }
                         homePages.indices.forEach { index ->
                             val isSelected = pagerState.currentPage == index
                             Box(
@@ -486,7 +500,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                     .size(width = if (isSelected) 16.dp else 6.dp, height = 4.dp)
                                     .clip(CutCornerShape(2.dp))
                                     .background(
-                                        if (isSelected) parseHexColor(themePreset.accentHex, BloodOathRed)
+                                        if (isSelected) activeAccent
                                         else GunmetalGray.copy(alpha = 0.6f)
                                     )
                             )
@@ -497,20 +511,23 @@ fun MainScreen(viewModel: MainViewModel) {
                         Icon(
                             imageVector = Icons.Default.Lock,
                             contentDescription = "Layout Locked",
-                            tint = BloodOathRed.copy(alpha = 0.7f),
+                            tint = activeAccent.copy(alpha = 0.78f),
                             modifier = Modifier.size(12.dp)
                         )
                     }
                 }
 
                 AnimatedVisibility(visible = isRearrangeMode) {
+                    val activeSurface = parseHexColor(themePreset.surfaceHex, DarkTitaniumSurface)
+                    val activeTextPrimary = parseHexColor(themePreset.textPrimaryHex, GhostSkinWhite)
+                    val activeTextMuted = parseHexColor(themePreset.textMutedHex, AftermathAsh)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                             .clip(CutCornerShape(8.dp))
-                            .background(DarkTitaniumSurface.copy(alpha = 0.92f))
-                            .border(1.dp, BloodOathRed, CutCornerShape(8.dp))
+                            .background(activeSurface.copy(alpha = 0.92f))
+                            .border(1.dp, activeAccent, CutCornerShape(8.dp))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -518,13 +535,13 @@ fun MainScreen(viewModel: MainViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "REARRANGE GRID MODE",
-                                color = GhostSkinWhite,
+                                color = activeTextPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
                                 text = "Drag icons, folders, or widgets to move or swap",
-                                color = AftermathAsh,
+                                color = activeTextMuted,
                                 fontSize = 10.sp
                             )
                         }
@@ -533,7 +550,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                 isRearrangeMode = false
                                 isDraggingHomeItem = false
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                            colors = ButtonDefaults.buttonColors(containerColor = activeAccent),
                             shape = CutCornerShape(6.dp)
                         ) {
                             Icon(imageVector = Icons.Default.Check, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -799,14 +816,17 @@ fun MainScreen(viewModel: MainViewModel) {
             ) {
                 HomeShelfScreen(
                     items = shelfItems,
+                    archivedItems = archivedShelfItems,
                     rssFeedsRaw = gridConfig.rssFeedsRaw,
                     rssArticles = rssArticles,
                     isRefreshingRss = isRefreshingRss,
                     rssErrorMessage = rssError,
                     initialTab = shelfInitialTab,
                     onAddShelfItem = { title, content, url -> viewModel.addShelfItem(title, content, url) },
+                    onUpdateShelfItem = { item, title, content, url -> viewModel.updateShelfItem(item, title, content, url) },
                     onTogglePin = { item -> viewModel.toggleShelfPin(item) },
                     onArchive = { id -> viewModel.archiveShelfItem(id) },
+                    onUnarchive = { id -> viewModel.unarchiveShelfItem(id) },
                     onDelete = { id -> viewModel.deleteShelfItem(id) },
                     onOpenUrl = { url -> viewModel.openUrl(url) },
                     onPromoteUrlToLink = { title, url ->
@@ -1083,6 +1103,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         coroutineScope.launch { pagerState.animateScrollToPage(index) }
                     },
                     onAddPage = { viewModel.addHomePage() },
+                    onRenamePage = { id, label -> viewModel.renameHomePage(id, label) },
                     onMovePage = { id, delta -> viewModel.moveHomePage(id, delta) },
                     onSetDefaultLanding = { id -> viewModel.setDefaultLandingPage(id) },
                     onDeletePage = { id, migrate -> viewModel.deleteHomePage(id, migrate) },
@@ -1237,6 +1258,11 @@ fun MainScreen(viewModel: MainViewModel) {
                 val (rawApp, homeItem) = contextualAppAction!!
                 val app = appsMap[rawApp.componentKey] ?: rawApp
                 val dockIndex = dockApps.indexOfFirst { it.componentKey == app.componentKey }
+                val activeBg = parseHexColor(themePreset.bgHex, VoidBlack)
+                val activeSurface = parseHexColor(themePreset.surfaceHex, DarkTitaniumSurface)
+                val activeAccent = parseHexColor(themePreset.accentHex, BloodOathRed)
+                val activeTextPrimary = parseHexColor(themePreset.textPrimaryHex, GhostSkinWhite)
+                val activeTextMuted = parseHexColor(themePreset.textMutedHex, AftermathAsh)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1245,9 +1271,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Surface(
-                        color = DarkTitaniumSurface,
+                        color = activeSurface,
                         shape = CutCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, activeAccent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = false) {}
@@ -1256,20 +1282,20 @@ fun MainScreen(viewModel: MainViewModel) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Text(
                                 text = (app.customLabel ?: app.label).uppercase(),
-                                color = GhostSkinWhite,
+                                color = activeTextPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black
                             )
                             Text(
                                 text = "${app.webUrl ?: app.packageName} • ${if (app.isEvictedFromMainDrawer) "Sorted in folder" else "Unsorted"}",
-                                color = AftermathAsh,
+                                color = activeTextMuted,
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(top = 2.dp, bottom = 14.dp)
                             )
 
                             ContextRow(
                                 icon = Icons.Default.Tune,
-                                tint = BloodOathRed,
+                                tint = activeAccent,
                                 title = "Edit Name, Notes, Pack Icon & Tags"
                             ) {
                                 activeAppInspector = app
@@ -1279,7 +1305,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             if (gridConfig.enableFreeformActions && app.webUrl == null) {
                                 ContextRow(
                                     icon = Icons.AutoMirrored.Filled.OpenInNew,
-                                    tint = BloodOathRed,
+                                    tint = activeAccent,
                                     title = "Open in Floating Window"
                                 ) {
                                     requestLaunchApp(app, forceFreeform = true)
@@ -1298,7 +1324,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             ContextRow(
                                 icon = if (app.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
-                                tint = BloodOathRed,
+                                tint = activeAccent,
                                 title = if (app.isLocked) "Remove App PIN Lock" else "Lock App with PIN"
                             ) {
                                 if (app.isLocked) {
@@ -1319,7 +1345,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             if (homeItem != null) {
                                 ContextRow(
                                     icon = Icons.Default.SwipeUp,
-                                    tint = BloodOathRed,
+                                    tint = activeAccent,
                                     title = if (homeItem.swipeUpTargetKey != null) "Edit Swipe-Up Action (Armed)" else "Set Swipe-Up Action"
                                 ) {
                                     activeSwipeUpPickerItem = homeItem
@@ -1331,7 +1357,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                 if (homeItem != null) {
                                     ContextRow(
                                         icon = Icons.Default.OpenWith,
-                                        tint = BloodOathRed,
+                                        tint = activeAccent,
                                         title = "Move / Swap on Home Grid"
                                     ) {
                                         isRearrangeMode = true
@@ -1340,7 +1366,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                                     ContextRow(
                                         icon = Icons.Default.Delete,
-                                        tint = BloodOathRed,
+                                        tint = activeAccent,
                                         title = "Remove from Home Page"
                                     ) {
                                         viewModel.removeItemFromHome(homeItem.itemId)
@@ -1349,7 +1375,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                 } else {
                                     ContextRow(
                                         icon = Icons.Default.Add,
-                                        tint = BloodOathRed,
+                                        tint = activeAccent,
                                         title = "Place on Current Home Page"
                                     ) {
                                         val curPage = homePages.getOrNull(pagerState.currentPage)
@@ -1364,7 +1390,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             ContextRow(
                                 icon = Icons.Default.DriveFileMove,
-                                tint = BloodOathRed,
+                                tint = activeAccent,
                                 title = "Move to Folder & Evict"
                             ) {
                                 linkSingleAppInsteadOfMove = false
@@ -1373,7 +1399,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             ContextRow(
                                 icon = Icons.Default.Bookmark,
-                                tint = BloodOathRed,
+                                tint = activeAccent,
                                 title = if (app.pinnedToDock) "Unpin from Dock" else "Pin to Dock"
                             ) {
                                 viewModel.toggleDockPin(app)
@@ -1388,7 +1414,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                         .fillMaxWidth()
                                         .padding(vertical = 4.dp)
                                         .clip(CutCornerShape(6.dp))
-                                        .background(Color(0xFF0E1012))
+                                        .background(activeBg)
                                         .border(1.dp, GunmetalGray.copy(alpha = 0.5f), CutCornerShape(6.dp))
                                         .padding(horizontal = 12.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1396,7 +1422,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                 ) {
                                     Text(
                                         text = "Dock Order: Slot ${dockIndex + 1}/${dockApps.size} (Page $pageNum)",
-                                        color = GhostSkinWhite,
+                                        color = activeTextPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -1408,7 +1434,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                                 contentDescription = "Move Left in Dock",
-                                                tint = if (dockIndex > 0) BloodOathRed else GunmetalGray
+                                                tint = if (dockIndex > 0) activeAccent else GunmetalGray
                                             )
                                         }
                                         IconButton(
@@ -1418,7 +1444,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                             Icon(
                                                 imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                                 contentDescription = "Move Right in Dock",
-                                                tint = if (dockIndex < dockApps.lastIndex) BloodOathRed else GunmetalGray
+                                                tint = if (dockIndex < dockApps.lastIndex) activeAccent else GunmetalGray
                                             )
                                         }
                                     }
@@ -1428,7 +1454,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             val pkgAlertCount = appAlertCounts[app.packageName] ?: 0
                             ContextRow(
                                 icon = if (pkgAlertCount > 0) Icons.Default.NotificationsOff else Icons.Default.NotificationsActive,
-                                tint = BloodOathRed,
+                                tint = activeAccent,
                                 title = if (pkgAlertCount > 0) "Clear Status Badge ($pkgAlertCount)" else "Flag Attention Badge"
                             ) {
                                 if (pkgAlertCount > 0) {
@@ -1441,7 +1467,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             ContextRow(
                                 icon = Icons.Default.VisibilityOff,
-                                tint = BloodOathRed,
+                                tint = activeAccent,
                                 title = "Hide in Stealth Vault"
                             ) {
                                 viewModel.hideAppsToVault(listOf(app.componentKey))
@@ -1452,7 +1478,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             if (app.isPwaOrShortcut || !app.webUrl.isNullOrBlank()) {
                                 ContextRow(
                                     icon = Icons.Default.DeleteForever,
-                                    tint = BloodOathRed,
+                                    tint = activeAccent,
                                     title = "Delete Shortcut Completely"
                                 ) {
                                     viewModel.deletePinnedShortcut(app)
@@ -1463,7 +1489,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             if (app.webUrl == null) {
                                 ContextRow(
                                     icon = Icons.Default.Info,
-                                    tint = AftermathAsh,
+                                    tint = activeTextMuted,
                                     title = "App System Info"
                                 ) {
                                     viewModel.openAppDetails(app)
@@ -1477,6 +1503,10 @@ fun MainScreen(viewModel: MainViewModel) {
 
             if (contextualFolderAction != null) {
                 val (folder, homeItem) = contextualFolderAction!!
+                val activeSurface = parseHexColor(themePreset.surfaceHex, DarkTitaniumSurface)
+                val activeAccent = parseHexColor(themePreset.accentHex, BloodOathRed)
+                val activeTextPrimary = parseHexColor(themePreset.textPrimaryHex, GhostSkinWhite)
+                val activeTextMuted = parseHexColor(themePreset.textMutedHex, AftermathAsh)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1485,9 +1515,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Surface(
-                        color = DarkTitaniumSurface,
+                        color = activeSurface,
                         shape = CutCornerShape(topStart = 16.dp, topEnd = 16.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, activeAccent),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable(enabled = false) {}
@@ -1496,7 +1526,7 @@ fun MainScreen(viewModel: MainViewModel) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Text(
                                 text = folder.name.uppercase(),
-                                color = GhostSkinWhite,
+                                color = activeTextPrimary,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Black,
                                 modifier = Modifier.padding(bottom = 12.dp)
@@ -1504,7 +1534,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             ContextRow(
                                 icon = Icons.Default.Tune,
-                                tint = BloodOathRed,
+                                tint = activeAccent,
                                 title = "Customize Folder Style & Cover"
                             ) {
                                 activeFolderInspector = folder
@@ -1513,7 +1543,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             ContextRow(
                                 icon = if (folder.isLocked) Icons.Default.LockOpen else Icons.Default.Lock,
-                                tint = BloodOathRed,
+                                tint = activeAccent,
                                 title = if (folder.isLocked) "Remove Folder PIN Lock" else "Lock Folder with PIN"
                             ) {
                                 if (folder.isLocked) {
@@ -1533,7 +1563,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                             ContextRow(
                                 icon = Icons.Default.Add,
-                                tint = AftermathAsh,
+                                tint = activeTextMuted,
                                 title = "Create Independent Copy"
                             ) {
                                 viewModel.createIndependentFolderCopy(folder.folderId) { copy ->
@@ -1545,7 +1575,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             if (homeItem != null) {
                                 ContextRow(
                                     icon = Icons.Default.SwipeUp,
-                                    tint = BloodOathRed,
+                                    tint = activeAccent,
                                     title = if (homeItem.swipeUpTargetKey != null) "Edit Swipe-Up Action (Armed)" else "Set Swipe-Up Action"
                                 ) {
                                     activeSwipeUpPickerItem = homeItem
@@ -1557,7 +1587,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                 if (homeItem != null) {
                                     ContextRow(
                                         icon = Icons.Default.OpenWith,
-                                        tint = BloodOathRed,
+                                        tint = activeAccent,
                                         title = "Move / Swap on Home Grid"
                                     ) {
                                         isRearrangeMode = true
@@ -1566,7 +1596,7 @@ fun MainScreen(viewModel: MainViewModel) {
 
                                     ContextRow(
                                         icon = Icons.Default.Delete,
-                                        tint = BloodOathRed,
+                                        tint = activeAccent,
                                         title = "Remove Linked Placement from Home"
                                     ) {
                                         viewModel.removeItemFromHome(homeItem.itemId)
@@ -1575,7 +1605,7 @@ fun MainScreen(viewModel: MainViewModel) {
                                 } else {
                                     ContextRow(
                                         icon = Icons.Default.Add,
-                                        tint = BloodOathRed,
+                                        tint = activeAccent,
                                         title = "Place Linked Folder on Current Home Page"
                                     ) {
                                         val curPage = homePages.getOrNull(pagerState.currentPage)
@@ -1648,6 +1678,7 @@ private fun ContextRow(
     title: String,
     onClick: () -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1658,6 +1689,6 @@ private fun ContextRow(
     ) {
         Icon(imageVector = icon, contentDescription = null, tint = tint)
         Spacer(modifier = Modifier.width(12.dp))
-        Text(title, color = GhostSkinWhite, fontSize = 13.sp)
+        Text(title, color = blackoutStyle.textPrimaryColor, fontSize = 13.sp)
     }
 }

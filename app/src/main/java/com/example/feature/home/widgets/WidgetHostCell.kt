@@ -39,6 +39,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -128,12 +129,13 @@ private fun UnavailableWidgetFallback(
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Column(
         modifier = Modifier
             .fillMaxSize()
             .clip(CutCornerShape(10.dp))
-            .background(DarkTitaniumSurface.copy(alpha = 0.85f))
-            .border(1.dp, BloodOathRed.copy(alpha = 0.6f), CutCornerShape(10.dp))
+            .background(blackoutStyle.surfaceColor.copy(alpha = 0.85f))
+            .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.6f), CutCornerShape(10.dp))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -142,13 +144,13 @@ private fun UnavailableWidgetFallback(
         Icon(
             imageVector = Icons.Default.Widgets,
             contentDescription = "Widget Placeholder",
-            tint = BloodOathRed,
+            tint = blackoutStyle.accentColor,
             modifier = Modifier.size(24.dp)
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = message,
-            color = AftermathAsh,
+            color = blackoutStyle.textMutedColor,
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center

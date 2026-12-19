@@ -133,7 +133,7 @@ internal fun SettingsCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF0F1113))
+                    .background(style.bgColor)
                     .border(0.5.dp, if (isSelected) style.accentColor else GunmetalGray.copy(alpha = 0.3f))
             ) {
                 content()
@@ -195,7 +195,7 @@ internal fun ToggleSetting(
             colors = SwitchDefaults.colors(
                 checkedThumbColor = style.textPrimaryColor,
                 checkedTrackColor = style.accentColor,
-                uncheckedThumbColor = AftermathAsh,
+                uncheckedThumbColor = style.textMutedColor,
                 uncheckedTrackColor = GunmetalGray
             )
         )
@@ -215,7 +215,7 @@ internal fun GestureActionRow(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .clip(CutCornerShape(6.dp))
-            .background(Color(0xFF0F1113))
+            .background(style.bgColor)
             .border(1.dp, GunmetalGray.copy(alpha = 0.45f), CutCornerShape(6.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 12.dp),
@@ -245,7 +245,7 @@ internal fun IconPackChoiceRow(
             .fillMaxWidth()
             .padding(vertical = 3.dp)
             .clip(CutCornerShape(6.dp))
-            .background(if (isSelected) style.accentColor.copy(alpha = 0.25f) else Color(0xFF0F1113))
+            .background(if (isSelected) style.accentColor.copy(alpha = 0.25f) else style.bgColor)
             .border(
                 1.dp,
                 if (isSelected) style.accentColor else GunmetalGray.copy(alpha = 0.45f),
@@ -282,14 +282,15 @@ internal fun IconPackChoiceRow(
 
 @Composable
 internal fun ReportRow(label: String, value: String) {
+    val style = LocalBlackoutStyle.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 3.dp),
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(label, color = AftermathAsh, fontSize = 12.sp)
-        Text(value, color = GhostSkinWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = style.textMutedColor, fontSize = 12.sp)
+        Text(value, color = style.textPrimaryColor, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -301,6 +302,7 @@ internal fun CustomPaletteEditorCard(
     onApplyPalette: (bgHex: String?, surfaceHex: String?, accentHex: String?, textPrimaryHex: String?, textMutedHex: String?) -> Unit,
     onResetPalette: () -> Unit
 ) {
+    val style = LocalBlackoutStyle.current
     var activeSlot by remember { mutableStateOf("ACCENT") }
     var bgHex by remember(currentTheme.bgHex) { mutableStateOf(currentTheme.bgHex) }
     var surfaceHex by remember(currentTheme.surfaceHex) { mutableStateOf(currentTheme.surfaceHex) }
@@ -349,13 +351,13 @@ internal fun CustomPaletteEditorCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "CUSTOM PALETTE OVERRIDES",
-                        color = GhostSkinWhite,
+                        color = style.textPrimaryColor,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Black
                     )
                     Text(
                         text = if (hasCustomPalette) "Custom overrides active over preset" else "Pick swatches or type hex to customize",
-                        color = AftermathAsh,
+                        color = style.textMutedColor,
                         fontSize = 10.sp
                     )
                 }
@@ -366,7 +368,7 @@ internal fun CustomPaletteEditorCard(
                         shape = CutCornerShape(6.dp),
                         modifier = Modifier.testTag("reset_custom_palette_button")
                     ) {
-                        Text("RESET", color = GhostSkinWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text("RESET", color = style.textPrimaryColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -390,10 +392,10 @@ internal fun CustomPaletteEditorCard(
                             .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
-                            .background(if (isSelected) parseHexColor(accentHex, BloodOathRed).copy(alpha = 0.25f) else Color(0xFF0F1113))
+                            .background(if (isSelected) parseHexColor(accentHex, style.accentColor).copy(alpha = 0.25f) else style.bgColor)
                             .border(
                                 1.dp,
-                                if (isSelected) parseHexColor(accentHex, BloodOathRed) else GunmetalGray.copy(alpha = 0.5f),
+                                if (isSelected) parseHexColor(accentHex, style.accentColor) else GunmetalGray.copy(alpha = 0.5f),
                                 CutCornerShape(6.dp)
                             )
                             .clickable { activeSlot = slotId }
@@ -405,13 +407,13 @@ internal fun CustomPaletteEditorCard(
                             modifier = Modifier
                                 .size(16.dp)
                                 .clip(CircleShape)
-                                .background(parseHexColor(currentHex, DarkTitaniumSurface))
-                                .border(1.dp, GhostSkinWhite.copy(alpha = 0.8f), CircleShape)
+                                .background(parseHexColor(currentHex, style.surfaceColor))
+                                .border(1.dp, style.textPrimaryColor.copy(alpha = 0.8f), CircleShape)
                         )
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = label,
-                            color = if (isSelected) GhostSkinWhite else AftermathAsh,
+                            color = if (isSelected) style.textPrimaryColor else style.textMutedColor,
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -433,10 +435,10 @@ internal fun CustomPaletteEditorCard(
                             .minimumInteractiveComponentSize()
                             .size(28.dp)
                             .clip(CircleShape)
-                            .background(parseHexColor(hex, BloodOathRed))
+                            .background(parseHexColor(hex, style.accentColor))
                             .border(
                                 width = if (isSelected) 2.5.dp else 1.dp,
-                                color = if (isSelected) GhostSkinWhite else GunmetalGray,
+                                color = if (isSelected) style.textPrimaryColor else GunmetalGray,
                                 shape = CircleShape
                             )
                             .clickable {
@@ -476,7 +478,7 @@ internal fun CustomPaletteEditorCard(
                         .background(
                             normalizedPreview?.let { parseHexColor(it) } ?: parseHexColor(slotValue)
                         )
-                        .border(1.dp, GhostSkinWhite.copy(alpha = 0.7f), CutCornerShape(6.dp))
+                        .border(1.dp, style.textPrimaryColor.copy(alpha = 0.7f), CutCornerShape(6.dp))
                 )
                 OutlinedTextField(
                     value = hexInput,
@@ -484,12 +486,12 @@ internal fun CustomPaletteEditorCard(
                     label = { Text("Hex (#RRGGBB)", fontSize = 10.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = parseHexColor(accentHex, BloodOathRed),
+                        focusedTextColor = style.textPrimaryColor,
+                        unfocusedTextColor = style.textPrimaryColor,
+                        focusedBorderColor = parseHexColor(accentHex, style.accentColor),
                         unfocusedBorderColor = GunmetalGray,
-                        focusedLabelColor = AftermathAsh,
-                        unfocusedLabelColor = AftermathAsh
+                        focusedLabelColor = style.textMutedColor,
+                        unfocusedLabelColor = style.textMutedColor
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -498,7 +500,7 @@ internal fun CustomPaletteEditorCard(
                 Button(
                     onClick = { if (normalizedPreview != null) commitSlot(normalizedPreview) },
                     enabled = normalizedPreview != null,
-                    colors = ButtonDefaults.buttonColors(containerColor = parseHexColor(accentHex, BloodOathRed)),
+                    colors = ButtonDefaults.buttonColors(containerColor = parseHexColor(accentHex, style.accentColor)),
                     shape = CutCornerShape(6.dp),
                     modifier = Modifier.testTag("custom_palette_apply_button")
                 ) {

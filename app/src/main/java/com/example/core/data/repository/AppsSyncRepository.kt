@@ -57,6 +57,7 @@ class AppsSyncRepository(
     val folderMembers: Flow<List<FolderMemberEntity>> = folderMemberDao.observeAllMembers()
     val homePages: Flow<List<HomePageEntity>> = homeDao.observeAllPages()
     val shelfItems: Flow<List<ShelfItemEntity>> = shelfDao.observeActiveShelfItems()
+    val archivedShelfItems: Flow<List<ShelfItemEntity>> = shelfDao.observeArchivedShelfItems()
 
     fun appsInFolder(folderId: String): Flow<List<AppEntry>> = appDao.observeAppsInFolder(folderId)
 
@@ -642,12 +643,25 @@ class AppsSyncRepository(
         shelfDao.upsert(item)
     }
 
+    suspend fun updateShelfItem(item: ShelfItemEntity, title: String, content: String, url: String?) = withContext(Dispatchers.IO) {
+        val updated = item.copy(
+            title = title.trim().ifBlank { if (!url.isNullOrBlank()) "Saved Link" else "Quick Note" },
+            content = content.trim(),
+            url = url?.trim()?.takeIf { it.isNotEmpty() }
+        )
+        shelfDao.upsert(updated)
+    }
+
     suspend fun toggleShelfPin(item: ShelfItemEntity) = withContext(Dispatchers.IO) {
         shelfDao.setPinned(item.shelfId, !item.isPinned)
     }
 
     suspend fun archiveShelfItem(shelfId: String) = withContext(Dispatchers.IO) {
         shelfDao.setArchived(shelfId, true)
+    }
+
+    suspend fun unarchiveShelfItem(shelfId: String) = withContext(Dispatchers.IO) {
+        shelfDao.setArchived(shelfId, false)
     }
 
     suspend fun deleteShelfItem(shelfId: String) = withContext(Dispatchers.IO) {
@@ -666,6 +680,13 @@ class AppsSyncRepository(
         )
         homeDao.upsertPage(newPage)
         newPageId
+    }
+
+    suspend fun renamePage(pageId: String, newLabel: String) = withContext(Dispatchers.IO) {
+        val pages = homeDao.observeAllPages().first()
+        val target = pages.find { it.pageId == pageId } ?: return@withContext
+        val clean = newLabel.trim().take(24).ifBlank { "Page ${target.pageOrder + 1}" }
+        homeDao.upsertPage(target.copy(label = clean))
     }
 
     suspend fun movePage(pageId: String, delta: Int) = withContext(Dispatchers.IO) {

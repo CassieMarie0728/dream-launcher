@@ -70,7 +70,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
-import com.example.ui.theme.VoidBlack
+import com.example.ui.theme.LocalBlackoutStyle
 import kotlinx.coroutines.launch
 
 @Composable
@@ -87,6 +87,7 @@ fun HiddenVaultScreen(
 ) {
     BackHandler { onClose() }
 
+    val blackoutStyle = LocalBlackoutStyle.current
     var searchQuery by remember { mutableStateOf("") }
     var showHidePicker by remember { mutableStateOf(false) }
     var showPinSetupDialog by remember { mutableStateOf(false) }
@@ -106,7 +107,7 @@ fun HiddenVaultScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(VoidBlack)
+            .background(blackoutStyle.bgColor)
             .statusBarsPadding()
             .navigationBarsPadding()
             .testTag("hidden_vault_screen")
@@ -122,21 +123,22 @@ fun HiddenVaultScreen(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                         contentDescription = "Close Vault",
-                        tint = GhostSkinWhite
+                        tint = blackoutStyle.textPrimaryColor
                     )
                 }
                 Spacer(modifier = Modifier.width(6.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "HIDDEN VAULT // STEALTH",
-                        color = GhostSkinWhite,
+                        color = blackoutStyle.textPrimaryColor,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Black,
+                        fontFamily = blackoutStyle.titleFontFamily,
                         letterSpacing = 1.sp
                     )
                     Text(
                         text = "${hiddenApps.size} concealed • excluded from Drawer, Folders & Home",
-                        color = AftermathAsh,
+                        color = blackoutStyle.textMutedColor,
                         fontSize = 10.sp
                     )
                 }
@@ -144,12 +146,12 @@ fun HiddenVaultScreen(
                     Icon(
                         imageVector = if (hasVaultPin) Icons.Default.Lock else Icons.Default.LockOpen,
                         contentDescription = if (hasVaultPin) "Manage Vault PIN" else "Set Vault PIN",
-                        tint = if (hasVaultPin) BloodOathRed else AftermathAsh
+                        tint = if (hasVaultPin) blackoutStyle.accentColor else blackoutStyle.textMutedColor
                     )
                 }
                 Button(
                     onClick = { showHidePicker = true },
-                    colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                    colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                     shape = CutCornerShape(6.dp)
                 ) {
                     Icon(imageVector = Icons.Default.Add, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -162,23 +164,23 @@ fun HiddenVaultScreen(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = {
-                    Text("Search hidden apps...", color = AftermathAsh.copy(alpha = 0.6f), fontSize = 12.sp)
+                    Text("Search hidden apps...", color = blackoutStyle.textMutedColor.copy(alpha = 0.6f), fontSize = 12.sp)
                 },
                 leadingIcon = {
-                    Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = BloodOathRed)
+                    Icon(imageVector = Icons.Default.Search, contentDescription = null, tint = blackoutStyle.accentColor)
                 },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { searchQuery = "" }) {
-                            Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear", tint = AftermathAsh)
+                            Icon(imageVector = Icons.Default.Clear, contentDescription = "Clear", tint = blackoutStyle.textMutedColor)
                         }
                     }
                 },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = GhostSkinWhite,
-                    unfocusedTextColor = GhostSkinWhite,
-                    focusedBorderColor = BloodOathRed,
+                    focusedTextColor = blackoutStyle.textPrimaryColor,
+                    unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                    focusedBorderColor = blackoutStyle.accentColor,
                     unfocusedBorderColor = GunmetalGray
                 ),
                 shape = CutCornerShape(8.dp),
@@ -198,20 +200,20 @@ fun HiddenVaultScreen(
                         Icon(
                             imageVector = Icons.Default.VisibilityOff,
                             contentDescription = null,
-                            tint = BloodOathRed.copy(alpha = 0.7f),
+                            tint = blackoutStyle.accentColor.copy(alpha = 0.75f),
                             modifier = Modifier.size(44.dp)
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = if (hiddenApps.isEmpty()) "Vault is Empty" else "No Matching Hidden Apps",
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "Apps hidden here stay installed and launchable, but vanish completely from the Drawer, Folders, Dock, and Home grid.",
-                            color = AftermathAsh,
+                            color = blackoutStyle.textMutedColor,
                             fontSize = 12.sp
                         )
                     }
@@ -277,12 +279,13 @@ private fun VaultAppRow(
         if (loaded != null) bitmap = loaded
     }
 
+    val blackoutStyle = LocalBlackoutStyle.current
     val displayLabel = app.customLabel ?: app.label
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(CutCornerShape(8.dp))
-            .background(DarkTitaniumSurface.copy(alpha = 0.85f))
+            .background(blackoutStyle.surfaceColor.copy(alpha = 0.85f))
             .border(1.dp, GunmetalGray.copy(alpha = 0.5f), CutCornerShape(8.dp))
             .clickable(onClick = onLaunch)
             .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -300,7 +303,7 @@ private fun VaultAppRow(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(CircleShape)
-                        .background(GhostSkinWhite.copy(alpha = 0.08f))
+                        .background(blackoutStyle.textPrimaryColor.copy(alpha = 0.08f))
                 )
             }
         }
@@ -308,7 +311,7 @@ private fun VaultAppRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = displayLabel,
-                color = GhostSkinWhite,
+                color = blackoutStyle.textPrimaryColor,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
@@ -316,7 +319,7 @@ private fun VaultAppRow(
             )
             Text(
                 text = "Tap to launch stealthily • ${app.webUrl ?: app.packageName}",
-                color = AftermathAsh,
+                color = blackoutStyle.textMutedColor,
                 fontSize = 10.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -326,7 +329,7 @@ private fun VaultAppRow(
             Icon(
                 imageVector = Icons.Default.Visibility,
                 contentDescription = "Unhide app",
-                tint = BloodOathRed
+                tint = blackoutStyle.accentColor
             )
         }
     }
@@ -338,6 +341,8 @@ private fun HideAppsPickerModal(
     onConfirmHide: (List<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
+    BackHandler { onDismiss() }
+    val blackoutStyle = LocalBlackoutStyle.current
     var query by remember { mutableStateOf("") }
     val selectedKeys = remember { mutableStateListOf<String>() }
 
@@ -359,26 +364,26 @@ private fun HideAppsPickerModal(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .clickable(enabled = false) {}
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
-                Text("CONCEAL APPS IN VAULT", color = GhostSkinWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                Text("CONCEAL APPS IN VAULT", color = blackoutStyle.textPrimaryColor, fontSize = 15.sp, fontWeight = FontWeight.Black, fontFamily = blackoutStyle.titleFontFamily)
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    placeholder = { Text("Filter apps...", color = AftermathAsh, fontSize = 12.sp) },
+                    placeholder = { Text("Filter apps...", color = blackoutStyle.textMutedColor, fontSize = 12.sp) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -399,8 +404,8 @@ private fun HideAppsPickerModal(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(CutCornerShape(6.dp))
-                                .background(if (selected) BloodOathRed.copy(alpha = 0.25f) else Color(0xFF0F1113))
-                                .border(1.dp, if (selected) BloodOathRed else GunmetalGray.copy(alpha = 0.4f), CutCornerShape(6.dp))
+                                .background(if (selected) blackoutStyle.accentColor.copy(alpha = 0.25f) else blackoutStyle.bgColor)
+                                .border(1.dp, if (selected) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.4f), CutCornerShape(6.dp))
                                 .clickable {
                                     if (selected) selectedKeys.remove(app.componentKey)
                                     else selectedKeys.add(app.componentKey)
@@ -411,14 +416,14 @@ private fun HideAppsPickerModal(
                         ) {
                             Text(
                                 text = app.customLabel ?: app.label,
-                                color = GhostSkinWhite,
+                                color = blackoutStyle.textPrimaryColor,
                                 fontSize = 13.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = if (selected) "HIDE" else "",
-                                color = BloodOathRed,
+                                color = blackoutStyle.accentColor,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Black
                             )
@@ -442,7 +447,7 @@ private fun HideAppsPickerModal(
                     Button(
                         onClick = { onConfirmHide(selectedKeys.toList()) },
                         enabled = selectedKeys.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                         shape = CutCornerShape(8.dp)
                     ) {
                         Text("HIDE (${selectedKeys.size})", fontWeight = FontWeight.Bold)
@@ -461,6 +466,8 @@ fun VaultPinUnlockDialog(
     title: String = "UNLOCK HIDDEN VAULT",
     subtitle: String = "Enter your Vault PIN to access concealed apps."
 ) {
+    BackHandler { onDismiss() }
+    val blackoutStyle = LocalBlackoutStyle.current
     var pinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -474,29 +481,29 @@ fun VaultPinUnlockDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth(0.86f)
                 .clickable(enabled = false) {}
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
-                Text(title, color = GhostSkinWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                Text(subtitle, color = AftermathAsh, fontSize = 11.sp)
+                Text(title, color = blackoutStyle.textPrimaryColor, fontSize = 15.sp, fontWeight = FontWeight.Black, fontFamily = blackoutStyle.titleFontFamily)
+                Text(subtitle, color = blackoutStyle.textMutedColor, fontSize = 11.sp)
                 Spacer(modifier = Modifier.height(14.dp))
 
                 OutlinedTextField(
                     value = pinInput,
                     onValueChange = { if (it.length <= 8) pinInput = it; errorMsg = null },
-                    placeholder = { Text("Enter PIN", color = AftermathAsh) },
+                    placeholder = { Text("Enter PIN", color = blackoutStyle.textMutedColor) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -505,7 +512,7 @@ fun VaultPinUnlockDialog(
 
                 if (errorMsg != null) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(errorMsg!!, color = BloodOathRed, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(errorMsg!!, color = blackoutStyle.accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -532,7 +539,7 @@ fun VaultPinUnlockDialog(
                                 }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                         shape = CutCornerShape(8.dp)
                     ) {
                         Text("UNLOCK", fontWeight = FontWeight.Bold)
@@ -549,6 +556,8 @@ fun VaultPinSetupDialog(
     onSavePin: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
+    BackHandler { onDismiss() }
+    val blackoutStyle = LocalBlackoutStyle.current
     var pinInput by remember { mutableStateOf("") }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -560,9 +569,9 @@ fun VaultPinSetupDialog(
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(16.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth(0.88f)
                 .clickable(enabled = false) {}
@@ -570,13 +579,14 @@ fun VaultPinSetupDialog(
             Column(modifier = Modifier.padding(20.dp)) {
                 Text(
                     text = if (hasExistingPin) "UPDATE OR REMOVE VAULT PIN" else "SET HIDDEN VAULT PIN",
-                    color = GhostSkinWhite,
+                    color = blackoutStyle.textPrimaryColor,
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Black
+                    fontWeight = FontWeight.Black,
+                    fontFamily = blackoutStyle.titleFontFamily
                 )
                 Text(
                     text = "Stored locally using salted SHA-256 hashing. Min 4 digits.",
-                    color = AftermathAsh,
+                    color = blackoutStyle.textMutedColor,
                     fontSize = 11.sp
                 )
                 Spacer(modifier = Modifier.height(14.dp))
@@ -584,14 +594,14 @@ fun VaultPinSetupDialog(
                 OutlinedTextField(
                     value = pinInput,
                     onValueChange = { if (it.length <= 8 && it.all { ch -> ch.isDigit() }) { pinInput = it; errorMsg = null } },
-                    placeholder = { Text("4-8 digit PIN", color = AftermathAsh) },
+                    placeholder = { Text("4-8 digit PIN", color = blackoutStyle.textMutedColor) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = GhostSkinWhite,
-                        unfocusedTextColor = GhostSkinWhite,
-                        focusedBorderColor = BloodOathRed,
+                        focusedTextColor = blackoutStyle.textPrimaryColor,
+                        unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                        focusedBorderColor = blackoutStyle.accentColor,
                         unfocusedBorderColor = GunmetalGray
                     ),
                     shape = CutCornerShape(8.dp),
@@ -600,7 +610,7 @@ fun VaultPinSetupDialog(
 
                 if (errorMsg != null) {
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(errorMsg!!, color = BloodOathRed, fontSize = 11.sp)
+                    Text(errorMsg!!, color = blackoutStyle.accentColor, fontSize = 11.sp)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -624,7 +634,7 @@ fun VaultPinSetupDialog(
                             onClick = onDismiss,
                             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                         ) {
-                            Text("Cancel", color = AftermathAsh)
+                            Text("Cancel", color = blackoutStyle.textMutedColor)
                         }
                         Spacer(modifier = Modifier.width(6.dp))
                         Button(
@@ -635,7 +645,7 @@ fun VaultPinSetupDialog(
                                     onSavePin(pinInput)
                                 }
                             },
-                            colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                            colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                             shape = CutCornerShape(8.dp)
                         ) {
                             Text("SAVE PIN", fontWeight = FontWeight.Bold)

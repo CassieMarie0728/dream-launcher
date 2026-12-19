@@ -10,6 +10,9 @@ interface ShelfDao {
     @Query("SELECT * FROM shelf_items WHERE isArchived = 0 ORDER BY isPinned DESC, createdAt DESC")
     fun observeActiveShelfItems(): Flow<List<ShelfItemEntity>>
 
+    @Query("SELECT * FROM shelf_items WHERE isArchived = 1 ORDER BY createdAt DESC")
+    fun observeArchivedShelfItems(): Flow<List<ShelfItemEntity>>
+
     @Query("SELECT * FROM shelf_items ORDER BY isPinned DESC, createdAt DESC")
     fun observeAllShelfItems(): Flow<List<ShelfItemEntity>>
 

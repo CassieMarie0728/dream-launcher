@@ -84,6 +84,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 import com.example.ui.theme.parseHexColor
 
 @Composable
@@ -111,6 +112,7 @@ fun FolderOverlayDialog(
     onVerifyPin: suspend (String) -> Boolean = { true },
     onDismiss: () -> Unit
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     var folderStack by remember(initialFolder.folderId) { mutableStateOf(listOf(initialFolder.folderId)) }
     val currentFolderId = folderStack.lastOrNull() ?: initialFolder.folderId
     val foldersById = remember(allFolders) { allFolders.associateBy { it.folderId } }
@@ -168,11 +170,11 @@ fun FolderOverlayDialog(
     } else {
         currentFolder.bgOpacity
     }
-    val bgColor = remember(currentFolder.backgroundColorHex, effectiveAlpha) {
-        parseHexColor(currentFolder.backgroundColorHex, DarkTitaniumSurface).copy(alpha = effectiveAlpha)
+    val bgColor = remember(currentFolder.backgroundColorHex, effectiveAlpha, blackoutStyle.surfaceColor) {
+        parseHexColor(currentFolder.backgroundColorHex, blackoutStyle.surfaceColor).copy(alpha = effectiveAlpha)
     }
-    val accentColor = remember(currentFolder.accentColorHex) {
-        parseHexColor(currentFolder.accentColorHex, BloodOathRed)
+    val accentColor = remember(currentFolder.accentColorHex, blackoutStyle.accentColor) {
+        parseHexColor(currentFolder.accentColorHex, blackoutStyle.accentColor)
     }
 
     val containerModifier = when (openingStyle) {
@@ -312,7 +314,8 @@ fun FolderOverlayDialog(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = currentFolder.name.uppercase(),
-                                color = GhostSkinWhite,
+                                color = blackoutStyle.textPrimaryColor,
+                                fontFamily = blackoutStyle.titleFontFamily,
                                 fontSize = if (openingStyle == FolderOpeningStyle.COMPACT_POPUP) 15.sp else 17.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 1.sp,
@@ -726,9 +729,9 @@ fun FolderOverlayDialog(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    color = DarkTitaniumSurface,
+                    color = blackoutStyle.surfaceColor,
                     shape = CutCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
                     modifier = Modifier
                         .fillMaxWidth(0.84f)
                         .clickable(enabled = false) {}
@@ -736,7 +739,7 @@ fun FolderOverlayDialog(
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = app.customLabel ?: app.label,
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(bottom = 12.dp)
@@ -753,9 +756,9 @@ fun FolderOverlayDialog(
                                 .padding(vertical = 10.dp, horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(imageVector = Icons.Default.Restore, contentDescription = null, tint = BloodOathRed)
+                            Icon(imageVector = Icons.Default.Restore, contentDescription = null, tint = blackoutStyle.accentColor)
                             Spacer(modifier = Modifier.width(10.dp))
-                            Text("Remove from ${currentFolder.name}", color = GhostSkinWhite, fontSize = 13.sp)
+                            Text("Remove from ${currentFolder.name}", color = blackoutStyle.textPrimaryColor, fontSize = 13.sp)
                         }
 
                         Row(
@@ -814,19 +817,25 @@ fun FolderOverlayDialog(
         if (showSubFolderCreator) {
             AlertDialog(
                 onDismissRequest = { showSubFolderCreator = false },
-                containerColor = DarkTitaniumSurface,
+                containerColor = blackoutStyle.surfaceColor,
                 title = {
-                    Text("NEW SUB-FOLDER IN ${currentFolder.name.uppercase()}", color = GhostSkinWhite, fontSize = 14.sp, fontWeight = FontWeight.Black)
+                    Text(
+                        "NEW SUB-FOLDER IN ${currentFolder.name.uppercase()}",
+                        color = blackoutStyle.textPrimaryColor,
+                        fontFamily = blackoutStyle.titleFontFamily,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Black
+                    )
                 },
                 text = {
                     OutlinedTextField(
                         value = newSubFolderName,
                         onValueChange = { newSubFolderName = it },
-                        placeholder = { Text("Sub-folder name...", color = AftermathAsh.copy(alpha = 0.6f)) },
+                        placeholder = { Text("Sub-folder name...", color = blackoutStyle.textMutedColor.copy(alpha = 0.6f)) },
                         singleLine = true,
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = GhostSkinWhite,
-                            unfocusedTextColor = GhostSkinWhite,
+                            focusedTextColor = blackoutStyle.textPrimaryColor,
+                            unfocusedTextColor = blackoutStyle.textPrimaryColor,
                             focusedBorderColor = accentColor,
                             unfocusedBorderColor = GunmetalGray
                         )
@@ -841,14 +850,14 @@ fun FolderOverlayDialog(
                                 showSubFolderCreator = false
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed)
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor)
                     ) {
                         Text("CREATE", fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showSubFolderCreator = false }) {
-                        Text("Cancel", color = AftermathAsh)
+                        Text("Cancel", color = blackoutStyle.textMutedColor)
                     }
                 }
             )

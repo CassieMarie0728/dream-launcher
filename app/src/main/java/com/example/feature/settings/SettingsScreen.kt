@@ -549,7 +549,7 @@ fun SettingsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Surface(
-                    color = DarkTitaniumSurface,
+                    color = blackoutStyle.surfaceColor,
                     shape = CutCornerShape(16.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
                     modifier = Modifier
@@ -557,8 +557,8 @@ fun SettingsScreen(
                         .clickable(enabled = false) {}
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
-                        Text("BACKUP RECOVERY REPORT", color = GhostSkinWhite, fontSize = 15.sp, fontWeight = FontWeight.Black)
-                        Text("Version ${report.version} • Exported $dateText", color = AftermathAsh, fontSize = 11.sp)
+                        Text("BACKUP RECOVERY REPORT", color = blackoutStyle.textPrimaryColor, fontSize = 15.sp, fontWeight = FontWeight.Black)
+                        Text("Version ${report.version} • Exported $dateText", color = blackoutStyle.textMutedColor, fontSize = 11.sp)
                         Spacer(modifier = Modifier.height(14.dp))
 
                         ReportRow("Folders", "${report.folderCount}")
@@ -572,7 +572,7 @@ fun SettingsScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = "Note: ${report.missingAppsCount} backed-up app(s) are not currently installed on this device and will be skipped safely.",
-                                color = BloodOathRed,
+                                color = blackoutStyle.accentColor,
                                 fontSize = 11.sp
                             )
                         }
@@ -586,7 +586,7 @@ fun SettingsScreen(
                                 onClick = { pendingRestoreReport = null },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                             ) {
-                                Text("Cancel", color = AftermathAsh)
+                                Text("Cancel", color = blackoutStyle.textMutedColor)
                             }
                             Spacer(modifier = Modifier.width(8.dp))
                             Button(

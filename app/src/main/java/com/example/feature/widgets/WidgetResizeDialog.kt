@@ -1,5 +1,6 @@
 package com.example.feature.widgets
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,6 +51,7 @@ import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
 import com.example.ui.theme.GhostSkinWhite
 import com.example.ui.theme.GunmetalGray
+import com.example.ui.theme.LocalBlackoutStyle
 
 @Composable
 fun WidgetResizeDialog(
@@ -63,6 +65,9 @@ fun WidgetResizeDialog(
     onRemoveWidget: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    BackHandler { onDismiss() }
+
+    val blackoutStyle = LocalBlackoutStyle.current
     var row by remember(widgetItem.itemId) { mutableIntStateOf(widgetItem.gridRow) }
     var col by remember(widgetItem.itemId) { mutableIntStateOf(widgetItem.gridCol) }
     var rowSpan by remember(widgetItem.itemId) { mutableIntStateOf(widgetItem.rowSpan) }
@@ -100,9 +105,9 @@ fun WidgetResizeDialog(
         contentAlignment = Alignment.BottomCenter
     ) {
         Surface(
-            color = DarkTitaniumSurface,
+            color = blackoutStyle.surfaceColor,
             shape = CutCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed),
+            border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor),
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(enabled = false) {}
@@ -125,18 +130,19 @@ fun WidgetResizeDialog(
                                 widgetItem.itemType.startsWith("DASHBOARD_") -> "DASHBOARD CARD CONTROLS"
                                 else -> "WIDGET SIZE & POSITION"
                             },
-                            color = GhostSkinWhite,
+                            color = blackoutStyle.textPrimaryColor,
+                            fontFamily = blackoutStyle.titleFontFamily,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Black
                         )
                         Text(
                             text = "Grid ${gridConfig.columns}×${gridConfig.rows} • Collision-checked placement",
-                            color = AftermathAsh,
+                            color = blackoutStyle.textMutedColor,
                             fontSize = 11.sp
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = AftermathAsh)
+                        Icon(imageVector = Icons.Default.Close, contentDescription = "Close", tint = blackoutStyle.textMutedColor)
                     }
                 }
 
@@ -188,7 +194,7 @@ fun WidgetResizeDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = collisionWarning!!,
-                        color = BloodOathRed,
+                        color = blackoutStyle.accentColor,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -236,13 +242,13 @@ fun WidgetResizeDialog(
                             onRemoveWidget()
                             onDismiss()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2A1012)),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, BloodOathRed.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor.copy(alpha = 0.16f)),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, blackoutStyle.accentColor.copy(alpha = 0.6f)),
                         shape = CutCornerShape(8.dp)
                     ) {
-                        Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = BloodOathRed, modifier = Modifier.size(16.dp))
+                        Icon(imageVector = Icons.Default.Delete, contentDescription = null, tint = blackoutStyle.accentColor, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("REMOVE", color = BloodOathRed, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("REMOVE", color = blackoutStyle.accentColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
 
                     Button(
@@ -257,7 +263,7 @@ fun WidgetResizeDialog(
                             )
                             onDismiss()
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodOathRed),
+                        colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
                         shape = CutCornerShape(8.dp)
                     ) {
                         Text("APPLY SIZE & POS", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -276,15 +282,16 @@ private fun StepperControl(
     onIncrement: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val blackoutStyle = LocalBlackoutStyle.current
     Column(
         modifier = modifier
             .clip(CutCornerShape(8.dp))
-            .background(Color(0xFF0F1113))
+            .background(blackoutStyle.bgColor)
             .border(1.dp, GunmetalGray.copy(alpha = 0.5f), CutCornerShape(8.dp))
             .padding(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(label, color = AftermathAsh, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = blackoutStyle.textMutedColor, fontSize = 9.sp, fontWeight = FontWeight.Bold)
         Spacer(modifier = Modifier.height(4.dp))
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -292,16 +299,16 @@ private fun StepperControl(
             modifier = Modifier.fillMaxWidth()
         ) {
             IconButton(onClick = onDecrement) {
-                Icon(imageVector = Icons.Default.Remove, contentDescription = "Decrease $label", tint = GhostSkinWhite, modifier = Modifier.size(18.dp))
+                Icon(imageVector = Icons.Default.Remove, contentDescription = "Decrease $label", tint = blackoutStyle.textPrimaryColor, modifier = Modifier.size(18.dp))
             }
             Text(
                 text = value.toString(),
-                color = BloodOathRed,
+                color = blackoutStyle.accentColor,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Black
             )
             IconButton(onClick = onIncrement) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Increase $label", tint = GhostSkinWhite, modifier = Modifier.size(18.dp))
+                Icon(imageVector = Icons.Default.Add, contentDescription = "Increase $label", tint = blackoutStyle.textPrimaryColor, modifier = Modifier.size(18.dp))
             }
         }
     }
