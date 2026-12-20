@@ -4,6 +4,8 @@ import android.app.Notification
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.ai.ChaosAiEngine
+import com.example.core.ai.OpenRouterClient
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.FolderMemberEntity
@@ -1680,4 +1682,61 @@ class ExampleRobolectricTest {
     assertEquals(1, idxMap['A'])
     assertEquals(3, idxMap['Z'])
   }
+
+  @Test
+  fun `verify dual core ai engine openrouter models and settings persistence`() = runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+
+    // 1. Verify OpenRouter Free models catalog
+    val freeModels = OpenRouterClient.FREE_MODELS
+    assertTrue(freeModels.isNotEmpty())
+    freeModels.forEach { model ->
+      assertTrue("Model ${model.id} must end with :free", model.id.endsWith(":free"))
+      assertTrue("Model ${model.id} must have display name", model.displayName.isNotBlank())
+      assertTrue("Model ${model.id} must have description", model.description.isNotBlank())
+    }
+
+    // 2. Verify ChaosAiEngine cleanJsonFences logic
+    val engine = ChaosAiEngine()
+    val fencedJson = "```json\n{\"title\":\"Cyberpunk Neon\",\"accentHex\":\"#FF1493\"}\n```"
+    val cleaned = engine.cleanJsonFences(fencedJson)
+    assertEquals("{\"title\":\"Cyberpunk Neon\",\"accentHex\":\"#FF1493\"}", cleaned)
+
+    val preambledArray = "Here is the requested output:\n```\n[{\"folderName\":\"Social\"}]\n```\nHope this helps!"
+    val cleanedArray = engine.cleanJsonFences(preambledArray)
+    assertEquals("[{\"folderName\":\"Social\"}]", cleanedArray)
+
+    // 3. Verify SettingsDataStore AI preferences persistence
+    val settingsDataStore = SettingsDataStore(context)
+    val customAiConfig = GridConfig(
+      enableAiFeatures = true,
+      aiProviderMode = "OPENROUTER_ONLY",
+      openRouterApiKey = "sk-or-test-key-12345",
+      openRouterModelId = "mistralai/mistral-7b-instruct:free"
+    )
+    settingsDataStore.updateGridConfig(customAiConfig)
+    val loaded = settingsDataStore.gridConfigFlow.first()
+    assertTrue(loaded.enableAiFeatures)
+    assertEquals("OPENROUTER_ONLY", loaded.aiProviderMode)
+    assertEquals("sk-or-test-key-12345", loaded.openRouterApiKey)
+    assertEquals("mistralai/mistral-7b-instruct:free", loaded.openRouterModelId)
+
+    // 4. Verify BackupManager round-trip of AI settings
+    val backupJson = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loaded,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(backupJson)
+    assertNotNull(parsed.gridConfig)
+    assertEquals(true, parsed.gridConfig?.enableAiFeatures)
+    assertEquals("OPENROUTER_ONLY", parsed.gridConfig?.aiProviderMode)
+    assertEquals("sk-or-test-key-12345", parsed.gridConfig?.openRouterApiKey)
+    assertEquals("mistralai/mistral-7b-instruct:free", parsed.gridConfig?.openRouterModelId)
+  }
 }
+

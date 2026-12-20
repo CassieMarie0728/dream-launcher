@@ -124,6 +124,10 @@ object BackupManager {
             put("pageMoodsJson", gridConfig.pageMoodsJson)
             put("showDrawerFolderTabs", gridConfig.showDrawerFolderTabs)
             put("enableEdgePanels", gridConfig.enableEdgePanels)
+            put("enableAiFeatures", gridConfig.enableAiFeatures)
+            put("aiProviderMode", gridConfig.aiProviderMode)
+            put("openRouterApiKey", gridConfig.openRouterApiKey)
+            put("openRouterModelId", gridConfig.openRouterModelId)
         }
         root.put("gridConfig", gridJson)
 
@@ -392,7 +396,11 @@ object BackupManager {
                 weatherUseFahrenheit = g.optBoolean("weatherUseFahrenheit", true),
                 pageMoodsJson = g.optString("pageMoodsJson", ""),
                 showDrawerFolderTabs = g.optBoolean("showDrawerFolderTabs", true),
-                enableEdgePanels = g.optBoolean("enableEdgePanels", true)
+                enableEdgePanels = g.optBoolean("enableEdgePanels", true),
+                enableAiFeatures = g.optBoolean("enableAiFeatures", true),
+                aiProviderMode = g.optString("aiProviderMode", "AUTO"),
+                openRouterApiKey = g.optString("openRouterApiKey", ""),
+                openRouterModelId = g.optString("openRouterModelId", "meta-llama/llama-3.3-70b-instruct:free")
             )
         }
 

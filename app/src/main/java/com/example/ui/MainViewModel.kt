@@ -8,6 +8,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.LauncherApp
 import com.example.MainActivity
+import com.example.core.ai.AiAppExplanation
+import com.example.core.ai.AiCategoryProposal
+import com.example.core.ai.AiDreamedTheme
+import com.example.core.ai.ChaosAiEngine
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.FolderMemberEntity
@@ -81,6 +85,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val db = container.database
     private val settings = container.settingsDataStore
     val widgetManager = container.widgetHostManager
+    val aiEngine = ChaosAiEngine()
 
     val themePreset: StateFlow<ThemePreset> = settings.themePresetFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VoidBlackPreset)
@@ -1321,6 +1326,56 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             ProfileSnapshotsManager.deleteProfile(getApplication(), profileId)
             _workspaceProfiles.value = ProfileSnapshotsManager.listProfiles(getApplication())
+        }
+    }
+
+    fun explainAppWithAi(
+        app: AppEntry,
+        onResult: (Result<AiAppExplanation>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            val res = aiEngine.explainApp(
+                app = app,
+                openRouterKey = cfg.openRouterApiKey,
+                preferredOpenRouterModel = cfg.openRouterModelId,
+                mode = cfg.aiProviderMode
+            )
+            onResult(res)
+        }
+    }
+
+    fun autoCategorizeAppsWithAi(
+        apps: List<AppEntry>,
+        onResult: (Result<List<AiCategoryProposal>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            val folderNames = folders.value.map { it.name }
+            val res = aiEngine.autoCategorizeApps(
+                apps = apps,
+                existingFolderNames = folderNames,
+                openRouterKey = cfg.openRouterApiKey,
+                preferredOpenRouterModel = cfg.openRouterModelId,
+                mode = cfg.aiProviderMode
+            )
+            onResult(res)
+        }
+    }
+
+    fun dreamThemeWithAi(
+        prompt: String,
+        onResult: (Result<AiDreamedTheme>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            val res = aiEngine.dreamTheme(
+                prompt = prompt,
+                openRouterKey = cfg.openRouterApiKey,
+                preferredOpenRouterModel = cfg.openRouterModelId,
+                mode = cfg.aiProviderMode
+            )
+            onResult(res)
         }
     }
 }

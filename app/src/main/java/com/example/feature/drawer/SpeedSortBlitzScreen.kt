@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -57,6 +58,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.core.ai.AiAppExplanation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -143,6 +145,8 @@ fun SpeedSortBlitzScreen(
     onLaunchApp: (AppEntry) -> Unit,
     onUndo: () -> Unit,
     onClose: () -> Unit,
+    enableAiFeatures: Boolean = true,
+    onExplainAppWithAi: ((AppEntry, (Result<AiAppExplanation>) -> Unit) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val blackoutStyle = LocalBlackoutStyle.current
@@ -363,6 +367,10 @@ fun SpeedSortBlitzScreen(
                         buildBlitzFolderSuggestions(app, folders, maxOptions = 5)
                     }
 
+                    var isExplainingApp by remember(app.componentKey) { mutableStateOf(false) }
+                    var aiExplanationResult by remember(app.componentKey) { mutableStateOf<AiAppExplanation?>(null) }
+                    var aiExplanationError by remember(app.componentKey) { mutableStateOf<String?>(null) }
+
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -444,11 +452,79 @@ fun SpeedSortBlitzScreen(
                                 }
 
                                 Spacer(modifier = Modifier.height(14.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "WHY DID I INSTALL THIS?",
+                                        color = blackoutStyle.textMutedColor,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    if (enableAiFeatures && onExplainAppWithAi != null) {
+                                        Row(
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(CutCornerShape(6.dp))
+                                                .background(blackoutStyle.accentColor.copy(alpha = if (isExplainingApp) 0.15f else 0.25f))
+                                                .border(1.dp, blackoutStyle.accentColor, CutCornerShape(6.dp))
+                                                .clickable(enabled = !isExplainingApp) {
+                                                    isExplainingApp = true
+                                                    aiExplanationError = null
+                                                    onExplainAppWithAi(app) { result ->
+                                                        isExplainingApp = false
+                                                        result.onSuccess { expl ->
+                                                            aiExplanationResult = expl
+                                                            noteDraft = expl.explanation
+                                                            onSaveNote(app, expl.explanation)
+                                                        }.onFailure { err ->
+                                                            aiExplanationError = err.localizedMessage ?: "AI explanation failed"
+                                                        }
+                                                    }
+                                                }
+                                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                                .testTag("blitz_ai_explain_button"),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            if (isExplainingApp) {
+                                                CircularProgressIndicator(
+                                                    color = blackoutStyle.accentColor,
+                                                    modifier = Modifier.size(12.dp),
+                                                    strokeWidth = 2.dp
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "EXPLAINING...",
+                                                    color = blackoutStyle.accentColor,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Black
+                                                )
+                                            } else {
+                                                Icon(
+                                                    imageVector = Icons.Default.AutoAwesome,
+                                                    contentDescription = "AI Explain",
+                                                    tint = blackoutStyle.accentColor,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = if (noteDraft.isBlank()) "AI EXPLAIN" else "AI RE-EXPLAIN",
+                                                    color = blackoutStyle.textPrimaryColor,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Black
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(4.dp))
                                 OutlinedTextField(
                                     value = noteDraft,
                                     onValueChange = { noteDraft = it },
-                                    label = { Text("Quick note (why did I install this?)", fontSize = 11.sp) },
-                                    placeholder = { Text("e.g., great for road trips", fontSize = 11.sp) },
+                                    placeholder = { Text("Personal note or AI generated explanation...", fontSize = 11.sp) },
                                     singleLine = true,
                                     colors = OutlinedTextFieldDefaults.colors(
                                         focusedTextColor = blackoutStyle.textPrimaryColor,
@@ -463,6 +539,40 @@ fun SpeedSortBlitzScreen(
                                         .fillMaxWidth()
                                         .testTag("blitz_note_input")
                                 )
+
+                                if (aiExplanationResult != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Explained ${aiExplanationResult!!.providerUsed}",
+                                            color = blackoutStyle.accentColor,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        if (aiExplanationResult!!.suggestedTags.isNotEmpty()) {
+                                            Text(
+                                                text = "Tags: ${aiExplanationResult!!.suggestedTags.joinToString(", ")}",
+                                                color = blackoutStyle.textMutedColor,
+                                                fontSize = 9.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                                if (aiExplanationError != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = aiExplanationError!!,
+                                        color = Color(0xFFD32F2F),
+                                        fontSize = 9.sp,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
 
                                 Spacer(modifier = Modifier.height(10.dp))
                                 Row(

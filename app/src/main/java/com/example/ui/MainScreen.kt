@@ -829,6 +829,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     onUpdateSortMode = { mode -> viewModel.updateDrawerSortMode(mode) },
                     onToggleFavoriteApps = { keys, fav -> viewModel.setAppsFavorite(keys, fav) },
                     onApplyCategorySuggestions = { map -> viewModel.applyCategorySuggestions(map) },
+                    onAutoCategorizeWithAi = { cb -> viewModel.autoCategorizeAppsWithAi(unsortedApps, cb) },
                     onUndo = { viewModel.performUndo() },
                     onDismissUndo = { viewModel.dismissUndo() },
                     onOpenWebLinkCreator = {
@@ -921,6 +922,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     },
                     onLaunchApp = { app -> requestLaunchApp(app) },
                     onUndo = { viewModel.performUndo() },
+                    enableAiFeatures = gridConfig.enableAiFeatures,
+                    onExplainAppWithAi = { app, cb -> viewModel.explainAppWithAi(app, cb) },
                     onClose = { isBlitzOpen = false }
                 )
             }
@@ -1067,6 +1070,8 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
                         }
                     },
+                    enableAiFeatures = gridConfig.enableAiFeatures,
+                    onExplainAppWithAi = { app, cb -> viewModel.explainAppWithAi(app, cb) },
                     onDismiss = { activeAppInspector = null }
                 )
             }
@@ -1291,6 +1296,23 @@ fun MainScreen(viewModel: MainViewModel) {
                     },
                     onApplyQuicktheme = { onResult ->
                         viewModel.applyQuickthemeFromWallpaper(onResult)
+                    },
+                    onDreamTheme = { prompt, onResult ->
+                        viewModel.dreamThemeWithAi(prompt) { res ->
+                            res.onSuccess { themed ->
+                                viewModel.setCustomPaletteOverrides(
+                                    themed.bgHex,
+                                    themed.surfaceHex,
+                                    themed.accentHex,
+                                    themed.textPrimaryHex,
+                                    themed.textMutedHex
+                                )
+                                viewModel.updateGridConfig(
+                                    gridConfig.copy(badgeColorHex = themed.badgeColorHex)
+                                )
+                            }
+                            onResult(res)
+                        }
                     }
                 )
             }

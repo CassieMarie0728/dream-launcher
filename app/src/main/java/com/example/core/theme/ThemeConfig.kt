@@ -311,7 +311,11 @@ data class GridConfig(
     val weatherUseFahrenheit: Boolean = true,
     val pageMoodsJson: String = "",
     val showDrawerFolderTabs: Boolean = true,
-    val enableEdgePanels: Boolean = true
+    val enableEdgePanels: Boolean = true,
+    val enableAiFeatures: Boolean = true,
+    val aiProviderMode: String = "AUTO", // AUTO, GEMINI_ONLY, OPENROUTER_ONLY
+    val openRouterApiKey: String = "",
+    val openRouterModelId: String = "meta-llama/llama-3.3-70b-instruct:free"
 )
 
 enum class SettingsLayoutStyle(val id: String, val label: String) {

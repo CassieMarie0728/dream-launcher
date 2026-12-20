@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FontDownload
@@ -73,6 +74,7 @@ enum class SettingsCategory(
     DRAWER_BADGES("drawer_badges", "Drawer", "DRAWER & BADGES", Icons.Default.Apps),
     HOME_GRID("home_grid", "Grid/Dock", "HOME GRID & DOCK", Icons.Default.GridView),
     GESTURES_VAULT("gestures_vault", "Vault", "GESTURES & VAULT", Icons.Default.Security),
+    AI_ENGINE("ai_engine", "Chaos AI", "CHAOS AI & OPENROUTER", Icons.Default.AutoAwesome),
     BACKUP_ENGINE("backup_engine", "Backup", "BACKUP & ENGINE", Icons.Default.Backup)
 }
 

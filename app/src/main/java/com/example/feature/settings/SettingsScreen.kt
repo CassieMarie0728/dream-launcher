@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.core.ai.AiDreamedTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -122,7 +123,8 @@ fun SettingsScreen(
     onOpenWorkspaceProfiles: () -> Unit = {},
     onImportCustomFont: (slot: String, uri: Uri, onResult: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
     onClearCustomFont: (slot: String) -> Unit = {},
-    onApplyQuicktheme: ((Boolean) -> Unit) -> Unit = { cb -> cb(false) }
+    onApplyQuicktheme: ((Boolean) -> Unit) -> Unit = { cb -> cb(false) },
+    onDreamTheme: (prompt: String, onResult: (Result<AiDreamedTheme>) -> Unit) -> Unit = { _, _ -> }
 ) {
     BackHandler { onClose() }
 
@@ -473,6 +475,13 @@ fun SettingsScreen(
                                     onRescanApps = onRescanApps,
                                     onClearIconCache = onClearIconCache
                                 )
+
+                                SettingsCategory.AI_ENGINE -> SettingsAiEngineSection(
+                                    grid = grid,
+                                    layoutStyle = layoutStyle,
+                                    onUpdateGrid = updateGridState,
+                                    onDreamTheme = onDreamTheme
+                                )
                             }
                             Spacer(modifier = Modifier.height(24.dp))
                         }
@@ -564,6 +573,14 @@ fun SettingsScreen(
                         onEditGestureSlot = { editingGestureSlot = it },
                         onOpenHiddenVault = onOpenHiddenVault,
                         allApps = allApps
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    SettingsAiEngineSection(
+                        grid = grid,
+                        layoutStyle = layoutStyle,
+                        onUpdateGrid = updateGridState,
+                        onDreamTheme = onDreamTheme
                     )
                     Spacer(modifier = Modifier.height(20.dp))
 

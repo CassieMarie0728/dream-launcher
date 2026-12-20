@@ -94,6 +94,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
+import com.example.core.ai.AiCategoryProposal
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.ShelfItemEntity
@@ -140,6 +141,7 @@ fun AppDrawerScreen(
     onUpdateSortMode: (String) -> Unit = {},
     onToggleFavoriteApps: (keys: List<String>, favorite: Boolean) -> Unit = { _, _ -> },
     onApplyCategorySuggestions: (Map<String, List<String>>) -> Unit = {},
+    onAutoCategorizeWithAi: (((Result<List<AiCategoryProposal>>) -> Unit) -> Unit)? = null,
     onUndo: () -> Unit,
     onDismissUndo: () -> Unit,
     onOpenWebLinkCreator: () -> Unit,
@@ -617,6 +619,38 @@ fun AppDrawerScreen(
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Black
                                     )
+                                }
+                            }
+                        }
+
+                        if (gridConfig.enableAiFeatures && onAutoCategorizeWithAi != null) {
+                            item(key = "ai_auto_sort") {
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(CutCornerShape(6.dp))
+                                        .background(blackoutStyle.accentColor.copy(alpha = 0.32f))
+                                        .border(1.dp, blackoutStyle.accentColor, CutCornerShape(6.dp))
+                                        .clickable { showSuggestionsDialog = true }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .testTag("drawer_ai_sort_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = Icons.Default.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = blackoutStyle.accentColor,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "AI SORT",
+                                            color = blackoutStyle.textPrimaryColor,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1159,6 +1193,9 @@ fun AppDrawerScreen(
             CategorySuggestionDialog(
                 suggestions = categorySuggestions,
                 existingFolders = folders,
+                unsortedApps = unsortedApps,
+                enableAiFeatures = gridConfig.enableAiFeatures,
+                onAutoCategorizeWithAi = onAutoCategorizeWithAi,
                 onApplySuggestions = onApplyCategorySuggestions,
                 onDismiss = { showSuggestionsDialog = false }
             )

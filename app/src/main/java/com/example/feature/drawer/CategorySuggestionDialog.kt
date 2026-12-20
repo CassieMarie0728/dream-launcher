@@ -29,11 +29,14 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
+import com.example.core.ai.AiCategoryProposal
+import com.example.core.data.local.AppEntry
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +64,9 @@ import com.example.ui.theme.LocalBlackoutStyle
 fun CategorySuggestionDialog(
     suggestions: List<CategorySuggestionGroup>,
     existingFolders: List<FolderEntity>,
+    unsortedApps: List<AppEntry> = emptyList(),
+    enableAiFeatures: Boolean = true,
+    onAutoCategorizeWithAi: (((Result<List<AiCategoryProposal>>) -> Unit) -> Unit)? = null,
     onApplySuggestions: (Map<String, List<String>>) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -71,9 +77,13 @@ fun CategorySuggestionDialog(
         existingFolders.map { it.name.trim().lowercase() }.toSet()
     }
 
-    var selectedMap by remember(suggestions) {
+    var activeSuggestions by remember(suggestions) { mutableStateOf(suggestions) }
+    var isAiCategorizing by remember { mutableStateOf(false) }
+    var aiCategorizeError by remember { mutableStateOf<String?>(null) }
+
+    var selectedMap by remember(activeSuggestions) {
         mutableStateOf(
-            suggestions.associate { group ->
+            activeSuggestions.associate { group ->
                 group.categoryName to group.apps.map { it.componentKey }.toSet()
             }
         )
@@ -132,9 +142,100 @@ fun CategorySuggestionDialog(
                     }
                 }
 
+                if (enableAiFeatures && onAutoCategorizeWithAi != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(CutCornerShape(8.dp))
+                            .background(blackoutStyle.accentColor.copy(alpha = if (isAiCategorizing) 0.12f else 0.22f))
+                            .border(1.dp, blackoutStyle.accentColor, CutCornerShape(8.dp))
+                            .clickable(enabled = !isAiCategorizing && unsortedApps.isNotEmpty()) {
+                                isAiCategorizing = true
+                                aiCategorizeError = null
+                                onAutoCategorizeWithAi { result ->
+                                    isAiCategorizing = false
+                                    result.onSuccess { proposals ->
+                                        val appsByKey = unsortedApps.associateBy { it.componentKey }
+                                        val newGroups = proposals.mapNotNull { prop ->
+                                            val matchedApps = prop.componentKeys.mapNotNull { appsByKey[it] }
+                                            if (matchedApps.isNotEmpty()) {
+                                                CategorySuggestionGroup(
+                                                    categoryName = prop.folderName,
+                                                    apps = matchedApps
+                                                )
+                                            } else null
+                                        }
+                                        if (newGroups.isNotEmpty()) {
+                                            activeSuggestions = newGroups
+                                        }
+                                    }.onFailure { err ->
+                                        aiCategorizeError = err.localizedMessage ?: "AI auto-categorization failed"
+                                    }
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("ai_auto_categorize_button"),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isAiCategorizing) {
+                                CircularProgressIndicator(
+                                    color = blackoutStyle.accentColor,
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "AI ORGANIZING BACKLOG...",
+                                        color = blackoutStyle.accentColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                    Text(
+                                        text = "Analyzing apps via Gemini Free & OpenRouter...",
+                                        color = blackoutStyle.textMutedColor,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = blackoutStyle.accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = "AI SMART ORGANIZE (GEMINI + OPENROUTER)",
+                                        color = blackoutStyle.textPrimaryColor,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                    Text(
+                                        text = "Group ${unsortedApps.size} backlog apps into smart folders with 1 tap",
+                                        color = blackoutStyle.textMutedColor,
+                                        fontSize = 9.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (aiCategorizeError != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = aiCategorizeError!!,
+                            color = Color(0xFFD32F2F),
+                            fontSize = 10.sp
+                        )
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(10.dp))
 
-                if (suggestions.isEmpty()) {
+                if (activeSuggestions.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -154,7 +255,7 @@ fun CategorySuggestionDialog(
                             .fillMaxWidth()
                             .heightIn(max = 380.dp)
                     ) {
-                        items(suggestions, key = { it.categoryName }) { group ->
+                        items(activeSuggestions, key = { it.categoryName }) { group ->
                             val selectedKeys = selectedMap[group.categoryName].orEmpty()
                             val allSelected = selectedKeys.size == group.apps.size
                             val matchesExisting = existingNamesLower.contains(group.categoryName.lowercase())

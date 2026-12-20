@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Image
@@ -39,7 +40,9 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import com.example.core.ai.AiAppExplanation
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -105,6 +108,8 @@ fun AppInspectorSheet(
         isLocked: Boolean,
         preferFreeform: Boolean
     ) -> Unit,
+    enableAiFeatures: Boolean = true,
+    onExplainAppWithAi: ((AppEntry, (Result<AiAppExplanation>) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     BackHandler { onDismiss() }
@@ -126,6 +131,10 @@ fun AppInspectorSheet(
     var customBadgeColorHex by remember(app.componentKey) { mutableStateOf(app.customBadgeColorHex) }
     var isLocked by remember(app.componentKey) { mutableStateOf(app.isLocked) }
     var preferFreeform by remember(app.componentKey) { mutableStateOf(app.preferFreeform) }
+
+    var isExplainingApp by remember(app.componentKey) { mutableStateOf(false) }
+    var aiExplanationResult by remember(app.componentKey) { mutableStateOf<AiAppExplanation?>(null) }
+    var aiExplanationError by remember(app.componentKey) { mutableStateOf<String?>(null) }
 
     var showPackBrowser by remember(app.componentKey) {
         mutableStateOf(!app.customPackIconSpec.isNullOrBlank())
@@ -557,12 +566,77 @@ fun AppInspectorSheet(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                Text("MYSTERY APP NOTE (WHAT DOES IT DO?)", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("MYSTERY APP NOTE (WHAT DOES IT DO?)", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    if (enableAiFeatures && onExplainAppWithAi != null) {
+                        Row(
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CutCornerShape(6.dp))
+                                .background(blackoutStyle.accentColor.copy(alpha = if (isExplainingApp) 0.15f else 0.25f))
+                                .border(1.dp, blackoutStyle.accentColor, CutCornerShape(6.dp))
+                                .clickable(enabled = !isExplainingApp) {
+                                    isExplainingApp = true
+                                    aiExplanationError = null
+                                    onExplainAppWithAi(app) { result ->
+                                        isExplainingApp = false
+                                        result.onSuccess { expl ->
+                                            aiExplanationResult = expl
+                                            notes = expl.explanation
+                                            if (expl.suggestedTags.isNotEmpty()) {
+                                                val currentList = customTags.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() }
+                                                val combined = (currentList + expl.suggestedTags).distinct().joinToString(", ")
+                                                customTags = combined
+                                            }
+                                        }.onFailure { err ->
+                                            aiExplanationError = err.localizedMessage ?: "AI explanation failed"
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                                .testTag("inspector_ai_explain_button"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (isExplainingApp) {
+                                CircularProgressIndicator(
+                                    color = blackoutStyle.accentColor,
+                                    modifier = Modifier.size(12.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "EXPLAINING...",
+                                    color = blackoutStyle.accentColor,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.AutoAwesome,
+                                    contentDescription = "AI Explain",
+                                    tint = blackoutStyle.accentColor,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (notes.isBlank()) "AI EXPLAIN" else "AI RE-EXPLAIN",
+                                    color = blackoutStyle.textPrimaryColor,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Black
+                                )
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    placeholder = { Text("Personal reminder for why you kept this app...", color = blackoutStyle.textMutedColor.copy(alpha = 0.6f)) },
+                    placeholder = { Text("Personal reminder for why you kept this app or AI explanation...", color = blackoutStyle.textMutedColor.copy(alpha = 0.6f)) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = blackoutStyle.textPrimaryColor,
                         unfocusedTextColor = blackoutStyle.textPrimaryColor,
@@ -572,6 +646,24 @@ fun AppInspectorSheet(
                     shape = CutCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (aiExplanationResult != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Explained ${aiExplanationResult!!.providerUsed}",
+                        color = blackoutStyle.accentColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                if (aiExplanationError != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = aiExplanationError!!,
+                        color = Color(0xFFD32F2F),
+                        fontSize = 9.sp
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(14.dp))
 

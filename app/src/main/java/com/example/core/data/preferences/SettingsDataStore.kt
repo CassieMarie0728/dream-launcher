@@ -107,6 +107,10 @@ class SettingsDataStore(private val context: Context) {
         val PAGE_MOODS_JSON = stringPreferencesKey("page_moods_json")
         val SHOW_DRAWER_FOLDER_TABS = booleanPreferencesKey("show_drawer_folder_tabs")
         val ENABLE_EDGE_PANELS = booleanPreferencesKey("enable_edge_panels")
+        val ENABLE_AI_FEATURES = booleanPreferencesKey("enable_ai_features")
+        val AI_PROVIDER_MODE = stringPreferencesKey("ai_provider_mode")
+        val OPENROUTER_API_KEY = stringPreferencesKey("openrouter_api_key")
+        val OPENROUTER_MODEL_ID = stringPreferencesKey("openrouter_model_id")
     }
 
     val appAlertCountsFlow: Flow<Map<String, Int>> = context.dataStore.data.map { prefs ->
@@ -182,7 +186,11 @@ class SettingsDataStore(private val context: Context) {
             weatherUseFahrenheit = prefs[PreferencesKeys.WEATHER_USE_FAHRENHEIT] ?: true,
             pageMoodsJson = prefs[PreferencesKeys.PAGE_MOODS_JSON] ?: "",
             showDrawerFolderTabs = prefs[PreferencesKeys.SHOW_DRAWER_FOLDER_TABS] ?: true,
-            enableEdgePanels = prefs[PreferencesKeys.ENABLE_EDGE_PANELS] ?: true
+            enableEdgePanels = prefs[PreferencesKeys.ENABLE_EDGE_PANELS] ?: true,
+            enableAiFeatures = prefs[PreferencesKeys.ENABLE_AI_FEATURES] ?: true,
+            aiProviderMode = prefs[PreferencesKeys.AI_PROVIDER_MODE] ?: "AUTO",
+            openRouterApiKey = prefs[PreferencesKeys.OPENROUTER_API_KEY] ?: "",
+            openRouterModelId = prefs[PreferencesKeys.OPENROUTER_MODEL_ID] ?: "meta-llama/llama-3.3-70b-instruct:free"
         )
     }
 
@@ -364,6 +372,10 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.PAGE_MOODS_JSON] = config.pageMoodsJson
             prefs[PreferencesKeys.SHOW_DRAWER_FOLDER_TABS] = config.showDrawerFolderTabs
             prefs[PreferencesKeys.ENABLE_EDGE_PANELS] = config.enableEdgePanels
+            prefs[PreferencesKeys.ENABLE_AI_FEATURES] = config.enableAiFeatures
+            prefs[PreferencesKeys.AI_PROVIDER_MODE] = config.aiProviderMode
+            prefs[PreferencesKeys.OPENROUTER_API_KEY] = config.openRouterApiKey
+            prefs[PreferencesKeys.OPENROUTER_MODEL_ID] = config.openRouterModelId
         }
     }
 
