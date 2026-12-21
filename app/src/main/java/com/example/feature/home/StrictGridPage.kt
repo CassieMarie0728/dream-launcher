@@ -48,6 +48,7 @@ import com.example.core.theme.BadgePlacement
 import com.example.core.theme.DashboardCardType
 import com.example.core.theme.GridConfig
 import com.example.core.theme.NotificationBadgeMode
+import com.example.core.theme.PageMood
 import com.example.core.widgets.GridCollisionHelper
 import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
@@ -66,6 +67,7 @@ import com.example.feature.home.widgets.WidgetHostCell
 import com.example.ui.FocusTimerState
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.LocalBlackoutStyle
+import com.example.ui.theme.parseHexColor
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -117,7 +119,8 @@ fun StrictGridPage(
     onOpenCommandSearch: () -> Unit = {},
     onFrequentAppLongClick: (AppEntry) -> Unit = {},
     onSaveWeatherCity: (label: String, lat: Double, lon: Double) -> Unit = { _, _, _ -> },
-    onToggleWeatherUnit: (Boolean) -> Unit = {}
+    onToggleWeatherUnit: (Boolean) -> Unit = {},
+    pageMood: PageMood? = null
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -534,6 +537,9 @@ fun StrictGridPage(
                     "APP", "SHORTCUT" -> {
                         val app = appsMap[item.refId]
                         if (app != null) {
+                            val pageAccentColor = pageMood?.accentHex?.let {
+                                parseHexColor(it, blackoutStyle.accentColor)
+                            }
                             AppIconItem(
                                 app = app,
                                 iconSizeDp = config.iconSizeDp,
@@ -544,6 +550,9 @@ fun StrictGridPage(
                                 badgePlacement = activeBadgePlacement,
                                 globalBadgeColorHex = config.badgeColorHex,
                                 showProfileBadge = config.showProfileBadges,
+                                labelVibe = pageMood?.labelVibe ?: "DEFAULT",
+                                iconVibe = pageMood?.iconVibe ?: "DEFAULT",
+                                pageAccentColor = pageAccentColor,
                                 onClick = { if (!isRearrangeMode) onAppClick(app) },
                                 onLongClick = { if (!isRearrangeMode) onAppHomeItemLongClick(item, app) }
                             )

@@ -55,6 +55,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.ai.AiPageMoodPlan
+import com.example.core.data.local.AppEntry
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.theme.PageMood
@@ -66,8 +68,11 @@ import com.example.ui.theme.parseHexColor
 fun PageManagerSheet(
     pages: List<HomePageEntity>,
     items: List<HomeItemEntity>,
+    appsMap: Map<String, AppEntry> = emptyMap(),
     currentPageIndex: Int,
     pageMoods: Map<String, PageMood> = emptyMap(),
+    enableAiFeatures: Boolean = true,
+    onDreamPageMood: ((pageLabel: String, placedAppLabels: List<String>, prompt: String, onResult: (Result<AiPageMoodPlan>) -> Unit) -> Unit)? = null,
     onUpdatePageMood: (pageId: String, mood: PageMood?) -> Unit = { _, _ -> },
     onSelectPage: (Int) -> Unit,
     onAddPage: () -> Unit,
@@ -226,6 +231,20 @@ fun PageManagerSheet(
                                             color = blackoutStyle.textMutedColor,
                                             fontSize = 10.sp
                                         )
+                                        val cardMood = pageMoods[page.pageId]
+                                        if (!cardMood?.moodTitle.isNullOrBlank()) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            val pillColor = cardMood?.accentHex?.let { parseHexColor(it, blackoutStyle.accentColor) }
+                                                ?: blackoutStyle.accentColor
+                                            Text(
+                                                text = cardMood!!.moodTitle!!.uppercase(),
+                                                color = pillColor,
+                                                fontSize = 8.5.sp,
+                                                fontWeight = FontWeight.Black,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
 
@@ -481,126 +500,28 @@ fun PageManagerSheet(
             }
         }
 
-        // Per-Page Mood Editor dialog
+        // Per-Page Mood Editor dialog with AI Mood-to-Page Setup
         if (editingMoodPage != null) {
             val target = editingMoodPage!!
-            val existing = pageMoods[target.pageId]
-            var pickedAccent by remember(target.pageId) { mutableStateOf(existing?.accentHex) }
-            var pickedDim by remember(target.pageId) { mutableStateOf(existing?.dimAlpha ?: 0f) }
-            val accentSwatches = listOf("#981518", "#E86A33", "#FFB300", "#00D084", "#38BDF8", "#A78BFA", "#F472B6")
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .clickable { editingMoodPage = null },
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    color = blackoutStyle.surfaceColor,
-                    shape = CutCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        pickedAccent?.let { parseHexColor(it, blackoutStyle.accentColor) } ?: blackoutStyle.accentColor
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .clickable(enabled = false) {}
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Text(
-                            text = "MOOD FOR ${(target.label ?: "PAGE").uppercase()}",
-                            color = blackoutStyle.textPrimaryColor,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = blackoutStyle.titleFontFamily
-                        )
-                        Text(
-                            text = "Override accent tint & extra wallpaper dim just on this page.",
-                            color = blackoutStyle.textMutedColor,
-                            fontSize = 11.sp
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            accentSwatches.forEach { hex ->
-                                val isSel = pickedAccent.equals(hex, ignoreCase = true)
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(parseHexColor(hex))
-                                        .border(
-                                            width = if (isSel) 2.5.dp else 1.dp,
-                                            color = if (isSel) blackoutStyle.textPrimaryColor else Color.Transparent,
-                                            shape = CircleShape
-                                        )
-                                        .clickable { pickedAccent = if (isSel) null else hex }
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text("EXTRA PAGE DIMMING", color = blackoutStyle.textMutedColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text("${(pickedDim * 100).toInt()}%", color = blackoutStyle.textPrimaryColor, fontSize = 10.sp, fontWeight = FontWeight.Black)
-                        }
-                        Slider(
-                            value = pickedDim,
-                            onValueChange = { pickedDim = it },
-                            valueRange = 0f..0.75f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = blackoutStyle.accentColor,
-                                activeTrackColor = blackoutStyle.accentColor
-                            )
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Button(
-                                onClick = {
-                                    onUpdatePageMood(target.pageId, null)
-                                    editingMoodPage = null
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
-                            ) {
-                                Text("RESET", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { editingMoodPage = null },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
-                                ) {
-                                    Text("Cancel", color = blackoutStyle.textMutedColor)
-                                }
-                                Button(
-                                    onClick = {
-                                        val finalDim = pickedDim.takeIf { it > 0.01f }
-                                        onUpdatePageMood(
-                                            target.pageId,
-                                            if (pickedAccent == null && finalDim == null) null
-                                            else PageMood(accentHex = pickedAccent, dimAlpha = finalDim)
-                                        )
-                                        editingMoodPage = null
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
-                                    shape = CutCornerShape(8.dp),
-                                    modifier = Modifier.testTag("page_mood_save_button")
-                                ) {
-                                    Text("APPLY", fontWeight = FontWeight.Bold)
-                                }
-                            }
-                        }
-                    }
-                }
+            val pageLabel = target.label?.takeIf { it.isNotBlank() } ?: "Page ${pages.indexOf(target) + 1}"
+            val placedLabels = remember(target.pageId, items, appsMap) {
+                items.filter { it.pageId == target.pageId }
+                    .mapNotNull { appsMap[it.refId]?.let { app -> app.customLabel ?: app.label } }
+                    .distinct()
             }
+            PageMoodEditorDialog(
+                targetPage = target,
+                existingMood = pageMoods[target.pageId],
+                enableAiFeatures = enableAiFeatures,
+                onDreamPageMood = onDreamPageMood?.let { cb ->
+                    { prompt, onResult -> cb(pageLabel, placedLabels, prompt, onResult) }
+                },
+                onSaveMood = { newMood ->
+                    onUpdatePageMood(target.pageId, newMood)
+                    editingMoodPage = null
+                },
+                onDismiss = { editingMoodPage = null }
+            )
         }
     }
 }

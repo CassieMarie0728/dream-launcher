@@ -95,6 +95,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
 import com.example.core.ai.AiCategoryProposal
+import com.example.core.ai.AiCommandResult
+import com.example.core.ai.AiLauncherAction
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.ShelfItemEntity
@@ -142,6 +144,8 @@ fun AppDrawerScreen(
     onToggleFavoriteApps: (keys: List<String>, favorite: Boolean) -> Unit = { _, _ -> },
     onApplyCategorySuggestions: (Map<String, List<String>>) -> Unit = {},
     onAutoCategorizeWithAi: (((Result<List<AiCategoryProposal>>) -> Unit) -> Unit)? = null,
+    onRunAiCommandSearch: ((query: String, onResult: (Result<AiCommandResult>) -> Unit) -> Unit)? = null,
+    onExecuteAiLauncherAction: (AiLauncherAction) -> Unit = {},
     onUndo: () -> Unit,
     onDismissUndo: () -> Unit,
     onOpenWebLinkCreator: () -> Unit,
@@ -149,6 +153,7 @@ fun AppDrawerScreen(
     onOpenShelf: () -> Unit = {},
     onOpenBlitzSort: () -> Unit = {},
     onAppClick: (AppEntry) -> Unit,
+    onAppFreeformClick: (AppEntry) -> Unit = onAppClick,
     onAppLongClick: (AppEntry) -> Unit,
     onFolderClick: (FolderEntity) -> Unit,
     onFolderLongClick: (FolderEntity) -> Unit,
@@ -168,6 +173,34 @@ fun AppDrawerScreen(
     var filterWorkProfileOnly by remember { mutableStateOf(false) }
     var selectedTagFilter by remember { mutableStateOf<String?>(null) }
     var showSuggestionsDialog by remember { mutableStateOf(false) }
+    var isAiSearching by remember { mutableStateOf(false) }
+    var aiCommandResult by remember { mutableStateOf<AiCommandResult?>(null) }
+    var aiCommandError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(searchQuery) {
+        if (searchQuery.isBlank()) {
+            aiCommandResult = null
+            aiCommandError = null
+            isAiSearching = false
+        }
+    }
+
+    val allAppsByKey = remember(allApps) { allApps.associateBy { it.componentKey } }
+
+    fun triggerAiCommandSearch() {
+        val q = searchQuery.trim()
+        if (q.length < 3 || isAiSearching || onRunAiCommandSearch == null) return
+        isAiSearching = true
+        aiCommandError = null
+        onRunAiCommandSearch(q) { res ->
+            isAiSearching = false
+            res.onSuccess { parsed ->
+                aiCommandResult = parsed
+            }.onFailure { err ->
+                aiCommandError = err.localizedMessage ?: "AI command search failed"
+            }
+        }
+    }
 
     val focusManager = LocalFocusManager.current
     val searchFocusRequester = remember { FocusRequester() }
@@ -429,6 +462,13 @@ fun AppDrawerScreen(
                                     val single = filteredApps.first()
                                     focusManager.clearFocus()
                                     onAppClick(single)
+                                }
+                                gridConfig.enableAiFeatures &&
+                                    onRunAiCommandSearch != null &&
+                                    searchQuery.trim().split(' ').count { it.isNotBlank() } >= 2 &&
+                                    filteredApps.isEmpty() -> {
+                                    focusManager.clearFocus()
+                                    triggerAiCommandSearch()
                                 }
                                 else -> focusManager.clearFocus()
                             }
@@ -776,6 +816,10 @@ fun AppDrawerScreen(
 
             // Unified Command Search HUD (Inline Math, Unit Conversion, Folders, Shelf, RSS & Web Search)
             if (searchQuery.isNotBlank() && selectedKeys.isEmpty()) {
+                val showAiBar = gridConfig.enableAiFeatures &&
+                    onRunAiCommandSearch != null &&
+                    searchQuery.trim().length >= 3 &&
+                    instantCommandResult == null
                 CommandHudPanel(
                     searchQuery = searchQuery,
                     instantResult = instantCommandResult,
@@ -784,7 +828,35 @@ fun AppDrawerScreen(
                     matchedRssArticles = matchedRssArticles,
                     onOpenFolder = { folder -> onFolderClick(folder) },
                     onOpenShelf = onOpenShelf,
-                    onOpenUrl = onOpenUrl
+                    onOpenUrl = onOpenUrl,
+                    aiCommandSlot = if (showAiBar) {
+                        {
+                            AiCommandResultsCard(
+                                query = searchQuery.trim(),
+                                isLoading = isAiSearching,
+                                result = aiCommandResult,
+                                errorMessage = aiCommandError,
+                                allAppsByKey = allAppsByKey,
+                                foldersById = foldersById,
+                                onTriggerSearch = { triggerAiCommandSearch() },
+                                onDismiss = {
+                                    aiCommandResult = null
+                                    aiCommandError = null
+                                },
+                                onOpenApp = { app, preferFreeform ->
+                                    if (preferFreeform) onAppFreeformClick(app) else onAppClick(app)
+                                },
+                                onOpenFolder = { folder -> onFolderClick(folder) },
+                                onRunAction = { action ->
+                                    if (action.actionId == "RUN_AI_AUTO_SORT") {
+                                        showSuggestionsDialog = true
+                                    } else {
+                                        onExecuteAiLauncherAction(action)
+                                    }
+                                }
+                            )
+                        }
+                    } else null
                 )
             }
 

@@ -104,7 +104,7 @@ class ChaosAiEngine(
      * Executes prompt via Gemini Free Tier with split-timeout failover,
      * falling back to OpenRouter free models if rate limits or timeouts hit.
      */
-    private suspend fun executeWithDualCore(
+    internal suspend fun executeWithDualCore(
         systemPrompt: String?,
         userPrompt: String,
         openRouterKey: String?,

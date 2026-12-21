@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.example.core.ai.ChaosAiAdvancedParsers
 import com.example.core.ai.ChaosAiEngine
 import com.example.core.ai.OpenRouterClient
 import com.example.core.data.local.AppEntry
@@ -1737,6 +1738,105 @@ class ExampleRobolectricTest {
     assertEquals("OPENROUTER_ONLY", parsed.gridConfig?.aiProviderMode)
     assertEquals("sk-or-test-key-12345", parsed.gridConfig?.openRouterApiKey)
     assertEquals("mistralai/mistral-7b-instruct:free", parsed.gridConfig?.openRouterModelId)
+  }
+
+  @Test
+  fun `verify ai advanced parsers and extended page mood persistence`() {
+    // 1. Command bar parser filters unknown actionIds and keeps preferFreeform flag
+    val cmdJson = """
+      {
+        "summary": "Budgeting apps & terminal split",
+        "matchedApps": [
+          {"componentKey": "com.termux/a/0", "reason": "Matches terminal request", "preferFreeform": true},
+          {"componentKey": "", "reason": "Should be dropped"}
+        ],
+        "matchedFolders": [
+          {"folderId": "f_work", "reason": "Work apps"}
+        ],
+        "suggestedActions": [
+          {"actionId": "open_blitz_sort", "label": "Start Blitz", "detail": "Triage unsorted"},
+          {"actionId": "DELETE_EVERYTHING", "label": "Nope"}
+        ]
+      }
+    """.trimIndent()
+    val cmdResult = ChaosAiAdvancedParsers.parseCommandResult(cmdJson, "Gemini Free")
+    assertEquals("Budgeting apps & terminal split", cmdResult.summary)
+    assertEquals(1, cmdResult.matchedApps.size)
+    assertTrue(cmdResult.matchedApps.first().preferFreeform)
+    assertEquals("com.termux/a/0", cmdResult.matchedApps.first().componentKey)
+    assertEquals(1, cmdResult.matchedFolders.size)
+    assertEquals(1, cmdResult.suggestedActions.size)
+    assertEquals("OPEN_BLITZ_SORT", cmdResult.suggestedActions.first().actionId)
+
+    // 2. Candidate app selection prioritizes notes/aliases/tags and caps size
+    val candidateApps = listOf(
+      AppEntry("a1", "com.alpha", "a", label = "Alpha", labelLower = "alpha"),
+      AppEntry("a2", "com.beta", "a", label = "Beta", labelLower = "beta"),
+      AppEntry("a3", "com.gamma", "a", label = "Money Tracker", labelLower = "money tracker", notes = "green budgeting app"),
+      AppEntry("a4", "com.delta", "a", label = "Delta", labelLower = "delta", searchAliases = "budget, finance")
+    )
+    val selected = ChaosAiAdvancedParsers.selectCandidateAppsForCommand("green budgeting app", candidateApps, maxCount = 2)
+    assertEquals(2, selected.size)
+    assertEquals("a3", selected.first().componentKey)
+
+    // 3. Shelf digest hydrates missing URL/title from source shelf items and drops URL-less promos
+    val sourceShelf = listOf(
+      ShelfItemEntity(shelfId = "s1", title = "Shader Docs", content = "Bookmark", url = "https://shader.dev"),
+      ShelfItemEntity(shelfId = "s2", title = "Plain Note", content = "Buy groceries", url = null)
+    )
+    val digestJson = """
+      {
+        "headline": "Graphics & Errands",
+        "themes": ["Shaders", "Errands"],
+        "actionBullets": ["Read shader docs", "Buy groceries"],
+        "linkPromotions": [
+          {"shelfId": "s1", "title": "", "url": "", "suggestedFolder": "Dev", "reason": "Reference"},
+          {"shelfId": "s2", "title": "Plain Note", "url": "", "suggestedFolder": "Misc", "reason": "No link"}
+        ],
+        "folderIdeas": ["Graphics"]
+      }
+    """.trimIndent()
+    val digest = ChaosAiAdvancedParsers.parseShelfDigest(digestJson, sourceShelf, "OpenRouter Free")
+    assertEquals("Graphics & Errands", digest.headline)
+    assertEquals(1, digest.linkPromotions.size)
+    assertEquals("https://shader.dev", digest.linkPromotions.first().url)
+    assertEquals("Shader Docs", digest.linkPromotions.first().title)
+
+    // 4. Page mood plan normalizes invalid hex/vibes and clamps dimAlpha
+    val moodJson = """
+      {
+        "moodTitle": "Cozy Terminal",
+        "accentHex": "not-a-color",
+        "dimAlpha": 1.8,
+        "labelVibe": "INVALID_STYLE",
+        "iconVibe": "tactical_frame",
+        "summary": "Calm dark amber framing"
+      }
+    """.trimIndent()
+    val moodPlan = ChaosAiAdvancedParsers.parsePageMoodPlan(moodJson, "cozy coding", "Gemini Free")
+    assertEquals("#38BDF8", moodPlan.accentHex)
+    assertEquals(0.75f, moodPlan.dimAlpha, 0.001f)
+    assertEquals("DEFAULT", moodPlan.labelVibe)
+    assertEquals("TACTICAL_FRAME", moodPlan.iconVibe)
+
+    // 5. Extended PageMood JSON round-trip and legacy backwards compatibility
+    val encoded = encodePageMoods(
+      mapOf(
+        "p0" to moodPlan.toPageMood(),
+        "p1" to PageMood(accentHex = "#FF3366", dimAlpha = 0.4f)
+      )
+    )
+    val decoded = decodePageMoods(encoded)
+    assertEquals("Cozy Terminal", decoded["p0"]?.moodTitle)
+    assertEquals("TACTICAL_FRAME", decoded["p0"]?.iconVibe)
+    assertEquals("Calm dark amber framing", decoded["p0"]?.summary)
+    assertEquals("#FF3366", decoded["p1"]?.accentHex)
+    assertNull(decoded["p1"]?.moodTitle)
+
+    val legacyDecoded = decodePageMoods("""{"p2":{"accentHex":"#10B981","dimAlpha":0.2}}""")
+    assertEquals("#10B981", legacyDecoded["p2"]?.accentHex)
+    assertEquals(0.2f, legacyDecoded["p2"]?.dimAlpha ?: 0f, 0.001f)
+    assertNull(legacyDecoded["p2"]?.labelVibe)
   }
 }
 

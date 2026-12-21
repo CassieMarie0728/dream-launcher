@@ -36,9 +36,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.LauncherApp
@@ -64,6 +66,9 @@ fun AppIconItem(
     badgePlacement: BadgePlacement = BadgePlacement.TOP_END,
     globalBadgeColorHex: String = "#981518",
     showProfileBadge: Boolean = true,
+    labelVibe: String = "DEFAULT",
+    iconVibe: String = "DEFAULT",
+    pageAccentColor: Color? = null,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -130,8 +135,22 @@ fun AppIconItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        val iconFrameMod = when (iconVibe) {
+            "TACTICAL_FRAME" -> Modifier
+                .size(iconSizeDp.dp)
+                .border(1.dp, (pageAccentColor ?: blackoutStyle.accentColor).copy(alpha = 0.65f), CutCornerShape(8.dp))
+                .background((pageAccentColor ?: blackoutStyle.accentColor).copy(alpha = 0.08f), CutCornerShape(8.dp))
+                .padding(3.dp)
+            "ACCENT_GLOW" -> Modifier
+                .size(iconSizeDp.dp)
+                .border(1.25.dp, (pageAccentColor ?: blackoutStyle.accentColor).copy(alpha = 0.8f), CircleShape)
+                .background((pageAccentColor ?: blackoutStyle.accentColor).copy(alpha = 0.14f), CircleShape)
+                .padding(3.dp)
+            "MUTED" -> Modifier.size(iconSizeDp.dp).alpha(0.76f)
+            else -> Modifier.size(iconSizeDp.dp)
+        }
         Box(
-            modifier = Modifier.size(iconSizeDp.dp),
+            modifier = iconFrameMod,
             contentAlignment = Alignment.Center
         ) {
             if (bitmap != null) {
@@ -230,14 +249,23 @@ fun AppIconItem(
             }
         }
 
-        if (showLabel) {
+        if (showLabel && labelVibe != "HIDDEN") {
             Spacer(modifier = Modifier.height(4.dp))
+            val resolvedLabel = if (labelVibe == "CAPS") displayLabel.uppercase() else displayLabel
+            val resolvedFont = if (labelVibe == "MONO") FontFamily.Monospace else blackoutStyle.labelFontFamily
+            val resolvedColor = when (labelVibe) {
+                "SUBTLE" -> blackoutStyle.labelColor.copy(alpha = 0.62f)
+                "CAPS" -> (pageAccentColor ?: blackoutStyle.labelColor)
+                else -> blackoutStyle.labelColor
+            }
             Text(
-                text = displayLabel,
+                text = resolvedLabel,
                 style = TextStyle(
-                    color = blackoutStyle.labelColor,
-                    fontSize = labelSizeSp.sp,
-                    fontFamily = blackoutStyle.labelFontFamily,
+                    color = resolvedColor,
+                    fontSize = if (labelVibe == "CAPS") (labelSizeSp - 0.8f).coerceAtLeast(8f).sp else labelSizeSp.sp,
+                    fontWeight = if (labelVibe == "CAPS") FontWeight.Black else FontWeight.Normal,
+                    letterSpacing = if (labelVibe == "CAPS" || labelVibe == "MONO") 0.6.sp else 0.sp,
+                    fontFamily = resolvedFont,
                     shadow = blackoutStyle.labelShadow
                 ),
                 maxLines = 1,

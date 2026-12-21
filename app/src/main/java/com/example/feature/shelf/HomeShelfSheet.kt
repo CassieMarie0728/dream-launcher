@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.ai.AiShelfDigest
 import com.example.core.data.local.ShelfItemEntity
 import com.example.core.rss.RssArticle
 import com.example.ui.theme.GunmetalGray
@@ -89,6 +90,8 @@ fun HomeShelfScreen(
     onPromoteUrlToLink: (title: String, url: String) -> Unit,
     onUpdateRssFeedsRaw: (String) -> Unit = {},
     onRefreshRssFeeds: () -> Unit = {},
+    enableAiFeatures: Boolean = true,
+    onExplainShelfWithAi: ((List<ShelfItemEntity>, (Result<AiShelfDigest>) -> Unit) -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -103,6 +106,9 @@ fun HomeShelfScreen(
     var newTitle by remember { mutableStateOf("") }
     var newContent by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
+    var isExplainingShelf by remember { mutableStateOf(false) }
+    var shelfDigest by remember { mutableStateOf<AiShelfDigest?>(null) }
+    var shelfDigestError by remember { mutableStateOf<String?>(null) }
 
     BackHandler {
         when {
@@ -412,6 +418,37 @@ fun HomeShelfScreen(
                         .height(50.dp)
                         .testTag("shelf_search_input")
                 )
+
+                if (activeTab == "NOTES" && enableAiFeatures && onExplainShelfWithAi != null && items.isNotEmpty()) {
+                    AiShelfDigestCard(
+                        itemCount = items.size,
+                        isLoading = isExplainingShelf,
+                        digest = shelfDigest,
+                        errorMessage = shelfDigestError,
+                        onGenerateDigest = {
+                            if (!isExplainingShelf) {
+                                isExplainingShelf = true
+                                shelfDigestError = null
+                                onExplainShelfWithAi(items) { res ->
+                                    isExplainingShelf = false
+                                    res.onSuccess { d ->
+                                        shelfDigest = d
+                                    }.onFailure { err ->
+                                        shelfDigestError = err.localizedMessage ?: "Unable to summarize shelf"
+                                    }
+                                }
+                            }
+                        },
+                        onDismissDigest = {
+                            shelfDigest = null
+                            shelfDigestError = null
+                        },
+                        onPromoteUrlToLink = onPromoteUrlToLink,
+                        onSaveDigestAsNote = { title, content ->
+                            onAddShelfItem(title, content, null)
+                        }
+                    )
+                }
 
                 // List
                 if (filtered.isEmpty()) {

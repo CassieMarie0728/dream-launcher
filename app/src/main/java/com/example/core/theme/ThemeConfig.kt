@@ -211,16 +211,30 @@ enum class HomePageTransition(val id: String, val label: String) {
 
 data class PageMood(
     val accentHex: String? = null,
-    val dimAlpha: Float? = null
+    val dimAlpha: Float? = null,
+    val moodTitle: String? = null,
+    val labelVibe: String? = null, // DEFAULT, MONO, CAPS, SUBTLE, HIDDEN
+    val iconVibe: String? = null,  // DEFAULT, MUTED, TACTICAL_FRAME, ACCENT_GLOW
+    val summary: String? = null
 )
 
 fun encodePageMoods(map: Map<String, PageMood>): String {
     val root = org.json.JSONObject()
     map.forEach { (pageId, mood) ->
-        if (!mood.accentHex.isNullOrBlank() || mood.dimAlpha != null) {
+        val hasAny = !mood.accentHex.isNullOrBlank() ||
+            mood.dimAlpha != null ||
+            !mood.moodTitle.isNullOrBlank() ||
+            (!mood.labelVibe.isNullOrBlank() && mood.labelVibe != "DEFAULT") ||
+            (!mood.iconVibe.isNullOrBlank() && mood.iconVibe != "DEFAULT") ||
+            !mood.summary.isNullOrBlank()
+        if (hasAny) {
             val obj = org.json.JSONObject()
             if (!mood.accentHex.isNullOrBlank()) obj.put("accentHex", mood.accentHex)
             if (mood.dimAlpha != null) obj.put("dimAlpha", mood.dimAlpha.coerceIn(0f, 0.85f).toDouble())
+            if (!mood.moodTitle.isNullOrBlank()) obj.put("moodTitle", mood.moodTitle)
+            if (!mood.labelVibe.isNullOrBlank() && mood.labelVibe != "DEFAULT") obj.put("labelVibe", mood.labelVibe)
+            if (!mood.iconVibe.isNullOrBlank() && mood.iconVibe != "DEFAULT") obj.put("iconVibe", mood.iconVibe)
+            if (!mood.summary.isNullOrBlank()) obj.put("summary", mood.summary)
             root.put(pageId, obj)
         }
     }
@@ -240,8 +254,19 @@ fun decodePageMoods(raw: String?): Map<String, PageMood> {
             val dim = if (obj.has("dimAlpha") && !obj.isNull("dimAlpha")) {
                 obj.optDouble("dimAlpha").toFloat().takeIf { !it.isNaN() }?.coerceIn(0f, 0.85f)
             } else null
-            if (accent != null || dim != null) {
-                out[id] = PageMood(accentHex = accent, dimAlpha = dim)
+            val moodTitle = obj.optString("moodTitle").takeIf { it.isNotBlank() && it != "null" }
+            val labelVibe = obj.optString("labelVibe").takeIf { it.isNotBlank() && it != "null" }
+            val iconVibe = obj.optString("iconVibe").takeIf { it.isNotBlank() && it != "null" }
+            val summary = obj.optString("summary").takeIf { it.isNotBlank() && it != "null" }
+            if (accent != null || dim != null || moodTitle != null || labelVibe != null || iconVibe != null || summary != null) {
+                out[id] = PageMood(
+                    accentHex = accent,
+                    dimAlpha = dim,
+                    moodTitle = moodTitle,
+                    labelVibe = labelVibe,
+                    iconVibe = iconVibe,
+                    summary = summary
+                )
             }
         }
         out

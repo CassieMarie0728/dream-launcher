@@ -739,7 +739,8 @@ fun MainScreen(viewModel: MainViewModel) {
                             },
                             onToggleWeatherUnit = { useF ->
                                 viewModel.updateGridConfig(gridConfig.copy(weatherUseFahrenheit = useF))
-                            }
+                            },
+                            pageMood = pageMoods[page.pageId]
                         )
                     }
                 }
@@ -830,6 +831,60 @@ fun MainScreen(viewModel: MainViewModel) {
                     onToggleFavoriteApps = { keys, fav -> viewModel.setAppsFavorite(keys, fav) },
                     onApplyCategorySuggestions = { map -> viewModel.applyCategorySuggestions(map) },
                     onAutoCategorizeWithAi = { cb -> viewModel.autoCategorizeAppsWithAi(unsortedApps, cb) },
+                    onRunAiCommandSearch = { query, cb ->
+                        viewModel.runAiCommandSearch(query, allApps, folders, cb)
+                    },
+                    onExecuteAiLauncherAction = { action ->
+                        when (action.actionId) {
+                            "OPEN_SETTINGS" -> {
+                                isDrawerOpen = false
+                                isSettingsOpen = true
+                            }
+                            "OPEN_SHELF" -> {
+                                isDrawerOpen = false
+                                shelfInitialTab = "NOTES"
+                                isShelfOpen = true
+                            }
+                            "OPEN_BLITZ_SORT" -> {
+                                isDrawerOpen = false
+                                isBlitzOpen = true
+                            }
+                            "OPEN_VAULT" -> {
+                                isDrawerOpen = false
+                                requestOpenHiddenVault()
+                            }
+                            "OPEN_PAGE_MANAGER" -> {
+                                isDrawerOpen = false
+                                isPageManagerOpen = true
+                            }
+                            "OPEN_PROFILES" -> {
+                                isDrawerOpen = false
+                                isProfilesSheetOpen = true
+                            }
+                            "OPEN_WEB_LINK_CREATOR" -> {
+                                webLinkInitialTitle = ""
+                                webLinkInitialUrl = ""
+                                showWebLinkCreator = true
+                            }
+                            "OPEN_DRAWER_UNSORTED" -> {
+                                drawerInitialTab = DrawerTab.UNSORTED
+                                drawerFocusSearch = false
+                            }
+                            "OPEN_DRAWER_ALL" -> {
+                                drawerInitialTab = DrawerTab.ALL
+                                drawerFocusSearch = false
+                            }
+                            "OPEN_DRAWER_FOLDERS" -> {
+                                drawerInitialTab = DrawerTab.FOLDERS
+                                drawerFocusSearch = false
+                            }
+                            "RUN_AI_AUTO_SORT" -> {
+                                drawerInitialTab = DrawerTab.UNSORTED
+                                drawerFocusSearch = false
+                                Toast.makeText(context, "Tap AI SORT on Unsorted tab to categorize", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
                     onUndo = { viewModel.performUndo() },
                     onDismissUndo = { viewModel.dismissUndo() },
                     onOpenWebLinkCreator = {
@@ -842,6 +897,14 @@ fun MainScreen(viewModel: MainViewModel) {
                             pendingLockedAppLaunch = app to false
                         } else {
                             viewModel.launchApp(app)
+                            isDrawerOpen = false
+                        }
+                    },
+                    onAppFreeformClick = { app ->
+                        if (app.isLocked && hasVaultPin) {
+                            pendingLockedAppLaunch = app to true
+                        } else {
+                            viewModel.launchApp(app, forceFreeform = true)
                             isDrawerOpen = false
                         }
                     },
@@ -956,6 +1019,8 @@ fun MainScreen(viewModel: MainViewModel) {
                     },
                     onUpdateRssFeedsRaw = { raw -> viewModel.updateRssFeedsRaw(raw) },
                     onRefreshRssFeeds = { viewModel.refreshRssFeeds() },
+                    enableAiFeatures = gridConfig.enableAiFeatures,
+                    onExplainShelfWithAi = { items, cb -> viewModel.explainShelfWithAi(items, cb) },
                     onClose = { isShelfOpen = false }
                 )
             }
@@ -1230,8 +1295,13 @@ fun MainScreen(viewModel: MainViewModel) {
                 PageManagerSheet(
                     pages = homePages,
                     items = allHomeItems,
+                    appsMap = appsMap,
                     currentPageIndex = pagerState.currentPage,
                     pageMoods = pageMoods,
+                    enableAiFeatures = gridConfig.enableAiFeatures,
+                    onDreamPageMood = { label, placed, prompt, cb ->
+                        viewModel.dreamPageMoodWithAi(label, placed, prompt, cb)
+                    },
                     onUpdatePageMood = { id, mood -> viewModel.updatePageMood(id, mood) },
                     onSelectPage = { index ->
                         coroutineScope.launch { pagerState.animateScrollToPage(index) }

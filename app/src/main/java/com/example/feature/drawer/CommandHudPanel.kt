@@ -67,6 +67,7 @@ fun CommandHudPanel(
     onOpenFolder: (FolderEntity) -> Unit,
     onOpenShelf: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    aiCommandSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -80,6 +81,7 @@ fun CommandHudPanel(
         matchedFolders.isEmpty() &&
         matchedShelfItems.isEmpty() &&
         matchedRssArticles.isEmpty() &&
+        aiCommandSlot == null &&
         !showWebSearchRow
     ) {
         return
@@ -96,6 +98,7 @@ fun CommandHudPanel(
             .testTag("drawer_command_hud"),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        aiCommandSlot?.invoke()
         if (instantResult != null) {
             val isDirectUrl = instantResult.kind == CommandResultKind.DIRECT_URL
             Row(

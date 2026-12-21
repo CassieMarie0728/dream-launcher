@@ -10,8 +10,14 @@ import com.example.LauncherApp
 import com.example.MainActivity
 import com.example.core.ai.AiAppExplanation
 import com.example.core.ai.AiCategoryProposal
+import com.example.core.ai.AiCommandResult
 import com.example.core.ai.AiDreamedTheme
+import com.example.core.ai.AiPageMoodPlan
+import com.example.core.ai.AiShelfDigest
 import com.example.core.ai.ChaosAiEngine
+import com.example.core.ai.dreamPageMood
+import com.example.core.ai.explainMyShelf
+import com.example.core.ai.interpretCommandQuery
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.FolderMemberEntity
@@ -1370,6 +1376,64 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val cfg = gridConfig.value
             val res = aiEngine.dreamTheme(
+                prompt = prompt,
+                openRouterKey = cfg.openRouterApiKey,
+                preferredOpenRouterModel = cfg.openRouterModelId,
+                mode = cfg.aiProviderMode
+            )
+            onResult(res)
+        }
+    }
+
+    fun runAiCommandSearch(
+        query: String,
+        apps: List<AppEntry>,
+        currentFolders: List<FolderEntity>,
+        onResult: (Result<AiCommandResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            val res = aiEngine.interpretCommandQuery(
+                query = query,
+                allApps = apps,
+                folders = currentFolders,
+                openRouterKey = cfg.openRouterApiKey,
+                preferredOpenRouterModel = cfg.openRouterModelId,
+                mode = cfg.aiProviderMode
+            )
+            onResult(res)
+        }
+    }
+
+    fun explainShelfWithAi(
+        items: List<ShelfItemEntity>,
+        onResult: (Result<AiShelfDigest>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            val folderNames = folders.value.map { it.name }
+            val res = aiEngine.explainMyShelf(
+                items = items,
+                existingFolderNames = folderNames,
+                openRouterKey = cfg.openRouterApiKey,
+                preferredOpenRouterModel = cfg.openRouterModelId,
+                mode = cfg.aiProviderMode
+            )
+            onResult(res)
+        }
+    }
+
+    fun dreamPageMoodWithAi(
+        pageLabel: String,
+        placedAppLabels: List<String>,
+        prompt: String,
+        onResult: (Result<AiPageMoodPlan>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            val res = aiEngine.dreamPageMood(
+                pageLabel = pageLabel,
+                placedAppLabels = placedAppLabels,
                 prompt = prompt,
                 openRouterKey = cfg.openRouterApiKey,
                 preferredOpenRouterModel = cfg.openRouterModelId,
