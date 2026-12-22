@@ -16,15 +16,22 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -46,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.theme.GridConfig
 import com.example.core.widgets.GridCollisionHelper
+import com.example.core.widgets.WidgetStackHelper
 import com.example.ui.theme.AftermathAsh
 import com.example.ui.theme.BloodOathRed
 import com.example.ui.theme.DarkTitaniumSurface
@@ -59,6 +67,7 @@ fun WidgetResizeDialog(
     itemsOnPage: List<HomeItemEntity>,
     gridConfig: GridConfig,
     hasConfigureActivity: Boolean,
+    pageStacksEnabled: Boolean = false,
     onSaveGeometry: (updated: HomeItemEntity) -> Unit,
     onReconfigureWidget: () -> Unit,
     onCycleClockStyle: () -> Unit,
@@ -73,6 +82,11 @@ fun WidgetResizeDialog(
     var rowSpan by remember(widgetItem.itemId) { mutableIntStateOf(widgetItem.rowSpan) }
     var colSpan by remember(widgetItem.itemId) { mutableIntStateOf(widgetItem.colSpan) }
     var collisionWarning by remember { mutableStateOf<String?>(null) }
+    val isStackable = remember(widgetItem.itemType) { WidgetStackHelper.isStackableItemType(widgetItem.itemType) }
+    var stackCards by remember(widgetItem.itemId, widgetItem.overrideBadgeStyle) {
+        mutableStateOf(WidgetStackHelper.decodeStack(widgetItem.itemType, widgetItem.overrideBadgeStyle))
+    }
+    var showStackEditor by remember(widgetItem.itemId) { mutableStateOf(stackCards.size > 1) }
 
     fun tryUpdate(newRow: Int, newCol: Int, newRowSpan: Int, newColSpan: Int) {
         if (GridCollisionHelper.canPlaceOrResize(
@@ -116,6 +130,7 @@ fun WidgetResizeDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(20.dp)
             ) {
                 Row(
@@ -233,6 +248,180 @@ fun WidgetResizeDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
+                if (isStackable) {
+                    if (pageStacksEnabled) {
+                        Button(
+                            onClick = { showStackEditor = !showStackEditor },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (showStackEditor) blackoutStyle.accentColor.copy(alpha = 0.2f) else blackoutStyle.bgColor
+                            ),
+                            border = androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                if (showStackEditor) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.6f)
+                            ),
+                            shape = CutCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("manage_widget_stack_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Layers,
+                                contentDescription = null,
+                                tint = blackoutStyle.accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "MANAGE STACK (${stackCards.size}/${WidgetStackHelper.MAX_STACK_SIZE})",
+                                color = blackoutStyle.textPrimaryColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        if (showStackEditor) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(CutCornerShape(8.dp))
+                                    .background(blackoutStyle.bgColor)
+                                    .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.45f), CutCornerShape(8.dp))
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = if (stackCards.size <= 1) {
+                                        "Add a second card below to swipe vertically through this slot."
+                                    } else {
+                                        "Swipe vertically on this card on Home to flip in order:"
+                                    },
+                                    color = blackoutStyle.textMutedColor,
+                                    fontSize = 10.sp
+                                )
+
+                                stackCards.forEachIndexed { idx, cardType ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(CutCornerShape(6.dp))
+                                            .background(blackoutStyle.surfaceColor)
+                                            .border(1.dp, GunmetalGray.copy(alpha = 0.45f), CutCornerShape(6.dp))
+                                            .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}. ${WidgetStackHelper.labelFor(cardType)}",
+                                            color = blackoutStyle.textPrimaryColor,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(
+                                                enabled = idx > 0,
+                                                onClick = {
+                                                    val mutable = stackCards.toMutableList()
+                                                    val item = mutable.removeAt(idx)
+                                                    mutable.add(idx - 1, item)
+                                                    stackCards = mutable
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.ArrowUpward,
+                                                    contentDescription = "Move Card Up",
+                                                    tint = if (idx > 0) blackoutStyle.textPrimaryColor else GunmetalGray.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                enabled = idx < stackCards.lastIndex,
+                                                onClick = {
+                                                    val mutable = stackCards.toMutableList()
+                                                    val item = mutable.removeAt(idx)
+                                                    mutable.add(idx + 1, item)
+                                                    stackCards = mutable
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.ArrowDownward,
+                                                    contentDescription = "Move Card Down",
+                                                    tint = if (idx < stackCards.lastIndex) blackoutStyle.textPrimaryColor else GunmetalGray.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            IconButton(
+                                                enabled = stackCards.size > 1,
+                                                onClick = {
+                                                    stackCards = stackCards.filterIndexed { i, _ -> i != idx }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Close,
+                                                    contentDescription = "Remove Card From Stack",
+                                                    tint = if (stackCards.size > 1) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.4f),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                val availableToAdd = WidgetStackHelper.supportedOptions.filter { it.itemType !in stackCards }
+                                if (stackCards.size < WidgetStackHelper.MAX_STACK_SIZE && availableToAdd.isNotEmpty()) {
+                                    Text(
+                                        text = "ADD CARD",
+                                        color = blackoutStyle.accentColor,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Black,
+                                        modifier = Modifier.padding(top = 4.dp)
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        availableToAdd.forEach { option ->
+                                            Box(
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .clip(CutCornerShape(6.dp))
+                                                    .background(blackoutStyle.surfaceColor)
+                                                    .border(1.dp, GunmetalGray.copy(alpha = 0.6f), CutCornerShape(6.dp))
+                                                    .clickable {
+                                                        if (stackCards.size < WidgetStackHelper.MAX_STACK_SIZE) {
+                                                            stackCards = stackCards + option.itemType
+                                                        }
+                                                    }
+                                                    .testTag("add_stack_card_${option.itemType.lowercase()}")
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = "+ ${option.label}",
+                                                    color = blackoutStyle.textPrimaryColor,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                    } else {
+                        Text(
+                            text = "Tip: Turn on Swipeable Widget Stacks in Page Manager for this page to stack up to 5 cards here.",
+                            color = blackoutStyle.textMutedColor,
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -253,20 +442,31 @@ fun WidgetResizeDialog(
 
                     Button(
                         onClick = {
+                            val updatedBadgeMeta = if (isStackable) {
+                                WidgetStackHelper.encodeStack(stackCards)
+                            } else {
+                                widgetItem.overrideBadgeStyle
+                            }
                             onSaveGeometry(
                                 widgetItem.copy(
                                     gridRow = row,
                                     gridCol = col,
                                     rowSpan = rowSpan,
-                                    colSpan = colSpan
+                                    colSpan = colSpan,
+                                    overrideBadgeStyle = updatedBadgeMeta
                                 )
                             )
                             onDismiss()
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
-                        shape = CutCornerShape(8.dp)
+                        shape = CutCornerShape(8.dp),
+                        modifier = Modifier.testTag("widget_resize_apply_button")
                     ) {
-                        Text("APPLY SIZE & POS", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = if (isStackable && pageStacksEnabled && stackCards.size > 1) "APPLY & SAVE STACK" else "APPLY SIZE & POS",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

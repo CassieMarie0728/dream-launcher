@@ -341,10 +341,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val current = gridConfig.value
             val map = decodePageMoods(current.pageMoodsJson).toMutableMap()
-            if (mood == null || (mood.accentHex.isNullOrBlank() && mood.dimAlpha == null)) {
+            val hasAnySetting = mood != null && (
+                !mood.accentHex.isNullOrBlank() ||
+                    mood.dimAlpha != null ||
+                    !mood.moodTitle.isNullOrBlank() ||
+                    (!mood.labelVibe.isNullOrBlank() && mood.labelVibe != "DEFAULT") ||
+                    (!mood.iconVibe.isNullOrBlank() && mood.iconVibe != "DEFAULT") ||
+                    !mood.summary.isNullOrBlank() ||
+                    mood.enableWidgetStacks ||
+                    (!mood.pageIndicatorStyle.isNullOrBlank() && !mood.pageIndicatorStyle.equals("DOTS", ignoreCase = true))
+                )
+            if (!hasAnySetting) {
                 map.remove(pageId)
             } else {
-                map[pageId] = mood
+                map[pageId] = mood!!
             }
             settings.updateGridConfig(current.copy(pageMoodsJson = encodePageMoods(map)))
         }

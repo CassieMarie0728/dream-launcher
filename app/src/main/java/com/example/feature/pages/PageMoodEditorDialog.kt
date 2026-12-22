@@ -31,6 +31,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.ai.AiPageMoodPlan
 import com.example.core.data.local.HomePageEntity
+import com.example.core.theme.PageIndicatorStyle
 import com.example.core.theme.PageMood
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.LocalBlackoutStyle
@@ -71,6 +74,10 @@ fun PageMoodEditorDialog(
     var pickedDim by remember(targetPage.pageId) { mutableFloatStateOf(existingMood?.dimAlpha ?: 0f) }
     var pickedLabelVibe by remember(targetPage.pageId) { mutableStateOf(existingMood?.labelVibe ?: "DEFAULT") }
     var pickedIconVibe by remember(targetPage.pageId) { mutableStateOf(existingMood?.iconVibe ?: "DEFAULT") }
+    var enableWidgetStacks by remember(targetPage.pageId) { mutableStateOf(existingMood?.enableWidgetStacks ?: false) }
+    var pickedIndicatorStyle by remember(targetPage.pageId) {
+        mutableStateOf(PageIndicatorStyle.fromId(existingMood?.pageIndicatorStyle).id)
+    }
 
     var aiPrompt by remember(targetPage.pageId) { mutableStateOf("") }
     var isDreaming by remember { mutableStateOf(false) }
@@ -381,6 +388,94 @@ fun PageMoodEditorDialog(
                     }
                 }
 
+                Spacer(modifier = Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CutCornerShape(8.dp))
+                        .background(blackoutStyle.bgColor.copy(alpha = 0.7f))
+                        .border(1.dp, GunmetalGray.copy(alpha = 0.45f), CutCornerShape(8.dp))
+                        .padding(10.dp)
+                ) {
+                    Text(
+                        text = "PAGE CONTROLS",
+                        color = previewAccent,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.8.sp
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Swipeable Widget Stacks",
+                                color = blackoutStyle.textPrimaryColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Stack up to 5 cards in any clock or dashboard slot on this page",
+                                color = blackoutStyle.textMutedColor,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Switch(
+                            checked = enableWidgetStacks,
+                            onCheckedChange = { enableWidgetStacks = it },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = blackoutStyle.bgColor,
+                                checkedTrackColor = previewAccent
+                            ),
+                            modifier = Modifier.testTag("page_widget_stacks_switch")
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "PAGE INDICATOR STYLE",
+                        color = blackoutStyle.textMutedColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PageIndicatorStyle.entries.forEach { style ->
+                            val selected = pickedIndicatorStyle == style.id
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CutCornerShape(6.dp))
+                                    .background(if (selected) previewAccent.copy(alpha = 0.28f) else blackoutStyle.surfaceColor)
+                                    .border(
+                                        1.dp,
+                                        if (selected) previewAccent else GunmetalGray.copy(alpha = 0.55f),
+                                        CutCornerShape(6.dp)
+                                    )
+                                    .clickable { pickedIndicatorStyle = style.id }
+                                    .testTag("page_indicator_style_${style.id.lowercase()}")
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = style.label,
+                                    color = if (selected) blackoutStyle.textPrimaryColor else blackoutStyle.textMutedColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (selected) FontWeight.Black else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -404,7 +499,14 @@ fun PageMoodEditorDialog(
                                 val finalDim = pickedDim.takeIf { it > 0.01f }
                                 val finalLabel = pickedLabelVibe.takeIf { it != "DEFAULT" }
                                 val finalIcon = pickedIconVibe.takeIf { it != "DEFAULT" }
-                                val hasAny = pickedAccent != null || finalDim != null || finalLabel != null || finalIcon != null || !moodTitle.isNullOrBlank()
+                                val finalIndicator = pickedIndicatorStyle.takeIf { it != PageIndicatorStyle.DOTS.id }
+                                val hasAny = pickedAccent != null ||
+                                    finalDim != null ||
+                                    finalLabel != null ||
+                                    finalIcon != null ||
+                                    !moodTitle.isNullOrBlank() ||
+                                    enableWidgetStacks ||
+                                    finalIndicator != null
                                 onSaveMood(
                                     if (!hasAny) null
                                     else PageMood(
@@ -413,7 +515,9 @@ fun PageMoodEditorDialog(
                                         moodTitle = moodTitle,
                                         labelVibe = finalLabel,
                                         iconVibe = finalIcon,
-                                        summary = moodSummary
+                                        summary = moodSummary,
+                                        enableWidgetStacks = enableWidgetStacks,
+                                        pageIndicatorStyle = finalIndicator
                                     )
                                 )
                             },

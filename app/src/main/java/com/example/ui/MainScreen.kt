@@ -93,6 +93,7 @@ import com.example.core.theme.FontPreset
 import com.example.core.theme.HomeGestureAction
 import com.example.core.theme.HomePageTransition
 import com.example.core.theme.NotificationBadgeMode
+import com.example.core.theme.PageIndicatorStyle
 import com.example.core.theme.WallpaperMode
 import com.example.core.theme.decodePageMoods
 import com.example.core.window.GestureSystemHelper
@@ -107,6 +108,7 @@ import com.example.feature.folders.FolderInspectorSheet
 import com.example.feature.folders.FolderOverlayDialog
 import com.example.feature.home.StrictGridPage
 import com.example.feature.home.components.DockBar
+import com.example.feature.home.components.PageIndicatorScrubBar
 import com.example.feature.pages.PageManagerSheet
 import com.example.feature.quickmenu.HomeQuickMenuSheet
 import com.example.feature.quickmenu.WorkspaceProfilesSheet
@@ -486,53 +488,34 @@ fun MainScreen(viewModel: MainViewModel) {
             ) {
                 val baseAccent = parseHexColor(themePreset.accentHex, BloodOathRed)
                 val activeAccent = activePageMood?.accentHex?.let { parseHexColor(it, baseAccent) } ?: baseAccent
-                val activePageLabel = activePageEntity?.label?.takeIf { it.isNotBlank() }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp, bottom = 2.dp, start = 16.dp, end = 16.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (homePages.size > 1) {
-                        if (activePageLabel != null) {
-                            Text(
-                                text = activePageLabel.uppercase(),
-                                color = if (activePageMood?.accentHex != null) activeAccent
-                                else parseHexColor(themePreset.textMutedHex, AftermathAsh).copy(alpha = 0.85f),
-                                fontSize = 8.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.sp,
-                                modifier = Modifier.padding(end = 8.dp)
-                            )
+                val activeSurface = parseHexColor(themePreset.surfaceHex, DarkTitaniumSurface)
+                val activeTextPrimary = parseHexColor(themePreset.textPrimaryHex, GhostSkinWhite)
+                val activeTextMuted = parseHexColor(themePreset.textMutedHex, AftermathAsh)
+                val activeIndicatorStyle = PageIndicatorStyle.fromId(activePageMood?.pageIndicatorStyle)
+
+                PageIndicatorScrubBar(
+                    pages = homePages,
+                    currentPageIndex = pagerState.currentPage,
+                    pageMoods = pageMoods,
+                    activeStyle = activeIndicatorStyle,
+                    activeAccent = activeAccent,
+                    surfaceColor = activeSurface,
+                    textPrimaryColor = activeTextPrimary,
+                    textMutedColor = activeTextMuted,
+                    isLayoutLocked = gridConfig.isLayoutLocked,
+                    reducedMotion = gridConfig.reducedMotion,
+                    onJumpToPage = { idx ->
+                        coroutineScope.launch {
+                            if (gridConfig.reducedMotion) pagerState.scrollToPage(idx)
+                            else pagerState.animateScrollToPage(idx)
                         }
-                        homePages.indices.forEach { index ->
-                            val isSelected = pagerState.currentPage == index
-                            val dotMoodAccent = homePages.getOrNull(index)
-                                ?.let { pageMoods[it.pageId]?.accentHex }
-                                ?.let { parseHexColor(it, activeAccent) }
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 3.dp)
-                                    .size(width = if (isSelected) 16.dp else 6.dp, height = 4.dp)
-                                    .clip(CutCornerShape(2.dp))
-                                    .background(
-                                        if (isSelected) activeAccent
-                                        else dotMoodAccent?.copy(alpha = 0.55f) ?: GunmetalGray.copy(alpha = 0.6f)
-                                    )
-                            )
+                    },
+                    onScrubPage = { idx ->
+                        coroutineScope.launch {
+                            pagerState.scrollToPage(idx)
                         }
                     }
-                    if (gridConfig.isLayoutLocked) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Layout Locked",
-                            tint = activeAccent.copy(alpha = 0.78f),
-                            modifier = Modifier.size(12.dp)
-                        )
-                    }
-                }
+                )
 
                 AnimatedVisibility(visible = isRearrangeMode) {
                     val activeSurface = parseHexColor(themePreset.surfaceHex, DarkTitaniumSurface)
@@ -1238,6 +1221,7 @@ fun MainScreen(viewModel: MainViewModel) {
                     itemsOnPage = itemsOnPage,
                     gridConfig = gridConfig,
                     hasConfigureActivity = providerInfo?.configure != null,
+                    pageStacksEnabled = pageMoods[widgetItem.pageId]?.enableWidgetStacks == true,
                     onSaveGeometry = { updated -> viewModel.updateHomeItemGeometry(updated) },
                     onReconfigureWidget = {
                         if (nativeWidgetId > 0) {

@@ -59,6 +59,7 @@ import com.example.core.ai.AiPageMoodPlan
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
+import com.example.core.theme.PageIndicatorStyle
 import com.example.core.theme.PageMood
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.LocalBlackoutStyle
@@ -244,6 +245,42 @@ fun PageManagerSheet(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
+                                        }
+                                        val indicatorStyle = PageIndicatorStyle.fromId(cardMood?.pageIndicatorStyle)
+                                        val showBadges = cardMood?.enableWidgetStacks == true || indicatorStyle != PageIndicatorStyle.DOTS
+                                        if (showBadges) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            val badgeAccent = cardMood?.accentHex?.let { parseHexColor(it, blackoutStyle.accentColor) }
+                                                ?: blackoutStyle.accentColor
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                if (cardMood?.enableWidgetStacks == true) {
+                                                    Text(
+                                                        text = "STACKS",
+                                                        color = badgeAccent,
+                                                        fontSize = 8.sp,
+                                                        fontWeight = FontWeight.Black,
+                                                        modifier = Modifier
+                                                            .clip(CutCornerShape(3.dp))
+                                                            .background(badgeAccent.copy(alpha = 0.16f))
+                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                                if (indicatorStyle != PageIndicatorStyle.DOTS) {
+                                                    Text(
+                                                        text = if (indicatorStyle == PageIndicatorStyle.SCRUB_BAR) "SCRUB" else "PILL",
+                                                        color = blackoutStyle.textPrimaryColor.copy(alpha = 0.85f),
+                                                        fontSize = 8.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier
+                                                            .clip(CutCornerShape(3.dp))
+                                                            .background(GunmetalGray.copy(alpha = 0.4f))
+                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

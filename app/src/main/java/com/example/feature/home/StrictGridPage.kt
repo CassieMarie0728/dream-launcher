@@ -50,6 +50,7 @@ import com.example.core.theme.GridConfig
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.theme.PageMood
 import com.example.core.widgets.GridCollisionHelper
+import com.example.core.widgets.WidgetStackHelper
 import com.example.feature.home.components.AppIconItem
 import com.example.feature.home.components.FolderIconItem
 import com.example.feature.home.widgets.CalendarAgendaDashboardCard
@@ -64,6 +65,7 @@ import com.example.feature.home.widgets.ShelfFeedDashboardCard
 import com.example.feature.home.widgets.TelemetryDashboardCard
 import com.example.feature.home.widgets.WeatherDashboardCard
 import com.example.feature.home.widgets.WidgetHostCell
+import com.example.feature.home.widgets.WidgetStackSlot
 import com.example.ui.FocusTimerState
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.LocalBlackoutStyle
@@ -381,119 +383,130 @@ fun StrictGridPage(
                     )
             ) {
                 when (item.itemType) {
-                    "CLOCK" -> {
-                        ClockWidgetSlot(
-                            style = config.clockWidgetStyle,
-                            use12Hour = config.use12HourClock,
-                            onClick = { if (!isRearrangeMode) onClockClick() },
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.TELEMETRY.itemType -> {
-                        TelemetryDashboardCard(
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.EVICTION.itemType -> {
-                        val activeAlerts = appAlertCounts.values.sum()
-                        EvictionHudDashboardCard(
-                            totalAppsCount = totalAppsCount,
-                            unsortedAppsCount = unsortedAppsCount,
-                            foldersCount = foldersCount,
-                            activeAlertCount = activeAlerts,
-                            onOpenUnsorted = { if (!isRearrangeMode) onOpenDrawerUnsorted() },
-                            onOpenFolders = { if (!isRearrangeMode) onOpenDrawerFolders() },
-                            onOpenVault = { if (!isRearrangeMode) onOpenVault() },
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.SHELF.itemType -> {
-                        ShelfFeedDashboardCard(
-                            shelfItems = shelfItems,
-                            onOpenShelf = { if (!isRearrangeMode) onOpenShelf() },
-                            onOpenUrl = { url -> if (!isRearrangeMode) onOpenUrl(url) },
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.RSS.itemType -> {
-                        val hasFeeds = remember(config.rssFeedsRaw) {
-                            RssFeedParser.parseFeedSources(config.rssFeedsRaw).isNotEmpty()
-                        }
-                        RssFeedDashboardCard(
-                            articles = rssArticles,
-                            hasConfiguredFeeds = hasFeeds,
-                            isRefreshing = isRefreshingRss,
-                            onRefresh = { if (!isRearrangeMode) onRefreshRss() },
-                            onOpenRssManager = { if (!isRearrangeMode) onOpenRssReader() },
-                            onOpenUrl = { url -> if (!isRearrangeMode) onOpenUrl(url) },
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.MEDIA.itemType -> {
-                        MediaDeckDashboardCard(
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.CONTROLS.itemType -> {
-                        QuickControlsDashboardCard(
-                            isLayoutLocked = config.isLayoutLocked,
-                            onToggleLayoutLock = { if (!isRearrangeMode) onToggleLayoutLock() },
-                            onOpenSearch = { if (!isRearrangeMode) onOpenCommandSearch() },
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.FOCUS.itemType -> {
-                        FocusTimerDashboardCard(
-                            timerState = focusTimerState,
-                            onSelectMinutes = { mins -> if (!isRearrangeMode) onSelectFocusMinutes(mins) },
-                            onToggleRunning = { if (!isRearrangeMode) onToggleFocusTimer() },
-                            onReset = { if (!isRearrangeMode) onResetFocusTimer() },
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.FREQUENT.itemType -> {
-                        FrequentAppsDashboardCard(
-                            allApps = allApps,
-                            appAlertCounts = appAlertCounts,
-                            badgeMode = activeBadgeMode,
-                            badgePlacement = activeBadgePlacement,
-                            globalBadgeColorHex = config.badgeColorHex,
-                            showProfileBadges = config.showProfileBadges,
-                            onAppClick = { app -> if (!isRearrangeMode) onAppClick(app) },
-                            onAppLongClick = { app -> if (!isRearrangeMode) onFrequentAppLongClick(app) },
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
-                    DashboardCardType.CALENDAR.itemType -> {
-                        CalendarAgendaDashboardCard(
-                            use12HourClock = config.use12HourClock,
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
-                    }
-
+                    "CLOCK",
+                    DashboardCardType.TELEMETRY.itemType,
+                    DashboardCardType.EVICTION.itemType,
+                    DashboardCardType.SHELF.itemType,
+                    DashboardCardType.RSS.itemType,
+                    DashboardCardType.MEDIA.itemType,
+                    DashboardCardType.CONTROLS.itemType,
+                    DashboardCardType.FOCUS.itemType,
+                    DashboardCardType.FREQUENT.itemType,
+                    DashboardCardType.CALENDAR.itemType,
                     DashboardCardType.WEATHER.itemType -> {
-                        WeatherDashboardCard(
-                            cityLabel = config.weatherCityLabel,
-                            latitude = config.weatherLat,
-                            longitude = config.weatherLon,
-                            useFahrenheit = config.weatherUseFahrenheit,
-                            onSaveCity = { label, lat, lon ->
-                                if (!isRearrangeMode) onSaveWeatherCity(label, lat, lon)
-                            },
-                            onToggleUnit = { f ->
-                                if (!isRearrangeMode) onToggleWeatherUnit(f)
-                            },
-                            onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
-                        )
+                        val stackTypes = remember(item.itemType, item.overrideBadgeStyle) {
+                            WidgetStackHelper.decodeStack(item.itemType, item.overrideBadgeStyle)
+                        }
+                        val stackAccent = pageMood?.accentHex?.let {
+                            parseHexColor(it, blackoutStyle.accentColor)
+                        }
+                        WidgetStackSlot(
+                            itemId = item.itemId,
+                            primaryItemType = item.itemType,
+                            stackTypes = stackTypes,
+                            stacksEnabled = pageMood?.enableWidgetStacks == true,
+                            isRearrangeMode = isRearrangeMode,
+                            accentColor = stackAccent
+                        ) { cardType ->
+                            when (cardType) {
+                                "CLOCK" -> ClockWidgetSlot(
+                                    style = config.clockWidgetStyle,
+                                    use12Hour = config.use12HourClock,
+                                    onClick = { if (!isRearrangeMode) onClockClick() },
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+
+                                DashboardCardType.TELEMETRY.itemType -> TelemetryDashboardCard(
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+
+                                DashboardCardType.EVICTION.itemType -> {
+                                    val activeAlerts = appAlertCounts.values.sum()
+                                    EvictionHudDashboardCard(
+                                        totalAppsCount = totalAppsCount,
+                                        unsortedAppsCount = unsortedAppsCount,
+                                        foldersCount = foldersCount,
+                                        activeAlertCount = activeAlerts,
+                                        onOpenUnsorted = { if (!isRearrangeMode) onOpenDrawerUnsorted() },
+                                        onOpenFolders = { if (!isRearrangeMode) onOpenDrawerFolders() },
+                                        onOpenVault = { if (!isRearrangeMode) onOpenVault() },
+                                        onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                    )
+                                }
+
+                                DashboardCardType.SHELF.itemType -> ShelfFeedDashboardCard(
+                                    shelfItems = shelfItems,
+                                    onOpenShelf = { if (!isRearrangeMode) onOpenShelf() },
+                                    onOpenUrl = { url -> if (!isRearrangeMode) onOpenUrl(url) },
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+
+                                DashboardCardType.RSS.itemType -> {
+                                    val hasFeeds = remember(config.rssFeedsRaw) {
+                                        RssFeedParser.parseFeedSources(config.rssFeedsRaw).isNotEmpty()
+                                    }
+                                    RssFeedDashboardCard(
+                                        articles = rssArticles,
+                                        hasConfiguredFeeds = hasFeeds,
+                                        isRefreshing = isRefreshingRss,
+                                        onRefresh = { if (!isRearrangeMode) onRefreshRss() },
+                                        onOpenRssManager = { if (!isRearrangeMode) onOpenRssReader() },
+                                        onOpenUrl = { url -> if (!isRearrangeMode) onOpenUrl(url) },
+                                        onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                    )
+                                }
+
+                                DashboardCardType.MEDIA.itemType -> MediaDeckDashboardCard(
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+
+                                DashboardCardType.CONTROLS.itemType -> QuickControlsDashboardCard(
+                                    isLayoutLocked = config.isLayoutLocked,
+                                    onToggleLayoutLock = { if (!isRearrangeMode) onToggleLayoutLock() },
+                                    onOpenSearch = { if (!isRearrangeMode) onOpenCommandSearch() },
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+
+                                DashboardCardType.FOCUS.itemType -> FocusTimerDashboardCard(
+                                    timerState = focusTimerState,
+                                    onSelectMinutes = { mins -> if (!isRearrangeMode) onSelectFocusMinutes(mins) },
+                                    onToggleRunning = { if (!isRearrangeMode) onToggleFocusTimer() },
+                                    onReset = { if (!isRearrangeMode) onResetFocusTimer() },
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+
+                                DashboardCardType.FREQUENT.itemType -> FrequentAppsDashboardCard(
+                                    allApps = allApps,
+                                    appAlertCounts = appAlertCounts,
+                                    badgeMode = activeBadgeMode,
+                                    badgePlacement = activeBadgePlacement,
+                                    globalBadgeColorHex = config.badgeColorHex,
+                                    showProfileBadges = config.showProfileBadges,
+                                    onAppClick = { app -> if (!isRearrangeMode) onAppClick(app) },
+                                    onAppLongClick = { app -> if (!isRearrangeMode) onFrequentAppLongClick(app) },
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+
+                                DashboardCardType.CALENDAR.itemType -> CalendarAgendaDashboardCard(
+                                    use12HourClock = config.use12HourClock,
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+
+                                DashboardCardType.WEATHER.itemType -> WeatherDashboardCard(
+                                    cityLabel = config.weatherCityLabel,
+                                    latitude = config.weatherLat,
+                                    longitude = config.weatherLon,
+                                    useFahrenheit = config.weatherUseFahrenheit,
+                                    onSaveCity = { label, lat, lon ->
+                                        if (!isRearrangeMode) onSaveWeatherCity(label, lat, lon)
+                                    },
+                                    onToggleUnit = { f ->
+                                        if (!isRearrangeMode) onToggleWeatherUnit(f)
+                                    },
+                                    onLongClick = { if (!isRearrangeMode) onWidgetLongClick(item) }
+                                )
+                            }
+                        }
                     }
 
                     "WIDGET" -> {

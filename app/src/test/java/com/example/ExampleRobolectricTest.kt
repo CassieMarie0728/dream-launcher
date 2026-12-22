@@ -44,6 +44,7 @@ import com.example.core.theme.HomePageTransition
 import com.example.core.theme.IconShapeMask
 import com.example.core.theme.IconStyleTreatment
 import com.example.core.theme.NotificationBadgeMode
+import com.example.core.theme.PageIndicatorStyle
 import com.example.core.theme.PageMood
 import com.example.core.theme.QuickthemeExtractor
 import com.example.core.theme.SettingsLayoutStyle
@@ -51,6 +52,7 @@ import com.example.core.theme.WallpaperMode
 import com.example.core.theme.decodePageMoods
 import com.example.core.theme.encodePageMoods
 import com.example.core.widgets.GridCollisionHelper
+import com.example.core.widgets.WidgetStackHelper
 import com.example.core.window.MediaAndDeviceControlsHelper
 import com.example.core.window.WindowLaunchHelper
 import com.example.ui.FocusTimerState
@@ -1837,6 +1839,55 @@ class ExampleRobolectricTest {
     assertEquals("#10B981", legacyDecoded["p2"]?.accentHex)
     assertEquals(0.2f, legacyDecoded["p2"]?.dimAlpha ?: 0f, 0.001f)
     assertNull(legacyDecoded["p2"]?.labelVibe)
+    assertFalse(legacyDecoded["p2"]?.enableWidgetStacks ?: true)
+    assertNull(legacyDecoded["p2"]?.pageIndicatorStyle)
+  }
+
+  @Test
+  fun `verify widget stack helper and per page controls persistence`() {
+    // 1. Default single-card fallback when metadata is null or unrelated
+    assertEquals(listOf("CLOCK"), WidgetStackHelper.decodeStack("CLOCK", null))
+    assertEquals(listOf("DASHBOARD_WEATHER"), WidgetStackHelper.decodeStack("DASHBOARD_WEATHER", "legacy_badge"))
+    assertTrue(WidgetStackHelper.decodeStack("APP", null).isEmpty())
+
+    // 2. Encode drops invalid entries, deduplicates, caps at 5, and returns null for single item
+    assertNull(WidgetStackHelper.encodeStack(listOf("CLOCK")))
+    val encoded = WidgetStackHelper.encodeStack(
+      listOf(
+        "clock",
+        "DASHBOARD_WEATHER",
+        "CLOCK",
+        "NOT_A_CARD",
+        "DASHBOARD_CALENDAR",
+        "DASHBOARD_FOCUS",
+        "DASHBOARD_MEDIA",
+        "DASHBOARD_RSS"
+      )
+    )
+    assertNotNull(encoded)
+    val decoded = WidgetStackHelper.decodeStack("CLOCK", encoded)
+    assertEquals(
+      listOf("CLOCK", "DASHBOARD_WEATHER", "DASHBOARD_CALENDAR", "DASHBOARD_FOCUS", "DASHBOARD_MEDIA"),
+      decoded
+    )
+    assertEquals(WidgetStackHelper.MAX_STACK_SIZE, decoded.size)
+    assertEquals("WX", WidgetStackHelper.shortLabelFor("DASHBOARD_WEATHER"))
+    assertEquals("Local Weather", WidgetStackHelper.labelFor("DASHBOARD_WEATHER"))
+
+    // 3. Per-page stacks & indicator style persist cleanly without accent/dim set
+    val encodedMoods = encodePageMoods(
+      mapOf(
+        "cmd" to PageMood(enableWidgetStacks = true, pageIndicatorStyle = PageIndicatorStyle.SCRUB_BAR.id),
+        "focus" to PageMood(enableWidgetStacks = false, pageIndicatorStyle = PageIndicatorStyle.NAMED_PILL.id),
+        "dots_only" to PageMood(enableWidgetStacks = false, pageIndicatorStyle = PageIndicatorStyle.DOTS.id)
+      )
+    )
+    val decodedMoods = decodePageMoods(encodedMoods)
+    assertEquals(true, decodedMoods["cmd"]?.enableWidgetStacks)
+    assertEquals("SCRUB_BAR", decodedMoods["cmd"]?.pageIndicatorStyle)
+    assertEquals(false, decodedMoods["focus"]?.enableWidgetStacks)
+    assertEquals("NAMED_PILL", decodedMoods["focus"]?.pageIndicatorStyle)
+    assertNull(decodedMoods["dots_only"])
   }
 }
 

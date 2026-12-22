@@ -209,24 +209,42 @@ enum class HomePageTransition(val id: String, val label: String) {
     }
 }
 
+enum class PageIndicatorStyle(val id: String, val label: String) {
+    DOTS("DOTS", "Dots"),
+    NAMED_PILL("NAMED_PILL", "Named Pill"),
+    SCRUB_BAR("SCRUB_BAR", "Scrub Bar");
+
+    companion object {
+        fun fromId(id: String?): PageIndicatorStyle =
+            entries.find { it.id.equals(id, ignoreCase = true) } ?: DOTS
+    }
+}
+
 data class PageMood(
     val accentHex: String? = null,
     val dimAlpha: Float? = null,
     val moodTitle: String? = null,
     val labelVibe: String? = null, // DEFAULT, MONO, CAPS, SUBTLE, HIDDEN
     val iconVibe: String? = null,  // DEFAULT, MUTED, TACTICAL_FRAME, ACCENT_GLOW
-    val summary: String? = null
+    val summary: String? = null,
+    val enableWidgetStacks: Boolean = false,
+    val pageIndicatorStyle: String? = null // DOTS, NAMED_PILL, SCRUB_BAR
 )
 
 fun encodePageMoods(map: Map<String, PageMood>): String {
     val root = org.json.JSONObject()
     map.forEach { (pageId, mood) ->
+        val normalizedIndicator = mood.pageIndicatorStyle?.takeIf {
+            it.isNotBlank() && !it.equals(PageIndicatorStyle.DOTS.id, ignoreCase = true)
+        }?.uppercase()
         val hasAny = !mood.accentHex.isNullOrBlank() ||
             mood.dimAlpha != null ||
             !mood.moodTitle.isNullOrBlank() ||
             (!mood.labelVibe.isNullOrBlank() && mood.labelVibe != "DEFAULT") ||
             (!mood.iconVibe.isNullOrBlank() && mood.iconVibe != "DEFAULT") ||
-            !mood.summary.isNullOrBlank()
+            !mood.summary.isNullOrBlank() ||
+            mood.enableWidgetStacks ||
+            normalizedIndicator != null
         if (hasAny) {
             val obj = org.json.JSONObject()
             if (!mood.accentHex.isNullOrBlank()) obj.put("accentHex", mood.accentHex)
@@ -235,6 +253,8 @@ fun encodePageMoods(map: Map<String, PageMood>): String {
             if (!mood.labelVibe.isNullOrBlank() && mood.labelVibe != "DEFAULT") obj.put("labelVibe", mood.labelVibe)
             if (!mood.iconVibe.isNullOrBlank() && mood.iconVibe != "DEFAULT") obj.put("iconVibe", mood.iconVibe)
             if (!mood.summary.isNullOrBlank()) obj.put("summary", mood.summary)
+            if (mood.enableWidgetStacks) obj.put("enableWidgetStacks", true)
+            if (normalizedIndicator != null) obj.put("pageIndicatorStyle", normalizedIndicator)
             root.put(pageId, obj)
         }
     }
@@ -258,14 +278,30 @@ fun decodePageMoods(raw: String?): Map<String, PageMood> {
             val labelVibe = obj.optString("labelVibe").takeIf { it.isNotBlank() && it != "null" }
             val iconVibe = obj.optString("iconVibe").takeIf { it.isNotBlank() && it != "null" }
             val summary = obj.optString("summary").takeIf { it.isNotBlank() && it != "null" }
-            if (accent != null || dim != null || moodTitle != null || labelVibe != null || iconVibe != null || summary != null) {
+            val enableStacks = obj.optBoolean("enableWidgetStacks", false)
+            val indicatorStyle = obj.optString("pageIndicatorStyle")
+                .takeIf { it.isNotBlank() && it != "null" }
+                ?.let { PageIndicatorStyle.fromId(it).id }
+                ?.takeIf { it != PageIndicatorStyle.DOTS.id }
+            if (
+                accent != null ||
+                dim != null ||
+                moodTitle != null ||
+                labelVibe != null ||
+                iconVibe != null ||
+                summary != null ||
+                enableStacks ||
+                indicatorStyle != null
+            ) {
                 out[id] = PageMood(
                     accentHex = accent,
                     dimAlpha = dim,
                     moodTitle = moodTitle,
                     labelVibe = labelVibe,
                     iconVibe = iconVibe,
-                    summary = summary
+                    summary = summary,
+                    enableWidgetStacks = enableStacks,
+                    pageIndicatorStyle = indicatorStyle
                 )
             }
         }
