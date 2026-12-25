@@ -5,17 +5,23 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
+import kotlin.random.Random
+
 enum class CommandResultKind {
     MATH,
     UNIT_CONVERSION,
-    DIRECT_URL
+    DIRECT_URL,
+    QUICK_NOTE,
+    TIP_SPLIT,
+    RANDOM
 }
 
 data class InstantCommandResult(
     val title: String,
     val answerText: String,
     val copyValue: String,
-    val kind: CommandResultKind
+    val kind: CommandResultKind,
+    val extractedUrl: String? = null
 )
 
 object CommandSearchHelper {
@@ -33,11 +39,41 @@ object CommandSearchHelper {
         RegexOption.IGNORE_CASE
     )
 
-    fun evaluateInstantCommand(raw: String): InstantCommandResult? {
+    private val quickNoteRegex = Regex(
+        """^\s*(?:>|note:|shelf:)\s*(.+)$""",
+        setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+    private val embeddedUrlRegex = Regex("""https?://[^\s]+""", RegexOption.IGNORE_CASE)
+    private val tipRegex = Regex(
+        """^\s*(?:tip\s+)?(\d+(?:\.\d+)?)\s*%\s*(?:tip\s+)?(?:on|of)\s*\$?(\d+(?:\.\d+)?)(?:\s*(?:/|split)\s*(\d+))?\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val diceRegex = Regex(
+        """^\s*(?:roll\s+)?(\d{0,2})d(\d{1,4})(?:\s*([+-])\s*(\d{1,4}))?\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+    private val rangeRandomRegex = Regex(
+        """^\s*(?:rand|random)\s+(-?\d+)\s*(?:\.\.|-|to|\s)\s*(-?\d+)\s*$""",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun evaluateInstantCommand(
+        raw: String,
+        enableQuickNote: Boolean = true,
+        enableExtraTools: Boolean = true,
+        randomSeed: Int? = null
+    ): InstantCommandResult? {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
 
-        evaluateUnitConversion(trimmed)?.let { return it }
+        if (enableQuickNote) {
+            evaluateQuickNote(trimmed)?.let { return it }
+        }
+        if (enableExtraTools) {
+            evaluateRandomCommand(trimmed, randomSeed)?.let { return it }
+            evaluateTipSplit(trimmed)?.let { return it }
+        }
+        evaluateUnitConversion(trimmed, includeExtraUnits = enableExtraTools)?.let { return it }
         evaluatePercentOf(trimmed)?.let { return it }
         evaluateMathExpression(trimmed)?.let { formatted ->
             return InstantCommandResult(
@@ -56,6 +92,114 @@ object CommandSearchHelper {
             )
         }
         return null
+    }
+
+    private fun evaluateQuickNote(raw: String): InstantCommandResult? {
+        val match = quickNoteRegex.matchEntire(raw) ?: return null
+        val body = match.groupValues[1].trim()
+        if (body.isEmpty()) return null
+        val rawUrl = embeddedUrlRegex.find(body)?.value
+        val url = rawUrl?.trimEnd('.', ',', ';', ')')
+        val cleanText = if (rawUrl != null && url != null) {
+            body.replace(rawUrl, "").replace(Regex("""\s+"""), " ").trim().ifBlank { url }
+        } else {
+            body
+        }
+        return InstantCommandResult(
+            title = if (url != null) "SAVE NOTE + LINK TO SHELF" else "QUICK-CAPTURE TO SHELF",
+            answerText = cleanText,
+            copyValue = cleanText,
+            kind = CommandResultKind.QUICK_NOTE,
+            extractedUrl = url
+        )
+    }
+
+    private fun evaluateTipSplit(raw: String): InstantCommandResult? {
+        if (!raw.contains("tip", ignoreCase = true) && !raw.contains("split", ignoreCase = true)) {
+            return null
+        }
+        val match = tipRegex.matchEntire(raw) ?: return null
+        val pct = match.groupValues[1].toDoubleOrNull() ?: return null
+        val bill = match.groupValues[2].toDoubleOrNull() ?: return null
+        val people = match.groupValues[3].toIntOrNull()?.coerceIn(1, 99) ?: 1
+        val tip = bill * (pct / 100.0)
+        val total = bill + tip
+        val tipStr = formatCurrency(tip)
+        val totalStr = formatCurrency(total)
+        val answer = if (people > 1) {
+            val eachStr = formatCurrency(total / people)
+            "$eachStr each • Total $totalStr (tip $tipStr)"
+        } else {
+            "Total $totalStr (tip $tipStr)"
+        }
+        return InstantCommandResult(
+            title = if (people > 1) "TIP & SPLIT ($people WAYS)" else "TIP CALCULATOR",
+            answerText = answer,
+            copyValue = if (people > 1) formatCurrency(total / people) else totalStr,
+            kind = CommandResultKind.TIP_SPLIT
+        )
+    }
+
+    private fun evaluateRandomCommand(raw: String, randomSeed: Int?): InstantCommandResult? {
+        val rng = if (randomSeed != null) Random(randomSeed) else Random.Default
+        val lower = raw.lowercase()
+        if (lower == "coin" || lower == "flip" || lower == "flip coin" || lower == "flip a coin" || lower == "coin flip" || lower == "coinflip") {
+            val side = if (rng.nextBoolean()) "HEADS" else "TAILS"
+            return InstantCommandResult(
+                title = "COIN FLIP",
+                answerText = side,
+                copyValue = side,
+                kind = CommandResultKind.RANDOM
+            )
+        }
+        rangeRandomRegex.matchEntire(raw)?.let { m ->
+            val a = m.groupValues[1].toIntOrNull() ?: return@let
+            val b = m.groupValues[2].toIntOrNull() ?: return@let
+            val min = minOf(a, b)
+            val max = maxOf(a, b)
+            if (max - min > 1_000_000) return@let
+            val pick = rng.nextInt(min, max + 1)
+            return InstantCommandResult(
+                title = "RANDOM ($min..$max)",
+                answerText = pick.toString(),
+                copyValue = pick.toString(),
+                kind = CommandResultKind.RANDOM
+            )
+        }
+        diceRegex.matchEntire(raw)?.let { m ->
+            val count = m.groupValues[1].toIntOrNull()?.coerceIn(1, 20) ?: 1
+            val sides = m.groupValues[2].toIntOrNull()?.coerceIn(2, 1000) ?: return@let
+            val sign = m.groupValues[3]
+            val mod = m.groupValues[4].toIntOrNull() ?: 0
+            val rolls = List(count) { rng.nextInt(1, sides + 1) }
+            val signedMod = when (sign) {
+                "+" -> mod
+                "-" -> -mod
+                else -> 0
+            }
+            val total = rolls.sum() + signedMod
+            val detail = when {
+                count == 1 && signedMod == 0 -> "$total"
+                signedMod != 0 -> "$total  [${rolls.joinToString("+")}] $sign$mod"
+                else -> "$total  [${rolls.joinToString("+")}]"
+            }
+            val label = buildString {
+                append("DICE (${count}d$sides")
+                if (signedMod != 0) append("$sign$mod")
+                append(")")
+            }
+            return InstantCommandResult(
+                title = label,
+                answerText = detail,
+                copyValue = total.toString(),
+                kind = CommandResultKind.RANDOM
+            )
+        }
+        return null
+    }
+
+    private fun formatCurrency(value: Double): String {
+        return String.format(java.util.Locale.US, "%.2f", value)
     }
 
     fun looksLikeUrl(raw: String): String? {
@@ -94,11 +238,11 @@ object CommandSearchHelper {
         )
     }
 
-    fun evaluateUnitConversion(raw: String): InstantCommandResult? {
+    fun evaluateUnitConversion(raw: String, includeExtraUnits: Boolean = true): InstantCommandResult? {
         val match = unitConversionRegex.matchEntire(raw.trim()) ?: return null
         val inputVal = match.groupValues[1].toDoubleOrNull() ?: return null
-        val fromUnit = canonicalUnit(match.groupValues[2]) ?: return null
-        val toUnit = canonicalUnit(match.groupValues[3]) ?: return null
+        val fromUnit = canonicalUnit(match.groupValues[2], includeExtraUnits) ?: return null
+        val toUnit = canonicalUnit(match.groupValues[3], includeExtraUnits) ?: return null
         if (fromUnit == toUnit) return null
 
         val converted = convertUnits(inputVal, fromUnit, toUnit) ?: return null
@@ -140,8 +284,8 @@ object CommandSearchHelper {
         }
     }
 
-    private fun canonicalUnit(raw: String): String? {
-        return when (raw.lowercase().trimStart('°')) {
+    private fun canonicalUnit(raw: String, includeExtraUnits: Boolean): String? {
+        val base = when (raw.lowercase().trimStart('°')) {
             "c", "celsius", "degc" -> "c"
             "f", "fahrenheit", "degf" -> "f"
             "k", "kelvin" -> "k"
@@ -165,6 +309,23 @@ object CommandSearchHelper {
             "min", "mins", "minute", "minutes" -> "min"
             "h", "hr", "hrs", "hour", "hours" -> "hr"
             "d", "day", "days" -> "day"
+            else -> null
+        }
+        if (base != null || !includeExtraUnits) return base
+        return when (raw.lowercase()) {
+            "ml", "milliliter", "milliliters" -> "ml"
+            "l", "liter", "liters" -> "l"
+            "tsp", "teaspoon", "teaspoons" -> "tsp"
+            "tbsp", "tablespoon", "tablespoons" -> "tbsp"
+            "floz", "fl_oz" -> "floz"
+            "cup", "cups" -> "cup"
+            "pt", "pint", "pints" -> "pt"
+            "qt", "quart", "quarts" -> "qt"
+            "gal", "gallon", "gallons" -> "gal"
+            "mph" -> "mph"
+            "kmh", "kph" -> "kmh"
+            "mps" -> "mps"
+            "kt", "knot", "knots" -> "knots"
             else -> null
         }
     }
@@ -242,6 +403,33 @@ object CommandSearchHelper {
         )
         if (from in timeToSeconds && to in timeToSeconds) {
             return value * timeToSeconds[from]!! / timeToSeconds[to]!!
+        }
+
+        // Volume (base: milliliters)
+        val volumeToMl = mapOf(
+            "ml" to 1.0,
+            "l" to 1000.0,
+            "tsp" to 4.92892159375,
+            "tbsp" to 14.78676478125,
+            "floz" to 29.5735295625,
+            "cup" to 236.5882365,
+            "pt" to 473.176473,
+            "qt" to 946.352946,
+            "gal" to 3785.411784
+        )
+        if (from in volumeToMl && to in volumeToMl) {
+            return value * volumeToMl[from]!! / volumeToMl[to]!!
+        }
+
+        // Speed (base: meters per second)
+        val speedToMps = mapOf(
+            "mps" to 1.0,
+            "kmh" to 1.0 / 3.6,
+            "mph" to 0.44704,
+            "knots" to 0.5144444444
+        )
+        if (from in speedToMps && to in speedToMps) {
+            return value * speedToMps[from]!! / speedToMps[to]!!
         }
 
         return null

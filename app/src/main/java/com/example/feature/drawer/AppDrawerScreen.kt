@@ -1,5 +1,6 @@
 package com.example.feature.drawer
 
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -152,6 +153,9 @@ fun AppDrawerScreen(
     onOpenUrl: (String) -> Unit = {},
     onOpenShelf: () -> Unit = {},
     onOpenBlitzSort: () -> Unit = {},
+    onAddShelfItem: ((title: String, content: String, url: String?) -> Unit)? = null,
+    dustRadarCount: Int = 0,
+    onOpenDustRadar: (() -> Unit)? = null,
     onAppClick: (AppEntry) -> Unit,
     onAppFreeformClick: (AppEntry) -> Unit = onAppClick,
     onAppLongClick: (AppEntry) -> Unit,
@@ -166,6 +170,7 @@ fun AppDrawerScreen(
     focusSearchOnOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     var activeTab by remember { mutableStateOf(initialTab) }
     var selectedFolderTabId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
@@ -176,6 +181,7 @@ fun AppDrawerScreen(
     var isAiSearching by remember { mutableStateOf(false) }
     var aiCommandResult by remember { mutableStateOf<AiCommandResult?>(null) }
     var aiCommandError by remember { mutableStateOf<String?>(null) }
+    var randomRerollNonce by remember { mutableStateOf(0) }
 
     LaunchedEffect(searchQuery) {
         if (searchQuery.isBlank()) {
@@ -327,8 +333,18 @@ fun AppDrawerScreen(
         }
     }
 
-    val instantCommandResult = remember(searchQuery) {
-        CommandSearchHelper.evaluateInstantCommand(searchQuery)
+    val instantCommandResult = remember(
+        searchQuery,
+        gridConfig.labsQuickNoteCaptureEnabled,
+        gridConfig.labsExtraSearchToolsEnabled,
+        randomRerollNonce
+    ) {
+        CommandSearchHelper.evaluateInstantCommand(
+            raw = searchQuery,
+            enableQuickNote = gridConfig.labsQuickNoteCaptureEnabled,
+            enableExtraTools = gridConfig.labsExtraSearchToolsEnabled,
+            randomSeed = null
+        )
     }
 
     val matchedShelfItems by remember(shelfItems, searchQuery) {
@@ -633,6 +649,29 @@ fun AppDrawerScreen(
                             }
                         }
 
+                        if (gridConfig.labsDustRadarEnabled && onOpenDustRadar != null && dustRadarCount > 0) {
+                            item(key = "dust_radar_chip") {
+                                Box(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(CutCornerShape(6.dp))
+                                        .background(Color(0xFF15181C))
+                                        .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.65f), CutCornerShape(6.dp))
+                                        .clickable { onOpenDustRadar() }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                        .testTag("drawer_dust_radar_button"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "DUST ($dustRadarCount)",
+                                        color = blackoutStyle.accentColor,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                            }
+                        }
+
                         item(key = "suggest_folders") {
                             Box(
                                 modifier = Modifier
@@ -829,6 +868,16 @@ fun AppDrawerScreen(
                     onOpenFolder = { folder -> onFolderClick(folder) },
                     onOpenShelf = onOpenShelf,
                     onOpenUrl = onOpenUrl,
+                    onSaveQuickNote = onAddShelfItem?.let { addFn ->
+                        { title, content, url ->
+                            addFn(title, content, url)
+                            Toast.makeText(context, "Saved to Home Shelf", Toast.LENGTH_SHORT).show()
+                            if (instantCommandResult?.kind == CommandResultKind.QUICK_NOTE) {
+                                searchQuery = ""
+                            }
+                        }
+                    },
+                    onRerollRandom = { randomRerollNonce += 1 },
                     aiCommandSlot = if (showAiBar) {
                         {
                             AiCommandResultsCard(

@@ -124,7 +124,9 @@ fun SettingsScreen(
     onImportCustomFont: (slot: String, uri: Uri, onResult: (Boolean) -> Unit) -> Unit = { _, _, cb -> cb(false) },
     onClearCustomFont: (slot: String) -> Unit = {},
     onApplyQuicktheme: ((Boolean) -> Unit) -> Unit = { cb -> cb(false) },
-    onDreamTheme: (prompt: String, onResult: (Result<AiDreamedTheme>) -> Unit) -> Unit = { _, _ -> }
+    onDreamTheme: (prompt: String, onResult: (Result<AiDreamedTheme>) -> Unit) -> Unit = { _, _ -> },
+    dustRadarCount: Int = 0,
+    onOpenDustRadar: () -> Unit = {}
 ) {
     BackHandler { onClose() }
 
@@ -482,6 +484,14 @@ fun SettingsScreen(
                                     onUpdateGrid = updateGridState,
                                     onDreamTheme = onDreamTheme
                                 )
+
+                                SettingsCategory.LABS -> SettingsLabsSection(
+                                    grid = grid,
+                                    layoutStyle = layoutStyle,
+                                    dustRadarCount = dustRadarCount,
+                                    onUpdateGrid = updateGridState,
+                                    onOpenDustRadar = onOpenDustRadar
+                                )
                             }
                             Spacer(modifier = Modifier.height(24.dp))
                         }
@@ -581,6 +591,15 @@ fun SettingsScreen(
                         layoutStyle = layoutStyle,
                         onUpdateGrid = updateGridState,
                         onDreamTheme = onDreamTheme
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    SettingsLabsSection(
+                        grid = grid,
+                        layoutStyle = layoutStyle,
+                        dustRadarCount = dustRadarCount,
+                        onUpdateGrid = updateGridState,
+                        onOpenDustRadar = onOpenDustRadar
                     )
                     Spacer(modifier = Modifier.height(20.dp))
 

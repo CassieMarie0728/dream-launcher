@@ -99,8 +99,10 @@ import com.example.core.theme.decodePageMoods
 import com.example.core.window.GestureSystemHelper
 import com.example.feature.apps.AppInspectorSheet
 import com.example.feature.apps.SwipeUpActionPickerDialog
+import com.example.core.search.DustCollectorHelper
 import com.example.feature.drawer.AppDrawerScreen
 import com.example.feature.drawer.DrawerTab
+import com.example.feature.drawer.DustCollectorRadarScreen
 import com.example.feature.drawer.FolderPickerModal
 import com.example.feature.drawer.SpeedSortBlitzScreen
 import com.example.feature.edge.EdgePanelsOverlay
@@ -210,7 +212,11 @@ fun MainScreen(viewModel: MainViewModel) {
     var isProfilesSheetOpen by remember { mutableStateOf(false) }
     var isSettingsOpen by remember { mutableStateOf(false) }
     var isBlitzOpen by remember { mutableStateOf(false) }
+    var isDustRadarOpen by remember { mutableStateOf(false) }
     var isHiddenVaultOpen by remember { mutableStateOf(false) }
+    val dustyApps = remember(allApps, gridConfig.labsDustRadarDaysThreshold) {
+        DustCollectorHelper.findDustyApps(allApps, gridConfig.labsDustRadarDaysThreshold)
+    }
     var showVaultPinPrompt by remember { mutableStateOf(false) }
     var pendingLockedAppLaunch by remember { mutableStateOf<Pair<AppEntry, Boolean>?>(null) }
     var pendingLockedFolderOpen by remember { mutableStateOf<FolderEntity?>(null) }
@@ -757,10 +763,10 @@ fun MainScreen(viewModel: MainViewModel) {
 
             // Edge Quickdrawer (Left) & Quickpage Stash (Right)
             val isAnyHomeOverlayOpen = isDrawerOpen || isShelfOpen || isSettingsOpen || isBlitzOpen ||
-                isHiddenVaultOpen || isQuickMenuOpen || isPageManagerOpen || isProfilesSheetOpen ||
-                isWidgetPickerOpen || activeFolderOverlay != null || activeFolderInspector != null ||
-                activeAppInspector != null || contextualAppAction != null || contextualFolderAction != null ||
-                showWebLinkCreator || showVaultPinPrompt || isRearrangeMode
+                isDustRadarOpen || isHiddenVaultOpen || isQuickMenuOpen || isPageManagerOpen ||
+                isProfilesSheetOpen || isWidgetPickerOpen || activeFolderOverlay != null ||
+                activeFolderInspector != null || activeAppInspector != null || contextualAppAction != null ||
+                contextualFolderAction != null || showWebLinkCreator || showVaultPinPrompt || isRearrangeMode
 
             EdgePanelsOverlay(
                 enabled = gridConfig.enableEdgePanels,
@@ -924,6 +930,14 @@ fun MainScreen(viewModel: MainViewModel) {
                     onOpenBlitzSort = {
                         isDrawerOpen = false
                         isBlitzOpen = true
+                    },
+                    onAddShelfItem = { title, content, url ->
+                        viewModel.addShelfItem(title, content, url)
+                    },
+                    dustRadarCount = dustyApps.size,
+                    onOpenDustRadar = {
+                        isDrawerOpen = false
+                        isDustRadarOpen = true
                     }
                 )
             }
@@ -971,6 +985,35 @@ fun MainScreen(viewModel: MainViewModel) {
                     enableAiFeatures = gridConfig.enableAiFeatures,
                     onExplainAppWithAi = { app, cb -> viewModel.explainAppWithAi(app, cb) },
                     onClose = { isBlitzOpen = false }
+                )
+            }
+
+            // Dust Collector Radar Screen
+            AnimatedVisibility(
+                visible = isDustRadarOpen,
+                enter = drawerEnter,
+                exit = drawerExit
+            ) {
+                DustCollectorRadarScreen(
+                    dustyApps = dustyApps,
+                    daysThreshold = gridConfig.labsDustRadarDaysThreshold,
+                    enableAiFeatures = gridConfig.enableAiFeatures,
+                    aiVerdictsEnabled = gridConfig.labsDustRadarAiEnabled,
+                    onKeepApp = { app ->
+                        viewModel.markAppKeptFromDustRadar(app)
+                        Toast.makeText(context, "Marked ${app.customLabel ?: app.label} as #kept", Toast.LENGTH_SHORT).show()
+                    },
+                    onArchiveApps = { keys ->
+                        viewModel.archiveAppsFromDustRadar(keys)
+                        Toast.makeText(context, "Archived ${keys.size} app(s)", Toast.LENGTH_SHORT).show()
+                    },
+                    onVaultApp = { app ->
+                        viewModel.hideAppsToVault(listOf(app.componentKey))
+                        Toast.makeText(context, "Hidden ${app.customLabel ?: app.label} in Vault", Toast.LENGTH_SHORT).show()
+                    },
+                    onLaunchApp = { app -> requestLaunchApp(app) },
+                    onAnalyzeWithAi = { list, cb -> viewModel.analyzeDustyAppsWithAi(list, cb) },
+                    onClose = { isDustRadarOpen = false }
                 )
             }
 
@@ -1367,6 +1410,11 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
                             onResult(res)
                         }
+                    },
+                    dustRadarCount = dustyApps.size,
+                    onOpenDustRadar = {
+                        isSettingsOpen = false
+                        isDustRadarOpen = true
                     }
                 )
             }

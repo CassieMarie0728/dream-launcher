@@ -458,6 +458,12 @@ internal fun SettingsIconsAndWallpaperSection(
             }
             Spacer(modifier = Modifier.height(8.dp))
 
+            val context = androidx.compose.ui.platform.LocalContext.current
+            val isIpsInstalled = remember(installedIconPacks) {
+                com.example.core.icons.IconPackManager(context).isIconPackStudioInstalled()
+            }
+            val hasIpsExport = installedIconPacks.any { it.isIconPackStudioExport }
+
             IconPackChoiceRow(
                 title = "System Default Icons",
                 subtitle = "Standard app & tactical web link icons",
@@ -465,12 +471,62 @@ internal fun SettingsIconsAndWallpaperSection(
                 onClick = { onUpdateGrid(grid.copy(iconPackPackage = null)) }
             )
             installedIconPacks.forEach { pack ->
+                val subtitleText = if (pack.isIconPackStudioExport) {
+                    "Icon Pack Studio Export • ${pack.packageName}"
+                } else {
+                    pack.packageName
+                }
                 IconPackChoiceRow(
-                    title = pack.label,
-                    subtitle = pack.packageName,
+                    title = if (pack.isIconPackStudioExport) "${pack.label} [IPS]" else pack.label,
+                    subtitle = subtitleText,
                     isSelected = grid.iconPackPackage == pack.packageName,
                     onClick = { onUpdateGrid(grid.copy(iconPackPackage = pack.packageName)) }
                 )
+            }
+
+            if (isIpsInstalled || hasIpsExport) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CutCornerShape(6.dp))
+                        .background(blackoutStyle.bgColor.copy(alpha = 0.72f))
+                        .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.45f), CutCornerShape(6.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = if (hasIpsExport) "ICON PACK STUDIO READY" else "EXPORT FROM ICON PACK STUDIO",
+                            color = blackoutStyle.accentColor,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 0.5.sp
+                        )
+                        Text(
+                            text = if (hasIpsExport) {
+                                "Re-export in IPS anytime — Blackout auto-refreshes your icons."
+                            } else {
+                                "In Icon Pack Studio, export your pack as an APK, then tap SCAN."
+                            },
+                            color = blackoutStyle.textMutedColor,
+                            fontSize = 10.sp
+                        )
+                    }
+                    if (isIpsInstalled) {
+                        Button(
+                            onClick = {
+                                com.example.core.icons.IconPackManager(context).launchIconPackStudio()
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
+                            shape = CutCornerShape(6.dp),
+                            modifier = Modifier.testTag("open_icon_pack_studio_button")
+                        ) {
+                            Text("OPEN IPS", fontSize = 9.5.sp, fontWeight = FontWeight.Black)
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))

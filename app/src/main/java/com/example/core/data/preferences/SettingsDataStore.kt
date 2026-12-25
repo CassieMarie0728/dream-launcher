@@ -111,6 +111,11 @@ class SettingsDataStore(private val context: Context) {
         val AI_PROVIDER_MODE = stringPreferencesKey("ai_provider_mode")
         val OPENROUTER_API_KEY = stringPreferencesKey("openrouter_api_key")
         val OPENROUTER_MODEL_ID = stringPreferencesKey("openrouter_model_id")
+        val LABS_QUICK_NOTE_CAPTURE = booleanPreferencesKey("labs_quick_note_capture")
+        val LABS_EXTRA_SEARCH_TOOLS = booleanPreferencesKey("labs_extra_search_tools")
+        val LABS_DUST_RADAR_ENABLED = booleanPreferencesKey("labs_dust_radar_enabled")
+        val LABS_DUST_RADAR_DAYS = intPreferencesKey("labs_dust_radar_days")
+        val LABS_DUST_RADAR_AI_ENABLED = booleanPreferencesKey("labs_dust_radar_ai_enabled")
     }
 
     val appAlertCountsFlow: Flow<Map<String, Int>> = context.dataStore.data.map { prefs ->
@@ -190,7 +195,12 @@ class SettingsDataStore(private val context: Context) {
             enableAiFeatures = prefs[PreferencesKeys.ENABLE_AI_FEATURES] ?: true,
             aiProviderMode = prefs[PreferencesKeys.AI_PROVIDER_MODE] ?: "AUTO",
             openRouterApiKey = prefs[PreferencesKeys.OPENROUTER_API_KEY] ?: "",
-            openRouterModelId = prefs[PreferencesKeys.OPENROUTER_MODEL_ID] ?: "meta-llama/llama-3.3-70b-instruct:free"
+            openRouterModelId = prefs[PreferencesKeys.OPENROUTER_MODEL_ID] ?: "meta-llama/llama-3.3-70b-instruct:free",
+            labsQuickNoteCaptureEnabled = prefs[PreferencesKeys.LABS_QUICK_NOTE_CAPTURE] ?: true,
+            labsExtraSearchToolsEnabled = prefs[PreferencesKeys.LABS_EXTRA_SEARCH_TOOLS] ?: true,
+            labsDustRadarEnabled = prefs[PreferencesKeys.LABS_DUST_RADAR_ENABLED] ?: true,
+            labsDustRadarDaysThreshold = (prefs[PreferencesKeys.LABS_DUST_RADAR_DAYS] ?: 30).coerceIn(7, 365),
+            labsDustRadarAiEnabled = prefs[PreferencesKeys.LABS_DUST_RADAR_AI_ENABLED] ?: true
         )
     }
 
@@ -376,6 +386,11 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.AI_PROVIDER_MODE] = config.aiProviderMode
             prefs[PreferencesKeys.OPENROUTER_API_KEY] = config.openRouterApiKey
             prefs[PreferencesKeys.OPENROUTER_MODEL_ID] = config.openRouterModelId
+            prefs[PreferencesKeys.LABS_QUICK_NOTE_CAPTURE] = config.labsQuickNoteCaptureEnabled
+            prefs[PreferencesKeys.LABS_EXTRA_SEARCH_TOOLS] = config.labsExtraSearchToolsEnabled
+            prefs[PreferencesKeys.LABS_DUST_RADAR_ENABLED] = config.labsDustRadarEnabled
+            prefs[PreferencesKeys.LABS_DUST_RADAR_DAYS] = config.labsDustRadarDaysThreshold.coerceIn(7, 365)
+            prefs[PreferencesKeys.LABS_DUST_RADAR_AI_ENABLED] = config.labsDustRadarAiEnabled
         }
     }
 

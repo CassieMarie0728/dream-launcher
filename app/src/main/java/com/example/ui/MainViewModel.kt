@@ -12,12 +12,16 @@ import com.example.core.ai.AiAppExplanation
 import com.example.core.ai.AiCategoryProposal
 import com.example.core.ai.AiCommandResult
 import com.example.core.ai.AiDreamedTheme
+import com.example.core.ai.AiDustRadarReport
 import com.example.core.ai.AiPageMoodPlan
 import com.example.core.ai.AiShelfDigest
 import com.example.core.ai.ChaosAiEngine
+import com.example.core.ai.analyzeDustyApps
 import com.example.core.ai.dreamPageMood
 import com.example.core.ai.explainMyShelf
 import com.example.core.ai.interpretCommandQuery
+import com.example.core.search.DustCollectorHelper
+import com.example.core.search.DustyAppItem
 import com.example.core.data.local.AppEntry
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.FolderMemberEntity
@@ -287,6 +291,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshIconPacks() {
         viewModelScope.launch {
             _installedIconPacks.value = container.iconPackManager.scanInstalledIconPacks()
+            container.iconCache.refreshActivePackSignature(gridConfig.value.iconPackPackage)
         }
     }
 
@@ -1450,6 +1455,49 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 mode = cfg.aiProviderMode
             )
             onResult(res)
+        }
+    }
+
+    fun analyzeDustyAppsWithAi(
+        dustyApps: List<DustyAppItem>,
+        onResult: (Result<AiDustRadarReport>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            val res = aiEngine.analyzeDustyApps(
+                dustyApps = dustyApps,
+                openRouterKey = cfg.openRouterApiKey,
+                preferredOpenRouterModel = cfg.openRouterModelId,
+                mode = cfg.aiProviderMode
+            )
+            onResult(res)
+        }
+    }
+
+    fun markAppKeptFromDustRadar(app: AppEntry) {
+        val updatedTags = DustCollectorHelper.appendKeptTag(app.customTags)
+        updateAppMetadata(
+            componentKey = app.componentKey,
+            customLabel = app.customLabel,
+            notes = app.notes,
+            aliases = app.searchAliases,
+            customIconUri = app.customIconUri,
+            customPackIconSpec = app.customPackIconSpec,
+            isFavorite = app.isFavorite,
+            customTags = updatedTags,
+            customBadgeColorHex = app.customBadgeColorHex,
+            isLocked = app.isLocked,
+            preferFreeform = app.preferFreeform
+        )
+    }
+
+    fun archiveAppsFromDustRadar(componentKeys: List<String>) {
+        if (componentKeys.isEmpty()) return
+        val existingArchive = folders.value.firstOrNull { it.name.equals("Archive", ignoreCase = true) }
+        if (existingArchive != null) {
+            moveAppsToFolderAndEvict(componentKeys, existingArchive.folderId)
+        } else {
+            createFolderAndMove(componentKeys, "Archive")
         }
     }
 }

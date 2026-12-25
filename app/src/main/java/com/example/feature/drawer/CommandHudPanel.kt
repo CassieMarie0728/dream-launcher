@@ -23,9 +23,12 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Calculate
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.RssFeed
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.StickyNote2
@@ -67,6 +70,8 @@ fun CommandHudPanel(
     onOpenFolder: (FolderEntity) -> Unit,
     onOpenShelf: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onSaveQuickNote: ((title: String, content: String, url: String?) -> Unit)? = null,
+    onRerollRandom: (() -> Unit)? = null,
     aiCommandSlot: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -75,7 +80,9 @@ fun CommandHudPanel(
     val trimmed = searchQuery.trim()
     if (trimmed.isEmpty()) return
 
-    val showWebSearchRow = trimmed.length >= 2 && instantResult?.kind != CommandResultKind.DIRECT_URL
+    val showWebSearchRow = trimmed.length >= 2 &&
+        instantResult?.kind != CommandResultKind.DIRECT_URL &&
+        instantResult?.kind != CommandResultKind.QUICK_NOTE
     if (
         instantResult == null &&
         matchedFolders.isEmpty() &&
@@ -101,77 +108,171 @@ fun CommandHudPanel(
         aiCommandSlot?.invoke()
         if (instantResult != null) {
             val isDirectUrl = instantResult.kind == CommandResultKind.DIRECT_URL
-            Row(
+            val isQuickNote = instantResult.kind == CommandResultKind.QUICK_NOTE
+            val isRandom = instantResult.kind == CommandResultKind.RANDOM
+            val canPinResult = !isDirectUrl && !isQuickNote && onSaveQuickNote != null
+            val leadIcon = when (instantResult.kind) {
+                CommandResultKind.DIRECT_URL -> Icons.Default.Language
+                CommandResultKind.QUICK_NOTE -> Icons.Default.StickyNote2
+                CommandResultKind.RANDOM -> Icons.Default.Casino
+                else -> Icons.Default.Calculate
+            }
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
                     .clip(CutCornerShape(8.dp))
                     .background(blackoutStyle.accentColor.copy(alpha = 0.12f))
                     .border(1.dp, blackoutStyle.accentColor, CutCornerShape(8.dp))
                     .clickable {
-                        if (isDirectUrl) {
-                            onOpenUrl(instantResult.copyValue)
-                        } else {
-                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cb?.setPrimaryClip(ClipData.newPlainText("Blackout Command Result", instantResult.copyValue))
-                            Toast.makeText(context, "Copied: ${instantResult.copyValue}", Toast.LENGTH_SHORT).show()
+                        when {
+                            isDirectUrl -> onOpenUrl(instantResult.copyValue)
+                            isQuickNote -> onSaveQuickNote?.invoke(
+                                instantResult.answerText.take(48),
+                                instantResult.answerText,
+                                instantResult.extractedUrl
+                            )
+                            else -> {
+                                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cb?.setPrimaryClip(ClipData.newPlainText("Blackout Command Result", instantResult.copyValue))
+                                Toast.makeText(context, "Copied: ${instantResult.copyValue}", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .testTag("command_hud_instant_result"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = if (isDirectUrl) Icons.Default.Language else Icons.Default.Calculate,
-                        contentDescription = null,
-                        tint = blackoutStyle.accentColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = instantResult.title,
-                            color = AftermathAsh,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = leadIcon,
+                            contentDescription = null,
+                            tint = blackoutStyle.accentColor,
+                            modifier = Modifier.size(18.dp)
                         )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Column {
+                            Text(
+                                text = instantResult.title,
+                                color = AftermathAsh,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = instantResult.answerText,
+                                color = GhostSkinWhite,
+                                fontSize = if (isDirectUrl || isQuickNote) 12.sp else 15.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = if (isQuickNote) FontFamily.Default else FontFamily.Monospace,
+                                maxLines = if (isQuickNote) 2 else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isQuickNote && !instantResult.extractedUrl.isNullOrBlank()) {
+                                Text(
+                                    text = instantResult.extractedUrl,
+                                    color = blackoutStyle.accentColor,
+                                    fontSize = 9.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(CutCornerShape(4.dp))
+                            .background(blackoutStyle.accentColor)
+                            .padding(horizontal = 8.dp, vertical = 5.dp)
+                    ) {
+                        Icon(
+                            imageVector = when {
+                                isDirectUrl -> Icons.AutoMirrored.Filled.OpenInNew
+                                isQuickNote -> Icons.Default.StickyNote2
+                                else -> Icons.Default.ContentCopy
+                            },
+                            contentDescription = null,
+                            tint = GhostSkinWhite,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = instantResult.answerText,
+                            text = when {
+                                isDirectUrl -> "OPEN"
+                                isQuickNote -> "SAVE"
+                                else -> "COPY"
+                            },
                             color = GhostSkinWhite,
-                            fontSize = if (isDirectUrl) 12.sp else 16.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(CutCornerShape(4.dp))
-                        .background(blackoutStyle.accentColor)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Icon(
-                        imageVector = if (isDirectUrl) Icons.AutoMirrored.Filled.OpenInNew else Icons.Default.ContentCopy,
-                        contentDescription = null,
-                        tint = GhostSkinWhite,
-                        modifier = Modifier.size(11.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = if (isDirectUrl) "OPEN" else "COPY",
-                        color = GhostSkinWhite,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black
-                    )
+
+                if (canPinResult || (isRandom && onRerollRandom != null)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isRandom && onRerollRandom != null) {
+                            Row(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CutCornerShape(4.dp))
+                                    .background(blackoutStyle.bgColor.copy(alpha = 0.85f))
+                                    .border(0.75.dp, GunmetalGray.copy(alpha = 0.65f), CutCornerShape(4.dp))
+                                    .clickable { onRerollRandom() }
+                                    .testTag("command_hud_reroll_button")
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Refresh,
+                                    contentDescription = "Reroll",
+                                    tint = blackoutStyle.accentColor,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("REROLL", color = GhostSkinWhite, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (canPinResult) {
+                            Row(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CutCornerShape(4.dp))
+                                    .background(blackoutStyle.bgColor.copy(alpha = 0.85f))
+                                    .border(0.75.dp, GunmetalGray.copy(alpha = 0.65f), CutCornerShape(4.dp))
+                                    .clickable {
+                                        onSaveQuickNote?.invoke(
+                                            "${searchQuery.trim().take(36)} = ${instantResult.answerText.take(28)}",
+                                            "${searchQuery.trim()} → ${instantResult.answerText}",
+                                            null
+                                        )
+                                    }
+                                    .testTag("command_hud_pin_button")
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PushPin,
+                                    contentDescription = "Pin result to Shelf",
+                                    tint = blackoutStyle.accentColor,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("PIN TO SHELF", color = GhostSkinWhite, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
                 }
             }
         }

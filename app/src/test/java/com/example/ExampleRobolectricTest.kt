@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.ai.ChaosAiAdvancedParsers
+import com.example.core.ai.ChaosAiDustParsers
 import com.example.core.ai.ChaosAiEngine
 import com.example.core.ai.OpenRouterClient
 import com.example.core.data.local.AppEntry
@@ -26,6 +27,7 @@ import com.example.core.rss.RssFeedParser
 import com.example.core.rss.RssFeedSource
 import com.example.core.search.CommandResultKind
 import com.example.core.search.CommandSearchHelper
+import com.example.core.search.DustCollectorHelper
 import com.example.core.security.VaultSecurity
 import com.example.core.telemetry.CalendarAgendaReader
 import com.example.core.telemetry.CalendarEventItem
@@ -1888,6 +1890,179 @@ class ExampleRobolectricTest {
     assertEquals(false, decodedMoods["focus"]?.enableWidgetStacks)
     assertEquals("NAMED_PILL", decodedMoods["focus"]?.pageIndicatorStyle)
     assertNull(decodedMoods["dots_only"])
+  }
+
+  @Test
+  fun `verify icon pack studio compatibility helpers`() {
+    assertTrue(IconPackManager.isIconPackStudioExportPackage("ginlemon.iconpackstudio.exported"))
+    assertTrue(IconPackManager.isIconPackStudioExportPackage("ginlemon.iconpackstudio.exported.custom"))
+    assertFalse(IconPackManager.isIconPackStudioExportPackage("ginlemon.iconpackstudio"))
+    assertFalse(IconPackManager.isIconPackStudioExportPackage("com.novalauncher.theme"))
+
+    assertEquals("ic_custom_icon", IconPackManager.normalizeDrawableName("ic_custom_icon.png"))
+    assertEquals("ic_custom_icon", IconPackManager.normalizeDrawableName("drawable/ic_custom_icon.webp"))
+
+    val ipsStyleXml = """
+      <resources>
+        <iconback img1="back_tile.png" img2="back_alt.webp" />
+        <iconmask img1="mask_shape.png" />
+        <iconupon img1="upon_gloss.png" />
+        <scale factor="0.82" />
+        <item component="ComponentInfo{ com.example.app/com.example.app.MainActivity }" drawable="ic_example_app.png" />
+        <item component="ComponentInfo{org.mozilla.firefox/org.mozilla.fenix.HomeActivity}" drawable="ic_firefox.webp" />
+      </resources>
+    """.trimIndent()
+
+    val parsed = IconPackManager.parseAppFilterXml(ipsStyleXml)
+    assertEquals("ic_example_app", parsed.componentMap["com.example.app/com.example.app.MainActivity"])
+    assertEquals("ic_firefox", parsed.packageFallbackMap["org.mozilla.firefox"])
+    assertEquals(listOf("back_tile", "back_alt"), parsed.iconBacks)
+    assertEquals("mask_shape", parsed.iconMask)
+    assertEquals("upon_gloss", parsed.iconUpon)
+    assertEquals(0.82f, parsed.scale, 0.001f)
+  }
+
+  @Test
+  fun `verify chaos labs search tools dust radar ai verdicts and backup round trip`() = runBlocking {
+    // 1. Quick-note capture with URL extraction & disabled toggle
+    val notePlain = CommandSearchHelper.evaluateInstantCommand("> pick up espresso beans")
+    assertNotNull(notePlain)
+    assertEquals(CommandResultKind.QUICK_NOTE, notePlain!!.kind)
+    assertEquals("pick up espresso beans", notePlain.answerText)
+    assertNull(notePlain.extractedUrl)
+
+    val noteWithUrl = CommandSearchHelper.evaluateInstantCommand("shelf: read later https://example.com/guide.")
+    assertNotNull(noteWithUrl)
+    assertEquals(CommandResultKind.QUICK_NOTE, noteWithUrl!!.kind)
+    assertEquals("https://example.com/guide", noteWithUrl.extractedUrl)
+    assertEquals("read later", noteWithUrl.answerText)
+
+    val noteDisabled = CommandSearchHelper.evaluateInstantCommand("note: ignored", enableQuickNote = false)
+    assertNull(noteDisabled)
+
+    // 2. Extra offline search utilities: Volume, Speed, Tip/Split, Random
+    val vol = CommandSearchHelper.evaluateInstantCommand("2 cups to ml")
+    assertNotNull(vol)
+    assertEquals(CommandResultKind.UNIT_CONVERSION, vol!!.kind)
+    assertTrue(vol.answerText.contains("ml"))
+    assertNull(CommandSearchHelper.evaluateInstantCommand("2 cups to ml", enableExtraTools = false))
+
+    val speed = CommandSearchHelper.evaluateInstantCommand("60 mph to kmh")
+    assertNotNull(speed)
+    assertEquals(CommandResultKind.UNIT_CONVERSION, speed!!.kind)
+    assertTrue(speed.answerText.contains("96.56"))
+
+    val tipSplit = CommandSearchHelper.evaluateInstantCommand("20% tip on 100 / 4")
+    assertNotNull(tipSplit)
+    assertEquals(CommandResultKind.TIP_SPLIT, tipSplit!!.kind)
+    assertTrue(tipSplit.answerText.contains("30"))
+
+    val diceA = CommandSearchHelper.evaluateInstantCommand("roll 2d6+3", randomSeed = 42)
+    val diceB = CommandSearchHelper.evaluateInstantCommand("roll 2d6+3", randomSeed = 42)
+    assertNotNull(diceA)
+    assertEquals(CommandResultKind.RANDOM, diceA!!.kind)
+    assertEquals(diceA.answerText, diceB!!.answerText)
+    val coin = CommandSearchHelper.evaluateInstantCommand("flip a coin", randomSeed = 7)
+    assertNotNull(coin)
+    assertEquals(CommandResultKind.RANDOM, coin!!.kind)
+    assertTrue(coin.answerText == "HEADS" || coin.answerText == "TAILS")
+    val randRange = CommandSearchHelper.evaluateInstantCommand("rand 10..20", randomSeed = 9)
+    assertNotNull(randRange)
+    val randVal = randRange!!.copyValue.toInt()
+    assertTrue(randVal in 10..20)
+    assertNull(CommandSearchHelper.evaluateInstantCommand("roll d20", enableExtraTools = false))
+
+    // 3. Dust Collector Radar filtering, sorting, and #kept tagging
+    val nowMs = 1_700_000_000_000L
+    val dayMs = 86_400_000L
+    val dustyOld = AppEntry(
+      componentKey = "com.old/Main",
+      packageName = "com.old",
+      activityName = "Main",
+      label = "Old Unused",
+      labelLower = "old unused",
+      lastInstalledAt = nowMs - 95 * dayMs,
+      usageCount = 0
+    )
+    val dustyRecent = AppEntry(
+      componentKey = "com.recent/Main",
+      packageName = "com.recent",
+      activityName = "Main",
+      label = "Recent Unused",
+      labelLower = "recent unused",
+      lastInstalledAt = nowMs - 35 * dayMs,
+      usageCount = 0
+    )
+    val fresh = dustyRecent.copy(componentKey = "com.fresh/Main", lastInstalledAt = nowMs - 5 * dayMs)
+    val used = dustyOld.copy(componentKey = "com.used/Main", usageCount = 3)
+    val hidden = dustyOld.copy(componentKey = "com.hidden/Main", isHidden = true)
+    val fav = dustyOld.copy(componentKey = "com.fav/Main", isFavorite = true)
+    val web = dustyOld.copy(componentKey = "com.web/Main", webUrl = "https://example.com")
+    val kept = dustyOld.copy(componentKey = "com.kept/Main", customTags = "utility, #kept")
+
+    val dusty = DustCollectorHelper.findDustyApps(
+      allApps = listOf(dustyRecent, fresh, used, hidden, fav, web, kept, dustyOld),
+      daysThreshold = 30,
+      nowMs = nowMs
+    )
+    assertEquals(listOf("com.old/Main", "com.recent/Main"), dusty.map { it.app.componentKey })
+    assertEquals("3mo unused", dusty[0].ageLabel)
+    assertEquals("35d unused", dusty[1].ageLabel)
+    assertEquals("#kept", DustCollectorHelper.appendKeptTag(null))
+    assertEquals("tools, #kept", DustCollectorHelper.appendKeptTag("tools"))
+    assertEquals("tools, #kept", DustCollectorHelper.appendKeptTag("tools, #kept"))
+
+    // 4. AI dust verdicts parser
+    val reportObj = ChaosAiDustParsers.parseDustReport(
+      """{"verdicts":[{"componentKey":"com.old/Main","verdict":"vault","reason":"Unused game"},{"componentKey":"com.sec/Main","verdict":"UNKNOWN","reason":"Weird"},{"componentKey":"","verdict":"KEEP","reason":"Blank key"}]}""",
+      "Gemini Free"
+    )
+    assertEquals("Gemini Free", reportObj.providerUsed)
+    assertEquals(2, reportObj.verdicts.size)
+    assertEquals("VAULT", reportObj.verdicts[0].verdict)
+    assertEquals("ARCHIVE", reportObj.verdicts[1].verdict)
+
+    val reportArr = ChaosAiDustParsers.parseDustReport(
+      """[{"componentKey":"com.keep/Main","verdict":"KEEP","reason":"2FA token app"}]""",
+      "OpenRouter"
+    )
+    assertEquals(1, reportArr.verdicts.size)
+    assertEquals("KEEP", reportArr.verdicts[0].verdict)
+
+    // 5. SettingsDataStore & BackupManager round-trip for Labs flags
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val settings = SettingsDataStore(context)
+    val customGrid = GridConfig(
+      labsQuickNoteCaptureEnabled = false,
+      labsExtraSearchToolsEnabled = false,
+      labsDustRadarEnabled = true,
+      labsDustRadarDaysThreshold = 90,
+      labsDustRadarAiEnabled = false
+    )
+    settings.updateGridConfig(customGrid)
+    val loaded = settings.gridConfigFlow.first()
+    assertFalse(loaded.labsQuickNoteCaptureEnabled)
+    assertFalse(loaded.labsExtraSearchToolsEnabled)
+    assertTrue(loaded.labsDustRadarEnabled)
+    assertEquals(90, loaded.labsDustRadarDaysThreshold)
+    assertFalse(loaded.labsDustRadarAiEnabled)
+
+    val backupJson = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loaded,
+      themePresetId = "void_black"
+    )
+    val restored = BackupManager.parseBackup(backupJson).gridConfig
+    assertNotNull(restored)
+    assertFalse(restored!!.labsQuickNoteCaptureEnabled)
+    assertFalse(restored.labsExtraSearchToolsEnabled)
+    assertTrue(restored.labsDustRadarEnabled)
+    assertEquals(90, restored.labsDustRadarDaysThreshold)
+    assertFalse(restored.labsDustRadarAiEnabled)
   }
 }
 

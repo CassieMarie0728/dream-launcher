@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FontDownload
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Science
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material3.Button
@@ -75,6 +76,7 @@ enum class SettingsCategory(
     HOME_GRID("home_grid", "Grid/Dock", "HOME GRID & DOCK", Icons.Default.GridView),
     GESTURES_VAULT("gestures_vault", "Vault", "GESTURES & VAULT", Icons.Default.Security),
     AI_ENGINE("ai_engine", "Chaos AI", "CHAOS AI & OPENROUTER", Icons.Default.AutoAwesome),
+    LABS("labs", "Labs", "CHAOS LABS", Icons.Default.Science),
     BACKUP_ENGINE("backup_engine", "Backup", "BACKUP & ENGINE", Icons.Default.Backup)
 }
 

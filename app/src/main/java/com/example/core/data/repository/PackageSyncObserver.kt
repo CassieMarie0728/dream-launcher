@@ -26,6 +26,7 @@ class PackageSyncObserver(
         override fun onPackageRemoved(packageName: String, user: UserHandle) {
             scope.launch {
                 iconCache.invalidatePackage(packageName)
+                iconCache.invalidateIconPack(packageName)
                 repository.removeUninstalledPackage(packageName, user)
                 settingsDataStore?.clearAppAlert(packageName)
             }
@@ -34,6 +35,7 @@ class PackageSyncObserver(
         override fun onPackageAdded(packageName: String, user: UserHandle) {
             scope.launch {
                 iconCache.invalidatePackage(packageName)
+                iconCache.invalidateIconPack(packageName)
                 repository.syncSinglePackage(packageName, user)
                 settingsDataStore?.incrementAppAlert(packageName)
             }
@@ -42,6 +44,7 @@ class PackageSyncObserver(
         override fun onPackageChanged(packageName: String, user: UserHandle) {
             scope.launch {
                 iconCache.invalidatePackage(packageName)
+                iconCache.invalidateIconPack(packageName)
                 repository.syncSinglePackage(packageName, user)
                 settingsDataStore?.incrementAppAlert(packageName)
             }
@@ -55,6 +58,7 @@ class PackageSyncObserver(
             scope.launch {
                 for (pkg in packageNames) {
                     iconCache.invalidatePackage(pkg)
+                    iconCache.invalidateIconPack(pkg)
                     repository.syncSinglePackage(pkg, user)
                 }
             }

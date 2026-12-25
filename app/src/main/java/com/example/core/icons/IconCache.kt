@@ -79,12 +79,34 @@ class IconCache(
         shapeMask: IconShapeMask
     ) {
         val normalizedPack = iconPackPackage?.takeIf { it.isNotBlank() }
-        val nextSig = "${normalizedPack ?: "none"}|${treatment.name}|${shapeMask.name}"
+        val packSig = iconPackManager.getPackVersionSignature(normalizedPack)
+        val nextSig = "$packSig|${treatment.name}|${shapeMask.name}"
         if (nextSig != _styleSignature.value) {
             activeIconPackPackage = normalizedPack
             activeTreatment = treatment
             activeShapeMask = shapeMask
             _styleSignature.value = nextSig
+        }
+    }
+
+    fun refreshActivePackSignature(iconPackPackage: String? = activeIconPackPackage) {
+        val normalizedPack = iconPackPackage?.takeIf { it.isNotBlank() } ?: return
+        iconPackManager.invalidatePack(normalizedPack)
+        if (activeIconPackPackage != normalizedPack) return
+        val packSig = iconPackManager.getPackVersionSignature(normalizedPack)
+        val nextSig = "$packSig|${activeTreatment.name}|${activeShapeMask.name}"
+        memoryCache.evictAll()
+        _styleSignature.value = if (nextSig != _styleSignature.value) {
+            nextSig
+        } else {
+            "$packSig@${System.currentTimeMillis()}|${activeTreatment.name}|${activeShapeMask.name}"
+        }
+    }
+
+    fun invalidateIconPack(packPackage: String) {
+        iconPackManager.invalidatePack(packPackage)
+        if (activeIconPackPackage == packPackage) {
+            refreshActivePackSignature(packPackage)
         }
     }
 

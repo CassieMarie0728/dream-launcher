@@ -128,6 +128,11 @@ object BackupManager {
             put("aiProviderMode", gridConfig.aiProviderMode)
             put("openRouterApiKey", gridConfig.openRouterApiKey)
             put("openRouterModelId", gridConfig.openRouterModelId)
+            put("labsQuickNoteCaptureEnabled", gridConfig.labsQuickNoteCaptureEnabled)
+            put("labsExtraSearchToolsEnabled", gridConfig.labsExtraSearchToolsEnabled)
+            put("labsDustRadarEnabled", gridConfig.labsDustRadarEnabled)
+            put("labsDustRadarDaysThreshold", gridConfig.labsDustRadarDaysThreshold)
+            put("labsDustRadarAiEnabled", gridConfig.labsDustRadarAiEnabled)
         }
         root.put("gridConfig", gridJson)
 
@@ -400,7 +405,12 @@ object BackupManager {
                 enableAiFeatures = g.optBoolean("enableAiFeatures", true),
                 aiProviderMode = g.optString("aiProviderMode", "AUTO"),
                 openRouterApiKey = g.optString("openRouterApiKey", ""),
-                openRouterModelId = g.optString("openRouterModelId", "meta-llama/llama-3.3-70b-instruct:free")
+                openRouterModelId = g.optString("openRouterModelId", "meta-llama/llama-3.3-70b-instruct:free"),
+                labsQuickNoteCaptureEnabled = g.optBoolean("labsQuickNoteCaptureEnabled", true),
+                labsExtraSearchToolsEnabled = g.optBoolean("labsExtraSearchToolsEnabled", true),
+                labsDustRadarEnabled = g.optBoolean("labsDustRadarEnabled", true),
+                labsDustRadarDaysThreshold = g.optInt("labsDustRadarDaysThreshold", 30).coerceIn(7, 365),
+                labsDustRadarAiEnabled = g.optBoolean("labsDustRadarAiEnabled", true)
             )
         }
 
