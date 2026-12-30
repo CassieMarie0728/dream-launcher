@@ -1,10 +1,12 @@
 package com.example.core.ai
 
+import android.content.Context
 import android.util.Log
 import com.example.BuildConfig
 import com.example.core.data.local.AppEntry
 import com.example.ui.theme.normalizeHexColor
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
@@ -47,7 +49,8 @@ data class AiDreamedTheme(
 )
 
 class ChaosAiEngine(
-    private val openRouterClient: OpenRouterClient = OpenRouterClient()
+    private val openRouterClient: OpenRouterClient = OpenRouterClient(),
+    private val appContext: Context? = null
 ) {
     companion object {
         private const val TAG = "ChaosAiEngine"
@@ -93,11 +96,35 @@ class ChaosAiEngine(
         return false
     }
 
+    private fun ensureFirebaseAppReady() {
+        val ctx = appContext ?: return
+        if (FirebaseApp.getApps(ctx).isEmpty()) {
+            val initialized = FirebaseApp.initializeApp(ctx)
+            if (initialized == null) {
+                val resId = ctx.resources.getIdentifier("google_app_id", "string", ctx.packageName)
+                throw IllegalStateException(
+                    if (resId == 0) {
+                        "Firebase config (google_app_id) is missing in this APK build."
+                    } else {
+                        "FirebaseApp failed to initialize in this process."
+                    }
+                )
+            }
+        }
+    }
+
     private fun resolveOpenRouterKey(userCustomKey: String?): String {
         if (!userCustomKey.isNullOrBlank()) return userCustomKey.trim()
-        val buildKey = runCatching { BuildConfig::class.java.getField("OPENROUTER_API_KEY").get(null) as? String }.getOrNull()
-        if (buildKey == "OPENROUTER_API_KEY_DEFAULT_VALUE") return ""
-        return buildKey?.trim().orEmpty()
+        val candidates = listOf("OPENROUTER_API_KEY", "OPEN_ROUTER_API_KEY", "OPENROUTER_KEY")
+        for (name in candidates) {
+            val buildKey = runCatching {
+                BuildConfig::class.java.getField(name).get(null) as? String
+            }.getOrNull()?.trim().orEmpty()
+            if (buildKey.isNotEmpty() && !buildKey.endsWith("_DEFAULT_VALUE")) {
+                return buildKey
+            }
+        }
+        return ""
     }
 
     /**
@@ -133,7 +160,9 @@ class ChaosAiEngine(
 
         // Mode 2: Try Gemini First (AUTO or GEMINI_ONLY)
         var geminiError: Exception? = null
+        var firebaseUnavailable = false
         try {
+            ensureFirebaseAppReady()
             val text = withTimeout(PRIMARY_TIMEOUT_MS) {
                 val fullPrompt = if (systemPrompt.isNullOrBlank()) userPrompt else "$systemPrompt\n\n$userPrompt"
                 primaryGeminiModel.generateContent(fullPrompt).text.orEmpty().trim()
@@ -148,34 +177,40 @@ class ChaosAiEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            val msg = e.message.orEmpty()
+            if (msg.contains("FirebaseApp", ignoreCase = true) || msg.contains("google_app_id", ignoreCase = true)) {
+                firebaseUnavailable = true
+            }
             if (!isTransientGeminiFailure(e) && mode != "AUTO") throw e
-            Log.w(TAG, "Primary Gemini error; falling back to Flash-Lite", e)
+            Log.w(TAG, "Primary Gemini error; falling back", e)
             geminiError = e
         }
 
-        // Attempt Gemini secondary fallback
-        try {
-            val text = withTimeout(FALLBACK_TIMEOUT_MS) {
-                val fullPrompt = if (systemPrompt.isNullOrBlank()) userPrompt else "$systemPrompt\n\n$userPrompt"
-                secondaryGeminiModel.generateContent(fullPrompt).text.orEmpty().trim()
+        // Attempt Gemini secondary fallback (skip when FirebaseApp itself is not initialized)
+        if (!firebaseUnavailable) {
+            try {
+                val text = withTimeout(FALLBACK_TIMEOUT_MS) {
+                    val fullPrompt = if (systemPrompt.isNullOrBlank()) userPrompt else "$systemPrompt\n\n$userPrompt"
+                    secondaryGeminiModel.generateContent(fullPrompt).text.orEmpty().trim()
+                }
+                if (text.isNotBlank()) {
+                    return text to "Gemini Flash-Lite"
+                }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                Log.w(TAG, "Secondary Gemini model timed out", e)
+                geminiError = e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Secondary Gemini model failed", e)
+                geminiError = e
             }
-            if (text.isNotBlank()) {
-                return text to "Gemini Flash-Lite"
-            }
-        } catch (e: TimeoutCancellationException) {
-            currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Secondary Gemini model timed out", e)
-            geminiError = e
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "Secondary Gemini model failed", e)
-            geminiError = e
         }
 
         // Mode 3: Automatic fallback to OpenRouter if enabled and key present
         if (mode == "AUTO" && effectiveOpenRouterKey.isNotBlank()) {
-            Log.i(TAG, "Gemini free quota / timeout hit; seamlessly failing over to OpenRouter ($selectedOpenRouterModel)")
+            Log.i(TAG, "Gemini unavailable; seamlessly failing over to OpenRouter ($selectedOpenRouterModel)")
             val openRouterRes = openRouterClient.complete(
                 apiKey = effectiveOpenRouterKey,
                 systemPrompt = systemPrompt,
@@ -187,8 +222,19 @@ class ChaosAiEngine(
                 val res = openRouterRes.getOrThrow()
                 return res.text to "OpenRouter (${shortenModelName(res.modelUsed)})"
             } else {
-                Log.e(TAG, "OpenRouter fallback also failed", openRouterRes.exceptionOrNull())
+                val orError = openRouterRes.exceptionOrNull()
+                Log.e(TAG, "OpenRouter fallback also failed", orError)
+                throw IllegalStateException(
+                    "Gemini: ${geminiError?.message ?: "unavailable"} | OpenRouter: ${orError?.message ?: "failed"}"
+                )
             }
+        }
+
+        if (firebaseUnavailable && effectiveOpenRouterKey.isBlank()) {
+            throw IllegalStateException(
+                "FirebaseApp is not initialized in this APK build and no OpenRouter key was found. " +
+                    "Rebuild from AI Studio or add an OpenRouter key in Launcher Settings."
+            )
         }
 
         throw geminiError ?: IllegalStateException("Unable to generate response from AI engines.")

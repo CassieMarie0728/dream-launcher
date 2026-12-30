@@ -112,7 +112,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val vaultDao = db.vaultDao()
     private val gitHubVaultSync = container.gitHubVaultSync
     val widgetManager = container.widgetHostManager
-    val aiEngine = ChaosAiEngine()
+    val aiEngine = ChaosAiEngine(appContext = application.applicationContext)
 
     val codeSnippets: StateFlow<List<CodeSnippetEntity>> = vaultDao.observeAllSnippets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())

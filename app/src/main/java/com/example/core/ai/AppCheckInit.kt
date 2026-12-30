@@ -19,9 +19,21 @@ private const val RECAPTCHA_SITE_KEY_RES = "recaptcha_site_key"
 
 fun configureAppCheck(context: Context, intent: Intent?) {
     try {
+        val appContext = context.applicationContext ?: context
         // 1. Ensure FirebaseApp is initialized
-        if (FirebaseApp.getApps(context).isEmpty()) {
-            FirebaseApp.initializeApp(context)
+        val firebaseApp = if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        } else {
+            FirebaseApp.getInstance()
+        }
+        if (firebaseApp == null) {
+            val appIdRes = appContext.resources.getIdentifier("google_app_id", "string", appContext.packageName)
+            Log.e(
+                TAG,
+                "FirebaseApp.initializeApp returned null (google_app_id resId=$appIdRes). " +
+                    "Verify app/google-services.json was included in this build."
+            )
+            return
         }
 
         if (BuildConfig.DEBUG) {
@@ -29,8 +41,8 @@ fun configureAppCheck(context: Context, intent: Intent?) {
             val debugToken = intent?.getStringExtra(DEBUG_TOKEN_EXTRA)
 
             if (!debugToken.isNullOrEmpty()) {
-                val persistenceKey = FirebaseApp.getInstance().persistenceKey
-                val prefs = context.getSharedPreferences(
+                val persistenceKey = firebaseApp.persistenceKey
+                val prefs = appContext.getSharedPreferences(
                     "$DEBUG_STORE_PREFIX$persistenceKey",
                     Context.MODE_PRIVATE
                 )
