@@ -7,6 +7,7 @@ import com.example.core.data.local.AppEntry
 import com.example.ui.theme.normalizeHexColor
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.QuotaExceededException
@@ -47,6 +48,25 @@ data class AiDreamedTheme(
     val description: String,
     val providerUsed: String
 )
+
+data class AiRuntimeDiagnostics(
+    val buildType: String,
+    val isDebug: Boolean,
+    val hasAppContext: Boolean,
+    val firebaseAppsCount: Int,
+    val hasGoogleAppIdRes: Boolean,
+    val hasFirebaseOptions: Boolean,
+    val openRouterSource: String
+) {
+    val firebaseReady: Boolean
+        get() = firebaseAppsCount > 0 || (hasGoogleAppIdRes && hasFirebaseOptions)
+
+    val openRouterReady: Boolean
+        get() = openRouterSource == "Saved in Settings" || openRouterSource == "Secrets (BuildConfig)"
+
+    fun toCompactTag(): String =
+        "build=$buildType, google_app_id=$hasGoogleAppIdRes, opts=$hasFirebaseOptions, apps=$firebaseAppsCount, OR=$openRouterSource"
+}
 
 class ChaosAiEngine(
     private val openRouterClient: OpenRouterClient = OpenRouterClient(),
@@ -99,30 +119,99 @@ class ChaosAiEngine(
     private fun ensureFirebaseAppReady() {
         val ctx = appContext ?: return
         if (FirebaseApp.getApps(ctx).isEmpty()) {
-            val initialized = FirebaseApp.initializeApp(ctx)
+            val resId = runCatching {
+                ctx.resources.getIdentifier("google_app_id", "string", ctx.packageName)
+            }.getOrDefault(0)
+            val hasOpts = runCatching { FirebaseOptions.fromResource(ctx) != null }.getOrDefault(false)
+            val initialized = try {
+                FirebaseApp.initializeApp(ctx)
+            } catch (e: Exception) {
+                throw IllegalStateException(
+                    "FirebaseApp.initializeApp threw ${e.javaClass.simpleName}: ${e.message ?: "unknown"} (google_app_id=${resId != 0}, opts=$hasOpts)",
+                    e
+                )
+            }
             if (initialized == null) {
-                val resId = ctx.resources.getIdentifier("google_app_id", "string", ctx.packageName)
                 throw IllegalStateException(
                     if (resId == 0) {
-                        "Firebase config (google_app_id) is missing in this APK build."
+                        "Firebase config (google_app_id) is missing in this APK build (opts=$hasOpts)."
                     } else {
-                        "FirebaseApp failed to initialize in this process."
+                        "FirebaseApp failed to initialize in this process (google_app_id=true, opts=$hasOpts)."
                     }
                 )
             }
         }
     }
 
+    private fun readBuildConfigOpenRouterRaw(name: String): String? =
+        runCatching {
+            BuildConfig::class.java.getField(name).get(null) as? String
+        }.getOrNull()?.trim()
+
+    private fun isRealSecretValue(value: String?): Boolean {
+        val trimmed = value?.trim().orEmpty()
+        return trimmed.isNotEmpty() && !trimmed.endsWith("_DEFAULT_VALUE")
+    }
+
+    private fun classifyOpenRouterKeySource(userCustomKey: String?): String {
+        if (!userCustomKey.isNullOrBlank()) return "Saved in Settings"
+
+        val direct = BuildConfig.OPENROUTER_API_KEY.trim()
+        if (isRealSecretValue(direct)) return "Secrets (BuildConfig)"
+        var sawPlaceholder = direct.endsWith("_DEFAULT_VALUE")
+
+        for (name in listOf("OPEN_ROUTER_API_KEY", "OPENROUTER_KEY")) {
+            val reflected = readBuildConfigOpenRouterRaw(name) ?: continue
+            if (isRealSecretValue(reflected)) return "Secrets (BuildConfig)"
+            if (reflected.endsWith("_DEFAULT_VALUE")) sawPlaceholder = true
+        }
+
+        return when {
+            sawPlaceholder -> "Default placeholder"
+            direct.isEmpty() -> "Empty"
+            else -> "Missing"
+        }
+    }
+
+    fun inspectDiagnostics(userOpenRouterKey: String?): AiRuntimeDiagnostics {
+        val ctx = appContext
+        val appsCount = if (ctx != null) {
+            runCatching { FirebaseApp.getApps(ctx).size }.getOrDefault(0)
+        } else {
+            0
+        }
+        val hasAppIdRes = if (ctx != null) {
+            runCatching {
+                ctx.resources.getIdentifier("google_app_id", "string", ctx.packageName) != 0
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        val hasOptions = if (ctx != null) {
+            runCatching { FirebaseOptions.fromResource(ctx) != null }.getOrDefault(false)
+        } else {
+            false
+        }
+        return AiRuntimeDiagnostics(
+            buildType = BuildConfig.BUILD_TYPE,
+            isDebug = BuildConfig.DEBUG,
+            hasAppContext = ctx != null,
+            firebaseAppsCount = appsCount,
+            hasGoogleAppIdRes = hasAppIdRes,
+            hasFirebaseOptions = hasOptions,
+            openRouterSource = classifyOpenRouterKeySource(userOpenRouterKey)
+        )
+    }
+
     private fun resolveOpenRouterKey(userCustomKey: String?): String {
         if (!userCustomKey.isNullOrBlank()) return userCustomKey.trim()
-        val candidates = listOf("OPENROUTER_API_KEY", "OPEN_ROUTER_API_KEY", "OPENROUTER_KEY")
-        for (name in candidates) {
-            val buildKey = runCatching {
-                BuildConfig::class.java.getField(name).get(null) as? String
-            }.getOrNull()?.trim().orEmpty()
-            if (buildKey.isNotEmpty() && !buildKey.endsWith("_DEFAULT_VALUE")) {
-                return buildKey
-            }
+
+        val direct = BuildConfig.OPENROUTER_API_KEY.trim()
+        if (isRealSecretValue(direct)) return direct
+
+        for (name in listOf("OPEN_ROUTER_API_KEY", "OPENROUTER_KEY")) {
+            val reflected = readBuildConfigOpenRouterRaw(name)
+            if (isRealSecretValue(reflected)) return reflected!!
         }
         return ""
     }
@@ -178,7 +267,12 @@ class ChaosAiEngine(
             throw e
         } catch (e: Exception) {
             val msg = e.message.orEmpty()
-            if (msg.contains("FirebaseApp", ignoreCase = true) || msg.contains("google_app_id", ignoreCase = true)) {
+            if (
+                msg.contains("FirebaseApp", ignoreCase = true) ||
+                msg.contains("google_app_id", ignoreCase = true) ||
+                msg.contains("FirebaseOptions", ignoreCase = true) ||
+                msg.contains("Firebase config", ignoreCase = true)
+            ) {
                 firebaseUnavailable = true
             }
             if (!isTransientGeminiFailure(e) && mode != "AUTO") throw e
@@ -231,9 +325,11 @@ class ChaosAiEngine(
         }
 
         if (firebaseUnavailable && effectiveOpenRouterKey.isBlank()) {
+            val diag = inspectDiagnostics(openRouterKey)
+            val causeDetail = geminiError?.message?.takeIf { it.isNotBlank() }
+                ?: "FirebaseApp is not initialized in this APK build."
             throw IllegalStateException(
-                "FirebaseApp is not initialized in this APK build and no OpenRouter key was found. " +
-                    "Rebuild from AI Studio or add an OpenRouter key in Launcher Settings."
+                "$causeDetail [${diag.toCompactTag()}] — paste an OpenRouter key in Settings > Chaos AI if this build has no injected Secrets."
             )
         }
 

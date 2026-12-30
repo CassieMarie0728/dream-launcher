@@ -24,6 +24,7 @@ import com.example.core.data.local.isSpecialVaultPage
 import com.example.core.data.preferences.SettingsDataStore
 import com.example.core.vault.CodeLanguage
 import com.example.core.vault.GitHubVaultPaths
+import com.example.core.vault.GitHubVaultSync
 import com.example.core.vault.PromptVariableHelper
 import com.example.core.vault.SyntaxHighlighter
 import com.example.core.vault.VaultRepoConfig
@@ -2251,6 +2252,34 @@ class ExampleRobolectricTest {
     settings.updatePromptRepoConfig(promptCfg)
     assertEquals(codeCfg, settings.codeRepoConfigFlow.first())
     assertEquals(promptCfg, settings.promptRepoConfigFlow.first())
+  }
+
+  @Test
+  fun `verify chaos ai diagnostics and github token lookup never leak keys`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val engine = ChaosAiEngine(appContext = context)
+
+    val fakeSecret = "sk-or-test-super-secret-value-987654"
+    val withOverride = engine.inspectDiagnostics(fakeSecret)
+    assertTrue(withOverride.hasAppContext)
+    assertEquals("Saved in Settings", withOverride.openRouterSource)
+    assertTrue(withOverride.openRouterReady)
+    assertFalse(withOverride.openRouterSource.contains("secret", ignoreCase = true))
+    assertFalse(withOverride.toCompactTag().contains("987654"))
+    assertFalse(withOverride.toCompactTag().contains("sk-or-test"))
+
+    val withoutOverride = engine.inspectDiagnostics("")
+    val allowedSources = setOf("Secrets (BuildConfig)", "Default placeholder", "Empty", "Missing")
+    assertTrue(withoutOverride.openRouterSource in allowedSources)
+    assertTrue(withoutOverride.buildType.isNotBlank())
+    assertTrue(withoutOverride.toCompactTag().contains("build=${withoutOverride.buildType}"))
+    assertTrue(withoutOverride.toCompactTag().contains("google_app_id="))
+    assertTrue(withoutOverride.toCompactTag().contains("opts="))
+
+    val tokenOverride = "ghp_override_test_token"
+    assertEquals(tokenOverride, GitHubVaultSync.resolveToken(tokenOverride))
+    val source = GitHubVaultSync.resolveSecretTokenSource()
+    assertTrue(source == null || source.contains("GITHUB") || source == "GH_TOKEN")
   }
 }
 

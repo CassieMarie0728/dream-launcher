@@ -212,20 +212,31 @@ class GitHubVaultSync(
             "GH_TOKEN"
         )
 
+        private fun sanitizeSecret(raw: String?): String? {
+            val trimmed = raw?.trim().orEmpty()
+            return if (trimmed.isEmpty() || trimmed.endsWith("_DEFAULT_VALUE")) null else trimmed
+        }
+
+        private fun readBuildConfigField(name: String): String? {
+            val direct = when (name) {
+                "GITHUB_FG_TOKEN" -> BuildConfig.GITHUB_FG_TOKEN
+                "GITHUB_TOKEN" -> BuildConfig.GITHUB_TOKEN
+                else -> null
+            }
+            if (direct != null) {
+                return sanitizeSecret(direct)
+            }
+            return runCatching {
+                sanitizeSecret(BuildConfig::class.java.getField(name).get(null) as? String)
+            }.getOrNull()
+        }
+
         fun resolveSecretTokenSource(): String? {
             for (name in BUILD_CONFIG_TOKEN_CANDIDATES) {
                 val value = readBuildConfigField(name)
                 if (!value.isNullOrBlank()) return name
             }
             return null
-        }
-
-        private fun readBuildConfigField(name: String): String? {
-            return runCatching {
-                val raw = BuildConfig::class.java.getField(name).get(null) as? String
-                val trimmed = raw?.trim().orEmpty()
-                if (trimmed.isEmpty() || trimmed.endsWith("_DEFAULT_VALUE")) null else trimmed
-            }.getOrNull()
         }
 
         fun resolveToken(overrideToken: String?): String {

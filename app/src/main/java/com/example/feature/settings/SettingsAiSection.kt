@@ -39,11 +39,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.ai.AiDreamedTheme
+import com.example.core.ai.ChaosAiEngine
 import com.example.core.ai.OpenRouterClient
 import com.example.core.theme.GridConfig
 import com.example.ui.theme.GunmetalGray
@@ -57,8 +59,13 @@ internal fun SettingsAiEngineSection(
     onDreamTheme: (prompt: String, onResult: (Result<AiDreamedTheme>) -> Unit) -> Unit = { _, _ -> }
 ) {
     val blackoutStyle = LocalBlackoutStyle.current
+    val context = LocalContext.current
     val isTerminal = layoutStyle == "RAW_TERMINAL"
     var showDreamerDialog by remember { mutableStateOf(false) }
+    val diagnostics = remember(context, grid.openRouterApiKey) {
+        ChaosAiEngine(appContext = context.applicationContext)
+            .inspectDiagnostics(grid.openRouterApiKey)
+    }
 
     SectionHeader(title = "CHAOS AI ENGINE & OPENROUTER FALLBACK", isTerminal = isTerminal)
     SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
@@ -70,6 +77,9 @@ internal fun SettingsAiEngineSection(
             )
 
             Spacer(modifier = Modifier.height(8.dp))
+            AiDiagnosticsBox(diagnostics = diagnostics)
+
+            Spacer(modifier = Modifier.height(10.dp))
             Text("AI PROVIDER ARCHITECTURE", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(4.dp))
 
@@ -198,6 +208,95 @@ internal fun SettingsAiEngineSection(
         ThemeDreamerDialog(
             onDismiss = { showDreamerDialog = false },
             onDreamTheme = onDreamTheme
+        )
+    }
+}
+
+@Composable
+private fun AiDiagnosticsBox(diagnostics: com.example.core.ai.AiRuntimeDiagnostics) {
+    val blackoutStyle = LocalBlackoutStyle.current
+    val okColor = Color(0xFF4CAF50)
+    val warnColor = Color(0xFFD32F2F)
+    val amberColor = Color(0xFFFFB300)
+
+    val firebaseStatusText = when {
+        diagnostics.firebaseAppsCount > 0 -> "Ready (${diagnostics.firebaseAppsCount} app)"
+        diagnostics.hasGoogleAppIdRes && diagnostics.hasFirebaseOptions -> "Config found (not started)"
+        !diagnostics.hasGoogleAppIdRes -> "Missing google_app_id"
+        else -> "FirebaseOptions unavailable"
+    }
+    val firebaseStatusColor = when {
+        diagnostics.firebaseAppsCount > 0 -> okColor
+        diagnostics.hasGoogleAppIdRes && diagnostics.hasFirebaseOptions -> amberColor
+        else -> warnColor
+    }
+    val openRouterColor = when {
+        diagnostics.openRouterReady -> okColor
+        else -> amberColor
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(CutCornerShape(8.dp))
+            .background(blackoutStyle.bgColor)
+            .border(1.dp, GunmetalGray.copy(alpha = 0.55f), CutCornerShape(8.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+            .testTag("ai_diagnostics_box"),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = "AI DIAGNOSTICS",
+            color = blackoutStyle.textMutedColor,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Black
+        )
+        DiagnosticStatusRow(
+            label = "BUILD",
+            value = diagnostics.buildType.uppercase(),
+            valueColor = blackoutStyle.textPrimaryColor
+        )
+        DiagnosticStatusRow(
+            label = "FIREBASE",
+            value = firebaseStatusText,
+            valueColor = firebaseStatusColor
+        )
+        Text(
+            text = "google_app_id=${diagnostics.hasGoogleAppIdRes} • opts=${diagnostics.hasFirebaseOptions}",
+            color = blackoutStyle.textMutedColor,
+            fontSize = 8.5.sp
+        )
+        DiagnosticStatusRow(
+            label = "OPENROUTER",
+            value = diagnostics.openRouterSource,
+            valueColor = openRouterColor
+        )
+    }
+}
+
+@Composable
+private fun DiagnosticStatusRow(
+    label: String,
+    value: String,
+    valueColor: Color
+) {
+    val blackoutStyle = LocalBlackoutStyle.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = blackoutStyle.textMutedColor,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold
+        )
+        Text(
+            text = value,
+            color = valueColor,
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.Bold
         )
     }
 }
