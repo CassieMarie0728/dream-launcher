@@ -7,15 +7,26 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.core.ai.ChaosAiAdvancedParsers
 import com.example.core.ai.ChaosAiDustParsers
 import com.example.core.ai.ChaosAiEngine
+import com.example.core.ai.ChaosAiVaultParsers
 import com.example.core.ai.OpenRouterClient
 import com.example.core.data.local.AppEntry
+import com.example.core.data.local.CODE_VAULT_PAGE_ID
+import com.example.core.data.local.CodeSnippetEntity
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.FolderMemberEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
 import com.example.core.data.local.LauncherDatabase
+import com.example.core.data.local.PROMPT_VAULT_PAGE_ID
+import com.example.core.data.local.PromptEntryEntity
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.data.local.isSpecialVaultPage
 import com.example.core.data.preferences.SettingsDataStore
+import com.example.core.vault.CodeLanguage
+import com.example.core.vault.GitHubVaultPaths
+import com.example.core.vault.PromptVariableHelper
+import com.example.core.vault.SyntaxHighlighter
+import com.example.core.vault.VaultRepoConfig
 import com.example.core.data.repository.AppsSyncRepository
 import com.example.core.data.repository.BackupManager
 import com.example.core.data.repository.ProfileSnapshotsManager
@@ -1726,8 +1737,8 @@ class ExampleRobolectricTest {
     assertEquals("sk-or-test-key-12345", loaded.openRouterApiKey)
     assertEquals("mistralai/mistral-7b-instruct:free", loaded.openRouterModelId)
 
-    // 4. Verify BackupManager round-trip of AI settings
-    val backupJson = BackupManager.exportToJson(
+    // 4. Verify BackupManager strips API keys by default and preserves them only with includeSecrets=true
+    val safeBackupJson = BackupManager.exportToJson(
       apps = emptyList(),
       folders = emptyList(),
       pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
@@ -1736,12 +1747,25 @@ class ExampleRobolectricTest {
       gridConfig = loaded,
       themePresetId = "void_black"
     )
-    val parsed = BackupManager.parseBackup(backupJson)
-    assertNotNull(parsed.gridConfig)
-    assertEquals(true, parsed.gridConfig?.enableAiFeatures)
-    assertEquals("OPENROUTER_ONLY", parsed.gridConfig?.aiProviderMode)
+    val safeParsed = BackupManager.parseBackup(safeBackupJson)
+    assertNotNull(safeParsed.gridConfig)
+    assertEquals(true, safeParsed.gridConfig?.enableAiFeatures)
+    assertEquals("OPENROUTER_ONLY", safeParsed.gridConfig?.aiProviderMode)
+    assertEquals("", safeParsed.gridConfig?.openRouterApiKey)
+    assertEquals("mistralai/mistral-7b-instruct:free", safeParsed.gridConfig?.openRouterModelId)
+
+    val backupWithSecretsJson = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = listOf(HomePageEntity(pageId = "p0", pageOrder = 0, isDefaultLanding = true)),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = loaded,
+      themePresetId = "void_black",
+      includeSecrets = true
+    )
+    val parsed = BackupManager.parseBackup(backupWithSecretsJson)
     assertEquals("sk-or-test-key-12345", parsed.gridConfig?.openRouterApiKey)
-    assertEquals("mistralai/mistral-7b-instruct:free", parsed.gridConfig?.openRouterModelId)
   }
 
   @Test
@@ -1994,20 +2018,31 @@ class ExampleRobolectricTest {
       usageCount = 0
     )
     val fresh = dustyRecent.copy(componentKey = "com.fresh/Main", lastInstalledAt = nowMs - 5 * dayMs)
-    val used = dustyOld.copy(componentKey = "com.used/Main", usageCount = 3)
+    val usedLegacy = dustyOld.copy(componentKey = "com.used/Main", usageCount = 3, lastLaunchedAt = 0L)
+    val staleOpened = dustyOld.copy(
+      componentKey = "com.stale/Main",
+      usageCount = 2,
+      lastLaunchedAt = nowMs - 50 * dayMs
+    )
+    val recentOpened = dustyOld.copy(
+      componentKey = "com.active/Main",
+      usageCount = 2,
+      lastLaunchedAt = nowMs - 4 * dayMs
+    )
     val hidden = dustyOld.copy(componentKey = "com.hidden/Main", isHidden = true)
     val fav = dustyOld.copy(componentKey = "com.fav/Main", isFavorite = true)
     val web = dustyOld.copy(componentKey = "com.web/Main", webUrl = "https://example.com")
     val kept = dustyOld.copy(componentKey = "com.kept/Main", customTags = "utility, #kept")
 
     val dusty = DustCollectorHelper.findDustyApps(
-      allApps = listOf(dustyRecent, fresh, used, hidden, fav, web, kept, dustyOld),
+      allApps = listOf(dustyRecent, fresh, usedLegacy, staleOpened, recentOpened, hidden, fav, web, kept, dustyOld),
       daysThreshold = 30,
       nowMs = nowMs
     )
-    assertEquals(listOf("com.old/Main", "com.recent/Main"), dusty.map { it.app.componentKey })
+    assertEquals(listOf("com.old/Main", "com.stale/Main", "com.recent/Main"), dusty.map { it.app.componentKey })
     assertEquals("3mo unused", dusty[0].ageLabel)
-    assertEquals("35d unused", dusty[1].ageLabel)
+    assertEquals("50d since open", dusty[1].ageLabel)
+    assertEquals("35d unused", dusty[2].ageLabel)
     assertEquals("#kept", DustCollectorHelper.appendKeptTag(null))
     assertEquals("tools, #kept", DustCollectorHelper.appendKeptTag("tools"))
     assertEquals("tools, #kept", DustCollectorHelper.appendKeptTag("tools, #kept"))
@@ -2063,6 +2098,159 @@ class ExampleRobolectricTest {
     assertTrue(restored.labsDustRadarEnabled)
     assertEquals(90, restored.labsDustRadarDaysThreshold)
     assertFalse(restored.labsDustRadarAiEnabled)
+
+    // Verify incrementUsage records both usageCount and lastLaunchedAt in Room
+    val testDb = Room.inMemoryDatabaseBuilder(context, LauncherDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    try {
+      testDb.appDao().upsert(dustyOld)
+      val launchedAt = nowMs - 2 * dayMs
+      testDb.appDao().incrementUsage(dustyOld.componentKey, launchedAt)
+      val updated = testDb.appDao().getByKey(dustyOld.componentKey)
+      assertNotNull(updated)
+      assertEquals(1, updated!!.usageCount)
+      assertEquals(launchedAt, updated.lastLaunchedAt)
+    } finally {
+      testDb.close()
+    }
+  }
+
+  @Test
+  fun `verify code vault and prompt vault helpers parsers dao and repo configs`() = runBlocking {
+    // 1. SyntaxHighlighter & CodeLanguage
+    assertEquals(CodeLanguage.KOTLIN, CodeLanguage.fromId("kotlin"))
+    assertEquals(CodeLanguage.PYTHON, CodeLanguage.fromId("python"))
+    assertEquals(CodeLanguage.TEXT, CodeLanguage.fromId("unknown_lang"))
+    val sampleCode = "fun hello() {\n    val msg = \"hi\"\n    return\n}"
+    val (lines, chars) = SyntaxHighlighter.countLinesAndChars(sampleCode)
+    assertEquals(4, lines)
+    assertEquals(sampleCode.length, chars)
+    val annotated = SyntaxHighlighter.highlight(sampleCode, CodeLanguage.KOTLIN)
+    assertEquals(sampleCode, annotated.text)
+    assertTrue(annotated.spanStyles.isNotEmpty())
+
+    // 2. PromptVariableHelper
+    val template = "Write a {{tone}} post about {{topic}} for {{topic}} readers using {{audience}}."
+    assertEquals(listOf("tone", "topic", "audience"), PromptVariableHelper.scanVariables(template))
+    val encodedVars = PromptVariableHelper.encodeVariablesJson(listOf("tone", "topic", "tone"))
+    assertEquals(listOf("tone", "topic"), PromptVariableHelper.decodeVariablesJson(encodedVars))
+    assertEquals(
+      "Write a bold post about Kotlin for Kotlin readers using {{audience}}.",
+      PromptVariableHelper.renderPrompt(template, mapOf("tone" to "bold", "topic" to "Kotlin"))
+    )
+    assertTrue(PromptVariableHelper.isValidJsonBody("""{"role":"system","task":"summarize"}"""))
+    assertFalse(PromptVariableHelper.isValidJsonBody("not json {"))
+
+    // 3. GitHubVaultPaths sanitization & serialization
+    assertEquals("my-safe-folder", GitHubVaultPaths.sanitizeSegment("../../my/safe\\folder", "general"))
+    assertEquals("general", GitHubVaultPaths.sanitizeSegment("../..", "general"))
+    val snippet = CodeSnippetEntity(
+      id = "12345678-abcd-ef00",
+      title = "Debounce Flow",
+      language = "kotlin",
+      code = sampleCode,
+      description = "Flow helper",
+      tags = "kotlin, flow",
+      folderName = "Android/Coroutines"
+    )
+    val snippetPath = GitHubVaultPaths.buildSnippetPath(snippet)
+    assertTrue(snippetPath.startsWith("snippets/android-coroutines/debounce-flow-"))
+    assertTrue(snippetPath.endsWith(".kt"))
+    val snippetIndexJson = GitHubVaultPaths.serializeSnippetIndex(listOf(snippet))
+    val parsedIndex = GitHubVaultPaths.parseSnippetIndex(snippetIndexJson)
+    assertEquals(1, parsedIndex.size)
+    assertEquals("Debounce Flow", parsedIndex[0].optString("title"))
+
+    val prompt = PromptEntryEntity(
+      id = "87654321-abcd-ef00",
+      title = "Hero Shot",
+      description = "Cinematic product render",
+      body = "Photo of {{product}} in {{lighting}}",
+      bodyFormat = "NORMAL",
+      variablesJson = PromptVariableHelper.encodeVariablesJson(listOf("product", "lighting")),
+      tags = "photo, studio",
+      collectionName = "Midjourney/../Refs",
+      promptType = "IMAGE"
+    )
+    val promptPath = GitHubVaultPaths.buildPromptPath(prompt)
+    assertTrue(promptPath.startsWith("prompts/midjourney-refs/hero-shot-"))
+    assertTrue(promptPath.endsWith(".json"))
+    val promptJson = GitHubVaultPaths.serializePromptFile(prompt)
+    val reparsedPrompt = GitHubVaultPaths.parsePromptFile(promptJson, promptPath, "sha123")
+    assertNotNull(reparsedPrompt)
+    assertEquals("Hero Shot", reparsedPrompt!!.title)
+    assertEquals("IMAGE", reparsedPrompt.promptType)
+    assertEquals(listOf("product", "lighting"), PromptVariableHelper.decodeVariablesJson(reparsedPrompt.variablesJson))
+    assertEquals("sha123", reparsedPrompt.githubSha)
+    assertFalse(reparsedPrompt.syncDirty)
+
+    // 4. ChaosAiVaultParsers
+    val codeMeta = ChaosAiVaultParsers.parseCodeMetadata(
+      """{"title":"Quick Sort","description":"Sorts ints","language":"python","tags":["algo","sort"],"folderName":"Algorithms"}""",
+      fallbackLang = "text",
+      providerUsed = "Gemini"
+    )
+    assertEquals("Quick Sort", codeMeta.title)
+    assertEquals("python", codeMeta.language)
+    assertEquals("algo, sort", codeMeta.tags)
+    assertEquals("Algorithms", codeMeta.folderName)
+
+    val promptMeta = ChaosAiVaultParsers.parsePromptIdentity(
+      """{"title":"Code Reviewer","description":"Finds bugs","promptType":"INVALID_TYPE","tags":"review, quality","collectionName":"Dev"}""",
+      providerUsed = "OpenRouter"
+    )
+    assertEquals("TEXT", promptMeta.promptType)
+    assertEquals("review, quality", promptMeta.tags)
+    assertEquals("Dev", promptMeta.collectionName)
+
+    // 5. Room VaultDao CRUD & sync markers
+    val vaultDao = db.vaultDao()
+    vaultDao.upsertSnippet(snippet)
+    assertTrue(vaultDao.getDirtySnippets().any { it.id == snippet.id })
+    vaultDao.markSnippetSynced(snippet.id, "sha_snip", snippetPath, 123456L)
+    assertFalse(vaultDao.getSnippetById(snippet.id)!!.syncDirty)
+    vaultDao.markAllSnippetsDirty()
+    assertTrue(vaultDao.getSnippetById(snippet.id)!!.syncDirty)
+    vaultDao.deleteSnippetById(snippet.id)
+    assertNull(vaultDao.getSnippetById(snippet.id))
+
+    vaultDao.upsertPrompt(prompt)
+    assertTrue(vaultDao.getDirtyPrompts().any { it.id == prompt.id })
+    vaultDao.markPromptSynced(prompt.id, "sha_pr", promptPath, 654321L)
+    assertFalse(vaultDao.getPromptById(prompt.id)!!.syncDirty)
+    vaultDao.deletePromptById(prompt.id)
+    assertNull(vaultDao.getPromptById(prompt.id))
+
+    // 6. Permanent Vault page protection in AppsSyncRepository
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val repo = AppsSyncRepository(
+      context = context,
+      appDao = db.appDao(),
+      folderDao = db.folderDao(),
+      folderMemberDao = db.folderMemberDao(),
+      homeDao = db.homeDao(),
+      shelfDao = db.shelfDao()
+    )
+    val codePage = HomePageEntity(pageId = CODE_VAULT_PAGE_ID, pageOrder = 1, isDefaultLanding = false, label = "Code")
+    val promptPage = HomePageEntity(pageId = PROMPT_VAULT_PAGE_ID, pageOrder = 2, isDefaultLanding = false, label = "Prompts")
+    assertTrue(codePage.isSpecialVaultPage())
+    assertTrue(promptPage.isSpecialVaultPage())
+    db.homeDao().upsertPages(listOf(codePage, promptPage))
+    repo.deletePage(CODE_VAULT_PAGE_ID)
+    repo.deletePage(PROMPT_VAULT_PAGE_ID)
+    val remainingIds = db.homeDao().observeAllPages().first().map { it.pageId }
+    assertTrue(CODE_VAULT_PAGE_ID in remainingIds)
+    assertTrue(PROMPT_VAULT_PAGE_ID in remainingIds)
+
+    // 7. SettingsDataStore repo configs stay isolated per vault
+    val settings = SettingsDataStore(context)
+    val codeCfg = VaultRepoConfig(owner = "alice", repo = "my-code-vault", branch = "main", autoSync = true, tokenOverride = "")
+    val promptCfg = VaultRepoConfig(owner = "alice", repo = "my-prompt-vault", branch = "dev", autoSync = false, tokenOverride = "")
+    settings.updateCodeRepoConfig(codeCfg)
+    settings.updatePromptRepoConfig(promptCfg)
+    assertEquals(codeCfg, settings.codeRepoConfigFlow.first())
+    assertEquals(promptCfg, settings.promptRepoConfigFlow.first())
   }
 }
 

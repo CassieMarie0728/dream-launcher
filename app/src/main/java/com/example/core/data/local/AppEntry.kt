@@ -23,6 +23,7 @@ data class AppEntry(
     val isHidden: Boolean = false,
     val lastInstalledAt: Long = 0L,
     val usageCount: Int = 0,
+    val lastLaunchedAt: Long = 0L,
     val pinnedToDock: Boolean = false,
     val dockOrder: Int = -1,
     val customPackIconSpec: String? = null, // "packPackage::drawableName"

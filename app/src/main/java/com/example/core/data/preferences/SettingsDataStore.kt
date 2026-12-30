@@ -22,6 +22,7 @@ import com.example.core.theme.VoidBlackPreset
 import com.example.core.theme.WallpaperMode
 import com.example.core.theme.NotificationBadgeMode
 import com.example.core.security.VaultSecurity
+import com.example.core.vault.VaultRepoConfig
 import com.example.ui.theme.normalizeHexColor
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -116,6 +117,36 @@ class SettingsDataStore(private val context: Context) {
         val LABS_DUST_RADAR_ENABLED = booleanPreferencesKey("labs_dust_radar_enabled")
         val LABS_DUST_RADAR_DAYS = intPreferencesKey("labs_dust_radar_days")
         val LABS_DUST_RADAR_AI_ENABLED = booleanPreferencesKey("labs_dust_radar_ai_enabled")
+        val CODE_REPO_OWNER = stringPreferencesKey("code_repo_owner")
+        val CODE_REPO_NAME = stringPreferencesKey("code_repo_name")
+        val CODE_REPO_BRANCH = stringPreferencesKey("code_repo_branch")
+        val CODE_REPO_AUTO_SYNC = booleanPreferencesKey("code_repo_auto_sync")
+        val CODE_REPO_TOKEN_OVERRIDE = stringPreferencesKey("code_repo_token_override")
+        val PROMPT_REPO_OWNER = stringPreferencesKey("prompt_repo_owner")
+        val PROMPT_REPO_NAME = stringPreferencesKey("prompt_repo_name")
+        val PROMPT_REPO_BRANCH = stringPreferencesKey("prompt_repo_branch")
+        val PROMPT_REPO_AUTO_SYNC = booleanPreferencesKey("prompt_repo_auto_sync")
+        val PROMPT_REPO_TOKEN_OVERRIDE = stringPreferencesKey("prompt_repo_token_override")
+    }
+
+    val codeRepoConfigFlow: Flow<VaultRepoConfig> = context.dataStore.data.map { prefs ->
+        VaultRepoConfig(
+            owner = prefs[PreferencesKeys.CODE_REPO_OWNER] ?: "",
+            repo = prefs[PreferencesKeys.CODE_REPO_NAME] ?: "",
+            branch = prefs[PreferencesKeys.CODE_REPO_BRANCH]?.ifBlank { "main" } ?: "main",
+            autoSync = prefs[PreferencesKeys.CODE_REPO_AUTO_SYNC] ?: true,
+            tokenOverride = prefs[PreferencesKeys.CODE_REPO_TOKEN_OVERRIDE] ?: ""
+        )
+    }
+
+    val promptRepoConfigFlow: Flow<VaultRepoConfig> = context.dataStore.data.map { prefs ->
+        VaultRepoConfig(
+            owner = prefs[PreferencesKeys.PROMPT_REPO_OWNER] ?: "",
+            repo = prefs[PreferencesKeys.PROMPT_REPO_NAME] ?: "",
+            branch = prefs[PreferencesKeys.PROMPT_REPO_BRANCH]?.ifBlank { "main" } ?: "main",
+            autoSync = prefs[PreferencesKeys.PROMPT_REPO_AUTO_SYNC] ?: true,
+            tokenOverride = prefs[PreferencesKeys.PROMPT_REPO_TOKEN_OVERRIDE] ?: ""
+        )
     }
 
     val appAlertCountsFlow: Flow<Map<String, Int>> = context.dataStore.data.map { prefs ->
@@ -484,5 +515,25 @@ class SettingsDataStore(private val context: Context) {
         val salt = prefs[PreferencesKeys.VAULT_PIN_SALT] ?: return true
         val expectedHash = prefs[PreferencesKeys.VAULT_PIN_HASH] ?: return true
         return VaultSecurity.verifyPin(pin, salt, expectedHash)
+    }
+
+    suspend fun updateCodeRepoConfig(config: VaultRepoConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.CODE_REPO_OWNER] = config.owner.trim()
+            prefs[PreferencesKeys.CODE_REPO_NAME] = config.repo.trim()
+            prefs[PreferencesKeys.CODE_REPO_BRANCH] = config.branch.trim().ifBlank { "main" }
+            prefs[PreferencesKeys.CODE_REPO_AUTO_SYNC] = config.autoSync
+            prefs[PreferencesKeys.CODE_REPO_TOKEN_OVERRIDE] = config.tokenOverride.trim()
+        }
+    }
+
+    suspend fun updatePromptRepoConfig(config: VaultRepoConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.PROMPT_REPO_OWNER] = config.owner.trim()
+            prefs[PreferencesKeys.PROMPT_REPO_NAME] = config.repo.trim()
+            prefs[PreferencesKeys.PROMPT_REPO_BRANCH] = config.branch.trim().ifBlank { "main" }
+            prefs[PreferencesKeys.PROMPT_REPO_AUTO_SYNC] = config.autoSync
+            prefs[PreferencesKeys.PROMPT_REPO_TOKEN_OVERRIDE] = config.tokenOverride.trim()
+        }
     }
 }

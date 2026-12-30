@@ -57,8 +57,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.ai.AiPageMoodPlan
 import com.example.core.data.local.AppEntry
+import com.example.core.data.local.CODE_VAULT_PAGE_ID
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
+import com.example.core.data.local.PROMPT_VAULT_PAGE_ID
+import com.example.core.data.local.isSpecialVaultPage
 import com.example.core.theme.PageIndicatorStyle
 import com.example.core.theme.PageMood
 import com.example.ui.theme.GunmetalGray
@@ -227,11 +230,29 @@ fun PageManagerSheet(
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                         }
+                                        val subtitle = when (page.pageId) {
+                                            CODE_VAULT_PAGE_ID -> "Slot ${index + 1} • Code Vault"
+                                            PROMPT_VAULT_PAGE_ID -> "Slot ${index + 1} • Prompt Vault"
+                                            else -> "Slot ${index + 1} • ${pageItems.size} placed"
+                                        }
                                         Text(
-                                            text = "Slot ${index + 1} • ${pageItems.size} placed",
+                                            text = subtitle,
                                             color = blackoutStyle.textMutedColor,
                                             fontSize = 10.sp
                                         )
+                                        if (page.isSpecialVaultPage()) {
+                                            Spacer(modifier = Modifier.height(3.dp))
+                                            Text(
+                                                text = "PERMANENT",
+                                                color = blackoutStyle.accentColor,
+                                                fontSize = 8.sp,
+                                                fontWeight = FontWeight.Black,
+                                                modifier = Modifier
+                                                    .clip(CutCornerShape(3.dp))
+                                                    .background(blackoutStyle.accentColor.copy(alpha = 0.16f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            )
+                                        }
                                         val cardMood = pageMoods[page.pageId]
                                         if (!cardMood?.moodTitle.isNullOrBlank()) {
                                             Spacer(modifier = Modifier.height(4.dp))
@@ -341,7 +362,7 @@ fun PageManagerSheet(
                                         }
                                     }
 
-                                    if (pages.size > 1) {
+                                    if (pages.size > 1 && !page.isSpecialVaultPage()) {
                                         IconButton(onClick = { pendingDeletePage = page }) {
                                             Icon(
                                                 imageVector = Icons.Default.Delete,

@@ -14,9 +14,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         FolderMemberEntity::class,
         HomePageEntity::class,
         HomeItemEntity::class,
-        ShelfItemEntity::class
+        ShelfItemEntity::class,
+        CodeSnippetEntity::class,
+        PromptEntryEntity::class
     ],
-    version = 6,
+    version = 8,
     exportSchema = false
 )
 abstract class LauncherDatabase : RoomDatabase() {
@@ -25,6 +27,7 @@ abstract class LauncherDatabase : RoomDatabase() {
     abstract fun folderMemberDao(): FolderMemberDao
     abstract fun homeDao(): HomeDao
     abstract fun shelfDao(): ShelfDao
+    abstract fun vaultDao(): VaultDao
 
     companion object {
         @Volatile
@@ -69,6 +72,60 @@ abstract class LauncherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE apps ADD COLUMN lastLaunchedAt INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS code_snippets (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        language TEXT NOT NULL DEFAULT 'kotlin',
+                        code TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        tags TEXT NOT NULL DEFAULT '',
+                        folderName TEXT NOT NULL DEFAULT '',
+                        isFavorite INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0,
+                        githubSha TEXT,
+                        githubPath TEXT,
+                        syncedAt INTEGER NOT NULL DEFAULT 0,
+                        syncDirty INTEGER NOT NULL DEFAULT 1
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS prompt_entries (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL DEFAULT '',
+                        body TEXT NOT NULL,
+                        bodyFormat TEXT NOT NULL DEFAULT 'NORMAL',
+                        variablesJson TEXT NOT NULL DEFAULT '[]',
+                        imageUri TEXT,
+                        tags TEXT NOT NULL DEFAULT '',
+                        collectionName TEXT NOT NULL DEFAULT '',
+                        promptType TEXT NOT NULL DEFAULT 'TEXT',
+                        isFavorite INTEGER NOT NULL DEFAULT 0,
+                        createdAt INTEGER NOT NULL DEFAULT 0,
+                        updatedAt INTEGER NOT NULL DEFAULT 0,
+                        githubSha TEXT,
+                        githubPath TEXT,
+                        syncedAt INTEGER NOT NULL DEFAULT 0,
+                        syncDirty INTEGER NOT NULL DEFAULT 1
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): LauncherDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -76,8 +133,14 @@ abstract class LauncherDatabase : RoomDatabase() {
                     LauncherDatabase::class.java,
                     "blackout_launcher.db"
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
-                    .fallbackToDestructiveMigration()
+                    .addMigrations(
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6,
+                        MIGRATION_6_7,
+                        MIGRATION_7_8
+                    )
                     .build()
                     .also { INSTANCE = it }
             }

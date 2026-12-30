@@ -47,8 +47,8 @@ interface AppDao {
     @Query("UPDATE apps SET pinnedToDock = :pinned, dockOrder = :order WHERE componentKey = :key")
     suspend fun updateDockStatus(key: String, pinned: Boolean, order: Int)
 
-    @Query("UPDATE apps SET usageCount = usageCount + 1 WHERE componentKey = :key")
-    suspend fun incrementUsage(key: String)
+    @Query("UPDATE apps SET usageCount = usageCount + 1, lastLaunchedAt = :launchedAt WHERE componentKey = :key")
+    suspend fun incrementUsage(key: String, launchedAt: Long = System.currentTimeMillis())
 
     @Query("UPDATE apps SET customLabel = :label WHERE componentKey = :key")
     suspend fun updateCustomLabel(key: String, label: String?)

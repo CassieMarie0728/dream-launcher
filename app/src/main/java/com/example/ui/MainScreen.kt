@@ -86,8 +86,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
+import com.example.core.data.local.CODE_VAULT_PAGE_ID
+import com.example.core.data.local.CodeSnippetEntity
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.HomeItemEntity
+import com.example.core.data.local.PROMPT_VAULT_PAGE_ID
+import com.example.core.data.local.PromptEntryEntity
+import com.example.core.data.local.isSpecialVaultPage
 import com.example.core.theme.BadgePlacement
 import com.example.core.theme.FontPreset
 import com.example.core.theme.HomeGestureAction
@@ -119,6 +124,11 @@ import com.example.feature.shelf.HomeShelfScreen
 import com.example.feature.vault.HiddenVaultScreen
 import com.example.feature.vault.VaultPinSetupDialog
 import com.example.feature.vault.VaultPinUnlockDialog
+import com.example.feature.vault.code.CodeSnippetEditorSheet
+import com.example.feature.vault.code.CodeVaultHomePage
+import com.example.feature.vault.prompts.PromptEditorSheet
+import com.example.feature.vault.prompts.PromptVaultHomePage
+import com.example.feature.vault.shared.GitHubRepoConfigDialog
 import com.example.feature.weblinks.WebLinkCreatorDialog
 import com.example.feature.widgets.WidgetPickerSheet
 import com.example.feature.widgets.WidgetResizeDialog
@@ -165,6 +175,14 @@ fun MainScreen(viewModel: MainViewModel) {
     val rssError by viewModel.rssError.collectAsState()
     val focusTimer by viewModel.focusTimer.collectAsState()
     val workspaceProfiles by viewModel.workspaceProfiles.collectAsState()
+    val codeSnippets by viewModel.codeSnippets.collectAsState()
+    val promptEntries by viewModel.promptEntries.collectAsState()
+    val codeRepoConfig by viewModel.codeRepoConfig.collectAsState()
+    val promptRepoConfig by viewModel.promptRepoConfig.collectAsState()
+    val isCodeSyncing by viewModel.isCodeSyncing.collectAsState()
+    val isPromptSyncing by viewModel.isPromptSyncing.collectAsState()
+    val codeSyncMessage by viewModel.codeSyncMessage.collectAsState()
+    val promptSyncMessage by viewModel.promptSyncMessage.collectAsState()
 
     val appsMap = remember(allApps) { allApps.associateBy { it.componentKey } }
     val foldersMap = remember(folders) { folders.associateBy { it.folderId } }
@@ -222,6 +240,14 @@ fun MainScreen(viewModel: MainViewModel) {
     var pendingLockedFolderOpen by remember { mutableStateOf<FolderEntity?>(null) }
     var pendingPinSetupAfterAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
+    // Code Vault & Prompt Vault editor / repo dialogs
+    var showSnippetEditor by remember { mutableStateOf(false) }
+    var editingSnippet by remember { mutableStateOf<CodeSnippetEntity?>(null) }
+    var showPromptEditor by remember { mutableStateOf(false) }
+    var editingPrompt by remember { mutableStateOf<PromptEntryEntity?>(null) }
+    var showCodeRepoDialog by remember { mutableStateOf(false) }
+    var showPromptRepoDialog by remember { mutableStateOf(false) }
+
     // Rearrange / Drag-and-drop & Swipe-Up action states
     var isRearrangeMode by remember { mutableStateOf(false) }
     var isDraggingHomeItem by remember { mutableStateOf(false) }
@@ -257,6 +283,49 @@ fun MainScreen(viewModel: MainViewModel) {
 
     // Target empty cell from long press
     var targetedEmptyCell by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+
+    LaunchedEffect(defaultPageIndex, gridConfig.reducedMotion) {
+        viewModel.homePressEvents.collect {
+            isDrawerOpen = false
+            drawerFocusSearch = false
+            isShelfOpen = false
+            activeFolderOverlay = null
+            activeFolderInspector = null
+            activeAppInspector = null
+            isQuickMenuOpen = false
+            isPageManagerOpen = false
+            isProfilesSheetOpen = false
+            isSettingsOpen = false
+            isBlitzOpen = false
+            isDustRadarOpen = false
+            isHiddenVaultOpen = false
+            showVaultPinPrompt = false
+            pendingLockedAppLaunch = null
+            pendingLockedFolderOpen = null
+            pendingPinSetupAfterAction = null
+            isRearrangeMode = false
+            isDraggingHomeItem = false
+            activeSwipeUpPickerItem = null
+            isWidgetPickerOpen = false
+            replacingWidgetItem = null
+            activeWidgetResizeItem = null
+            showWebLinkCreator = false
+            contextualAppAction = null
+            contextualFolderAction = null
+            showFolderPickerForSingleApp = false
+            targetedEmptyCell = null
+            showSnippetEditor = false
+            editingSnippet = null
+            showPromptEditor = false
+            editingPrompt = null
+            showCodeRepoDialog = false
+            showPromptRepoDialog = false
+            if (homePages.isNotEmpty() && defaultPageIndex in homePages.indices && pagerState.currentPage != defaultPageIndex) {
+                if (gridConfig.reducedMotion) pagerState.scrollToPage(defaultPageIndex)
+                else pagerState.animateScrollToPage(defaultPageIndex)
+            }
+        }
+    }
 
     fun requestOpenHiddenVault() {
         if (hasVaultPin) {
@@ -523,7 +592,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     }
                 )
 
-                AnimatedVisibility(visible = isRearrangeMode) {
+                AnimatedVisibility(
+                    visible = isRearrangeMode && homePages.getOrNull(pagerState.currentPage)?.isSpecialVaultPage() != true
+                ) {
                     val activeSurface = parseHexColor(themePreset.surfaceHex, DarkTitaniumSurface)
                     val activeTextPrimary = parseHexColor(themePreset.textPrimaryHex, GhostSkinWhite)
                     val activeTextMuted = parseHexColor(themePreset.textMutedHex, AftermathAsh)
@@ -606,7 +677,59 @@ fun MainScreen(viewModel: MainViewModel) {
                             }
                         }
 
-                        StrictGridPage(
+                        val pageMoodForIndex = pageMoods[page.pageId]
+                        val vaultAccentOverride = pageMoodForIndex?.accentHex?.let {
+                            parseHexColor(it, activeAccent)
+                        }
+
+                        when (page.pageId) {
+                            CODE_VAULT_PAGE_ID -> {
+                                CodeVaultHomePage(
+                                    snippets = codeSnippets,
+                                    repoConfig = codeRepoConfig,
+                                    isSyncing = isCodeSyncing,
+                                    lastSyncMessage = codeSyncMessage,
+                                    accentOverride = vaultAccentOverride,
+                                    onCreateSnippet = {
+                                        editingSnippet = null
+                                        showSnippetEditor = true
+                                    },
+                                    onEditSnippet = { snippet ->
+                                        editingSnippet = snippet
+                                        showSnippetEditor = true
+                                    },
+                                    onToggleFavorite = { snippet ->
+                                        viewModel.toggleSnippetFavorite(snippet)
+                                    },
+                                    onOpenRepoConfig = { showCodeRepoDialog = true },
+                                    onSyncNow = { viewModel.syncAllCodeSnippets() },
+                                    modifier = pageModifier
+                                )
+                            }
+                            PROMPT_VAULT_PAGE_ID -> {
+                                PromptVaultHomePage(
+                                    prompts = promptEntries,
+                                    repoConfig = promptRepoConfig,
+                                    isSyncing = isPromptSyncing,
+                                    lastSyncMessage = promptSyncMessage,
+                                    accentOverride = vaultAccentOverride,
+                                    onCreatePrompt = {
+                                        editingPrompt = null
+                                        showPromptEditor = true
+                                    },
+                                    onEditPrompt = { prompt ->
+                                        editingPrompt = prompt
+                                        showPromptEditor = true
+                                    },
+                                    onToggleFavorite = { prompt ->
+                                        viewModel.togglePromptFavorite(prompt)
+                                    },
+                                    onOpenRepoConfig = { showPromptRepoDialog = true },
+                                    onSyncNow = { viewModel.syncAllPrompts() },
+                                    modifier = pageModifier
+                                )
+                            }
+                            else -> StrictGridPage(
                             page = page,
                             modifier = pageModifier,
                             items = pageItems,
@@ -731,6 +854,7 @@ fun MainScreen(viewModel: MainViewModel) {
                             },
                             pageMood = pageMoods[page.pageId]
                         )
+                        }
                     }
                 }
 
@@ -766,7 +890,8 @@ fun MainScreen(viewModel: MainViewModel) {
                 isDustRadarOpen || isHiddenVaultOpen || isQuickMenuOpen || isPageManagerOpen ||
                 isProfilesSheetOpen || isWidgetPickerOpen || activeFolderOverlay != null ||
                 activeFolderInspector != null || activeAppInspector != null || contextualAppAction != null ||
-                contextualFolderAction != null || showWebLinkCreator || showVaultPinPrompt || isRearrangeMode
+                contextualFolderAction != null || showWebLinkCreator || showVaultPinPrompt || isRearrangeMode ||
+                showSnippetEditor || showPromptEditor || showCodeRepoDialog || showPromptRepoDialog
 
             EdgePanelsOverlay(
                 enabled = gridConfig.enableEdgePanels,
@@ -1927,6 +2052,116 @@ fun MainScreen(viewModel: MainViewModel) {
                         showFolderPickerForSingleApp = false
                         linkSingleAppInsteadOfMove = false
                     }
+                )
+            }
+
+            // Code Vault Snippet Editor
+            AnimatedVisibility(visible = showSnippetEditor) {
+                val existingFolders = remember(codeSnippets) {
+                    codeSnippets.map { it.folderName.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+                }
+                CodeSnippetEditorSheet(
+                    initial = editingSnippet,
+                    existingFolders = existingFolders,
+                    enableAiFeatures = gridConfig.enableAiFeatures,
+                    onSave = { snippet ->
+                        viewModel.saveCodeSnippet(snippet)
+                        showSnippetEditor = false
+                        editingSnippet = null
+                    },
+                    onDelete = { snippet ->
+                        viewModel.deleteCodeSnippet(snippet)
+                        showSnippetEditor = false
+                        editingSnippet = null
+                    },
+                    onAiAutoFillMeta = { code, lang, cb ->
+                        viewModel.suggestCodeMetadataWithAi(code, lang, cb)
+                    },
+                    onAiTransformCode = { code, lang, instr, cb ->
+                        viewModel.transformCodeWithAi(code, lang, instr, cb)
+                    },
+                    onClose = {
+                        showSnippetEditor = false
+                        editingSnippet = null
+                    }
+                )
+            }
+
+            // Prompt Vault Editor
+            AnimatedVisibility(visible = showPromptEditor) {
+                val existingCollections = remember(promptEntries) {
+                    promptEntries.map { it.collectionName.trim() }.filter { it.isNotEmpty() }.distinct().sorted()
+                }
+                PromptEditorSheet(
+                    initial = editingPrompt,
+                    existingCollections = existingCollections,
+                    enableAiFeatures = gridConfig.enableAiFeatures,
+                    onSave = { prompt ->
+                        viewModel.savePromptEntry(prompt)
+                        showPromptEditor = false
+                        editingPrompt = null
+                    },
+                    onDelete = { prompt ->
+                        viewModel.deletePromptEntry(prompt)
+                        showPromptEditor = false
+                        editingPrompt = null
+                    },
+                    onAiSuggestIdentity = { body, fmt, cb ->
+                        viewModel.suggestPromptIdentityWithAi(body, fmt, cb)
+                    },
+                    onAiOptimizeBody = { body, fmt, type, cb ->
+                        viewModel.optimizePromptWithAi(body, fmt, type, cb)
+                    },
+                    onClose = {
+                        showPromptEditor = false
+                        editingPrompt = null
+                    }
+                )
+            }
+
+            // Private GitHub Repo Config — Code Vault
+            if (showCodeRepoDialog) {
+                GitHubRepoConfigDialog(
+                    title = "Code Vault GitHub Repo",
+                    defaultRepoName = "blackout-code-vault",
+                    initialConfig = codeRepoConfig,
+                    isSyncing = isCodeSyncing,
+                    onSaveConfig = { cfg -> viewModel.updateCodeRepoConfig(cfg) },
+                    onTestRepo = { cfg, cb -> viewModel.testGitHubRepo(cfg, cb) },
+                    onCreatePrivateRepo = { name, tokenOverride, cb ->
+                        viewModel.createPrivateGitHubRepo(
+                            repoName = name,
+                            description = "Private Code Vault backup from Blackout Home",
+                            tokenOverride = tokenOverride,
+                            onResult = cb
+                        )
+                    },
+                    onPushAll = { viewModel.syncAllCodeSnippets(forceAll = true) },
+                    onPullRestore = { viewModel.pullCodeSnippets() },
+                    onDismiss = { showCodeRepoDialog = false }
+                )
+            }
+
+            // Private GitHub Repo Config — Prompt Vault
+            if (showPromptRepoDialog) {
+                GitHubRepoConfigDialog(
+                    title = "Prompt Vault GitHub Repo",
+                    defaultRepoName = "blackout-prompt-vault",
+                    initialConfig = promptRepoConfig,
+                    isSyncing = isPromptSyncing,
+                    onSaveConfig = { cfg -> viewModel.updatePromptRepoConfig(cfg) },
+                    onTestRepo = { cfg, cb -> viewModel.testGitHubRepo(cfg, cb) },
+                    onCreatePrivateRepo = { name, tokenOverride, cb ->
+                        viewModel.createPrivateGitHubRepo(
+                            repoName = name,
+                            description = "Private Prompt Vault backup from Blackout Home",
+                            tokenOverride = tokenOverride,
+                            onResult = cb
+                        )
+                    },
+                    onPushAll = { viewModel.syncAllPrompts(forceAll = true) },
+                    onPullRestore = { viewModel.pullPrompts() },
+                    onDismiss = { showPromptRepoDialog = false }
                 )
             }
         }

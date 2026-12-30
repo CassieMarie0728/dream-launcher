@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Process
 import android.os.UserHandle
@@ -16,9 +17,11 @@ import com.example.core.data.local.FolderDao
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.FolderMemberDao
 import com.example.core.data.local.FolderMemberEntity
+import com.example.core.data.local.CODE_VAULT_PAGE_ID
 import com.example.core.data.local.HomeDao
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
+import com.example.core.data.local.PROMPT_VAULT_PAGE_ID
 import com.example.core.data.local.ShelfDao
 import com.example.core.data.local.ShelfItemEntity
 import com.example.core.window.WindowLaunchHelper
@@ -99,8 +102,9 @@ class AppsSyncRepository(
                                 folderId = existing?.folderId,
                                 isEvictedFromMainDrawer = existing?.isEvictedFromMainDrawer ?: false,
                                 isHidden = existing?.isHidden ?: false,
-                                lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
+                                lastInstalledAt = resolveFirstInstallTime(pm, pkg, existing?.lastInstalledAt),
                                 usageCount = existing?.usageCount ?: 0,
+                                lastLaunchedAt = existing?.lastLaunchedAt ?: 0L,
                                 pinnedToDock = existing?.pinnedToDock ?: false,
                                 dockOrder = existing?.dockOrder ?: -1,
                                 customPackIconSpec = existing?.customPackIconSpec,
@@ -143,8 +147,9 @@ class AppsSyncRepository(
                         folderId = existing?.folderId,
                         isEvictedFromMainDrawer = existing?.isEvictedFromMainDrawer ?: false,
                         isHidden = existing?.isHidden ?: false,
-                        lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
+                        lastInstalledAt = resolveFirstInstallTime(pm, pkg, existing?.lastInstalledAt),
                         usageCount = existing?.usageCount ?: 0,
+                        lastLaunchedAt = existing?.lastLaunchedAt ?: 0L,
                         pinnedToDock = existing?.pinnedToDock ?: false,
                         dockOrder = existing?.dockOrder ?: -1,
                         customPackIconSpec = existing?.customPackIconSpec,
@@ -221,8 +226,9 @@ class AppsSyncRepository(
                 folderId = existing?.folderId,
                 isEvictedFromMainDrawer = existing?.isEvictedFromMainDrawer ?: false,
                 isHidden = existing?.isHidden ?: false,
-                lastInstalledAt = existing?.lastInstalledAt ?: System.currentTimeMillis(),
+                lastInstalledAt = resolveFirstInstallTime(context.packageManager, pkg, existing?.lastInstalledAt),
                 usageCount = existing?.usageCount ?: 0,
+                lastLaunchedAt = existing?.lastLaunchedAt ?: 0L,
                 pinnedToDock = existing?.pinnedToDock ?: false,
                 dockOrder = existing?.dockOrder ?: -1,
                 customPackIconSpec = existing?.customPackIconSpec,
@@ -354,6 +360,34 @@ class AppsSyncRepository(
 
                 homeDao.upsertItems(itemsToAdd)
             }
+        }
+
+        // Always guarantee both permanent Vault Home pages exist (even for upgrading users)
+        val currentPages = homeDao.observeAllPages().first().sortedBy { it.pageOrder }
+        val vaultPagesToAdd = mutableListOf<HomePageEntity>()
+        var nextOrder = (currentPages.maxOfOrNull { it.pageOrder } ?: -1) + 1
+        if (currentPages.none { it.pageId == CODE_VAULT_PAGE_ID }) {
+            vaultPagesToAdd.add(
+                HomePageEntity(
+                    pageId = CODE_VAULT_PAGE_ID,
+                    pageOrder = nextOrder++,
+                    isDefaultLanding = false,
+                    label = "Code"
+                )
+            )
+        }
+        if (currentPages.none { it.pageId == PROMPT_VAULT_PAGE_ID }) {
+            vaultPagesToAdd.add(
+                HomePageEntity(
+                    pageId = PROMPT_VAULT_PAGE_ID,
+                    pageOrder = nextOrder++,
+                    isDefaultLanding = false,
+                    label = "Prompts"
+                )
+            )
+        }
+        if (vaultPagesToAdd.isNotEmpty()) {
+            homeDao.upsertPages(vaultPagesToAdd)
         }
 
         val dockApps = appDao.observeDockApps().first()
@@ -708,6 +742,7 @@ class AppsSyncRepository(
     }
 
     suspend fun deletePage(pageId: String, moveItemsToPage0: Boolean = false) = withContext(Dispatchers.IO) {
+        if (pageId == CODE_VAULT_PAGE_ID || pageId == PROMPT_VAULT_PAGE_ID) return@withContext
         if (moveItemsToPage0) {
             val pages = homeDao.observeAllPages().first().sortedBy { it.pageOrder }
             val fallbackPage = pages.firstOrNull { it.pageId != pageId }
@@ -770,7 +805,8 @@ class AppsSyncRepository(
                         customTags = record.customTags,
                         customBadgeColorHex = record.customBadgeColorHex,
                         isLocked = record.isLocked,
-                        preferFreeform = record.preferFreeform
+                        preferFreeform = record.preferFreeform,
+                        lastLaunchedAt = maxOf(existing.lastLaunchedAt, record.lastLaunchedAt)
                     )
                 )
             } else if (!record.webUrl.isNullOrBlank() || record.isPwaOrShortcut) {
@@ -834,9 +870,28 @@ class AppsSyncRepository(
         return userManager?.getUserForSerialNumber(userSerial) ?: Process.myUserHandle()
     }
 
+    private fun resolveFirstInstallTime(
+        pm: PackageManager,
+        packageName: String,
+        existingInstalledAt: Long?
+    ): Long {
+        val realInstallTime = runCatching {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(packageName, 0).firstInstallTime
+        }.getOrNull()?.takeIf { it > 0L }
+
+        return when {
+            existingInstalledAt != null && existingInstalledAt > 0L && realInstallTime != null ->
+                minOf(existingInstalledAt, realInstallTime)
+            realInstallTime != null -> realInstallTime
+            existingInstalledAt != null && existingInstalledAt > 0L -> existingInstalledAt
+            else -> System.currentTimeMillis()
+        }
+    }
+
     suspend fun launchApp(app: AppEntry, forceFreeform: Boolean = false): Boolean {
         return try {
-            appDao.incrementUsage(app.componentKey)
+            appDao.incrementUsage(app.componentKey, System.currentTimeMillis())
             val useFreeform = forceFreeform || app.preferFreeform
             val freeformBundle = if (useFreeform) {
                 WindowLaunchHelper.buildFreeformActivityOptionsBundle(context)

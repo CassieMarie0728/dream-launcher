@@ -21,21 +21,21 @@ object DustCollectorHelper {
         val minAgeMs = safeDays * MS_PER_DAY
         return allApps
             .asSequence()
-            .filter { app ->
-                !app.isHidden &&
-                    !app.isFavorite &&
-                    app.webUrl.isNullOrBlank() &&
-                    app.usageCount == 0 &&
-                    !hasKeptTag(app.customTags) &&
-                    app.lastInstalledAt > 0L &&
-                    (nowMs - app.lastInstalledAt) >= minAgeMs
-            }
-            .map { app ->
-                val days = ((nowMs - app.lastInstalledAt) / MS_PER_DAY).toInt().coerceAtLeast(safeDays)
+            .mapNotNull { app ->
+                if (app.isHidden || app.isFavorite || !app.webUrl.isNullOrBlank() || hasKeptTag(app.customTags)) {
+                    return@mapNotNull null
+                }
+                val (referenceMs, wasPreviouslyOpened) = when {
+                    app.lastLaunchedAt > 0L -> app.lastLaunchedAt to true
+                    app.usageCount == 0 && app.lastInstalledAt > 0L -> app.lastInstalledAt to false
+                    else -> return@mapNotNull null
+                }
+                if ((nowMs - referenceMs) < minAgeMs) return@mapNotNull null
+                val days = ((nowMs - referenceMs) / MS_PER_DAY).toInt().coerceAtLeast(safeDays)
                 DustyAppItem(
                     app = app,
                     daysSinceInstall = days,
-                    ageLabel = formatAgeLabel(days)
+                    ageLabel = formatAgeLabel(days, wasPreviouslyOpened)
                 )
             }
             .sortedByDescending { it.daysSinceInstall }
@@ -61,9 +61,12 @@ object DustCollectorHelper {
         return tokens.joinToString(", ")
     }
 
-    private fun formatAgeLabel(days: Int): String = when {
-        days >= 365 -> "${days / 365}y+ unused"
-        days >= 60 -> "${days / 30}mo unused"
-        else -> "${days}d unused"
+    private fun formatAgeLabel(days: Int, wasPreviouslyOpened: Boolean): String {
+        val suffix = if (wasPreviouslyOpened) "since open" else "unused"
+        return when {
+            days >= 365 -> "${days / 365}y+ $suffix"
+            days >= 60 -> "${days / 30}mo $suffix"
+            else -> "${days}d $suffix"
+        }
     }
 }

@@ -10,24 +10,36 @@ import com.example.LauncherApp
 import com.example.MainActivity
 import com.example.core.ai.AiAppExplanation
 import com.example.core.ai.AiCategoryProposal
+import com.example.core.ai.AiCodeMetadata
 import com.example.core.ai.AiCommandResult
 import com.example.core.ai.AiDreamedTheme
 import com.example.core.ai.AiDustRadarReport
 import com.example.core.ai.AiPageMoodPlan
+import com.example.core.ai.AiPromptIdentity
 import com.example.core.ai.AiShelfDigest
+import com.example.core.ai.AiTextResult
 import com.example.core.ai.ChaosAiEngine
 import com.example.core.ai.analyzeDustyApps
 import com.example.core.ai.dreamPageMood
 import com.example.core.ai.explainMyShelf
 import com.example.core.ai.interpretCommandQuery
+import com.example.core.ai.optimizePromptBody
+import com.example.core.ai.suggestCodeMetadata
+import com.example.core.ai.suggestPromptIdentity
+import com.example.core.ai.transformCodeSnippet
 import com.example.core.search.DustCollectorHelper
 import com.example.core.search.DustyAppItem
 import com.example.core.data.local.AppEntry
+import com.example.core.data.local.CodeSnippetEntity
 import com.example.core.data.local.FolderEntity
 import com.example.core.data.local.FolderMemberEntity
 import com.example.core.data.local.HomeItemEntity
 import com.example.core.data.local.HomePageEntity
+import com.example.core.data.local.PromptEntryEntity
 import com.example.core.data.local.ShelfItemEntity
+import com.example.core.vault.GitHubRepoStatus
+import com.example.core.vault.PromptImageStorage
+import com.example.core.vault.VaultRepoConfig
 import com.example.core.data.repository.BackupManager
 import com.example.core.data.repository.BackupPreviewReport
 import com.example.core.data.repository.ProfileSnapshotsManager
@@ -53,9 +65,12 @@ import com.example.core.widgets.GridCollisionHelper
 import com.example.notifications.BlackoutNotificationListenerService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
@@ -94,8 +109,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = container.appsSyncRepository
     private val db = container.database
     private val settings = container.settingsDataStore
+    private val vaultDao = db.vaultDao()
+    private val gitHubVaultSync = container.gitHubVaultSync
     val widgetManager = container.widgetHostManager
     val aiEngine = ChaosAiEngine()
+
+    val codeSnippets: StateFlow<List<CodeSnippetEntity>> = vaultDao.observeAllSnippets()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val promptEntries: StateFlow<List<PromptEntryEntity>> = vaultDao.observeAllPrompts()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val codeRepoConfig: StateFlow<VaultRepoConfig> = settings.codeRepoConfigFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VaultRepoConfig())
+
+    val promptRepoConfig: StateFlow<VaultRepoConfig> = settings.promptRepoConfigFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VaultRepoConfig())
+
+    private val _isCodeSyncing = MutableStateFlow(false)
+    val isCodeSyncing: StateFlow<Boolean> = _isCodeSyncing.asStateFlow()
+
+    private val _isPromptSyncing = MutableStateFlow(false)
+    val isPromptSyncing: StateFlow<Boolean> = _isPromptSyncing.asStateFlow()
+
+    private val _codeSyncMessage = MutableStateFlow<String?>(null)
+    val codeSyncMessage: StateFlow<String?> = _codeSyncMessage.asStateFlow()
+
+    private val _promptSyncMessage = MutableStateFlow<String?>(null)
+    val promptSyncMessage: StateFlow<String?> = _promptSyncMessage.asStateFlow()
 
     val themePreset: StateFlow<ThemePreset> = settings.themePresetFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VoidBlackPreset)
@@ -1251,9 +1292,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (parsed.gridConfig != null) {
-            settings.updateGridConfig(parsed.gridConfig)
+            val currentLocalKey = gridConfig.value.openRouterApiKey
+            val mergedGrid = if (parsed.gridConfig.openRouterApiKey.isBlank() && currentLocalKey.isNotBlank()) {
+                parsed.gridConfig.copy(openRouterApiKey = currentLocalKey)
+            } else {
+                parsed.gridConfig
+            }
+            settings.updateGridConfig(mergedGrid)
         }
         repo.restoreFromBackup(parsed)
+    }
+
+    private val _homePressEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val homePressEvents: SharedFlow<Unit> = _homePressEvents.asSharedFlow()
+
+    fun onHomeButtonPressed() {
+        _homePressEvents.tryEmit(Unit)
     }
 
     fun selectFocusDuration(minutes: Int) {
@@ -1498,6 +1552,338 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             moveAppsToFolderAndEvict(componentKeys, existingArchive.folderId)
         } else {
             createFolderAndMove(componentKeys, "Archive")
+        }
+    }
+
+    // --- Code Vault & Prompt Vault ---
+
+    fun saveCodeSnippet(snippet: CodeSnippetEntity) {
+        viewModelScope.launch {
+            val dirty = snippet.copy(updatedAt = System.currentTimeMillis(), syncDirty = true)
+            vaultDao.upsertSnippet(dirty)
+            val cfg = codeRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync) {
+                pushSingleSnippetInternal(cfg, dirty)
+            }
+        }
+    }
+
+    fun toggleSnippetFavorite(snippet: CodeSnippetEntity) {
+        saveCodeSnippet(snippet.copy(isFavorite = !snippet.isFavorite))
+    }
+
+    fun deleteCodeSnippet(snippet: CodeSnippetEntity) {
+        viewModelScope.launch {
+            vaultDao.deleteSnippetById(snippet.id)
+            val cfg = codeRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync && !snippet.githubPath.isNullOrBlank()) {
+                gitHubVaultSync.deleteRemoteFile(
+                    config = cfg,
+                    path = snippet.githubPath,
+                    sha = snippet.githubSha,
+                    message = "Delete snippet: ${snippet.title}"
+                )
+            }
+        }
+    }
+
+    fun savePromptEntry(prompt: PromptEntryEntity) {
+        viewModelScope.launch {
+            val dirty = prompt.copy(updatedAt = System.currentTimeMillis(), syncDirty = true)
+            vaultDao.upsertPrompt(dirty)
+            val cfg = promptRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync) {
+                pushSinglePromptInternal(cfg, dirty)
+            }
+        }
+    }
+
+    fun togglePromptFavorite(prompt: PromptEntryEntity) {
+        savePromptEntry(prompt.copy(isFavorite = !prompt.isFavorite))
+    }
+
+    fun deletePromptEntry(prompt: PromptEntryEntity) {
+        viewModelScope.launch {
+            vaultDao.deletePromptById(prompt.id)
+            PromptImageStorage.deleteIfOwned(getApplication(), prompt.imageUri)
+            val cfg = promptRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync && !prompt.githubPath.isNullOrBlank()) {
+                gitHubVaultSync.deleteRemoteFile(
+                    config = cfg,
+                    path = prompt.githubPath,
+                    sha = prompt.githubSha,
+                    message = "Delete prompt: ${prompt.title}"
+                )
+            }
+        }
+    }
+
+    fun updateCodeRepoConfig(config: VaultRepoConfig) {
+        viewModelScope.launch {
+            val previous = codeRepoConfig.value
+            settings.updateCodeRepoConfig(config)
+            if (previous.owner != config.owner || previous.repo != config.repo || previous.branch != config.branch) {
+                vaultDao.markAllSnippetsDirty()
+            }
+        }
+    }
+
+    fun updatePromptRepoConfig(config: VaultRepoConfig) {
+        viewModelScope.launch {
+            val previous = promptRepoConfig.value
+            settings.updatePromptRepoConfig(config)
+            if (previous.owner != config.owner || previous.repo != config.repo || previous.branch != config.branch) {
+                vaultDao.markAllPromptsDirty()
+            }
+        }
+    }
+
+    fun testGitHubRepo(config: VaultRepoConfig, onResult: (Result<GitHubRepoStatus>) -> Unit) {
+        viewModelScope.launch {
+            onResult(gitHubVaultSync.verifyRepository(config))
+        }
+    }
+
+    fun createPrivateGitHubRepo(
+        repoName: String,
+        description: String,
+        tokenOverride: String?,
+        onResult: (Result<GitHubRepoStatus>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(gitHubVaultSync.createPrivateRepository(repoName, description, tokenOverride))
+        }
+    }
+
+    private suspend fun pushSingleSnippetInternal(cfg: VaultRepoConfig, snippet: CodeSnippetEntity) {
+        _isCodeSyncing.value = true
+        try {
+            val all = vaultDao.getAllSnippets()
+            gitHubVaultSync.pushSnippet(cfg, snippet, all)
+                .onSuccess { res ->
+                    vaultDao.markSnippetSynced(snippet.id, res.sha, res.path, System.currentTimeMillis())
+                    _codeSyncMessage.value = "Backed up \"${snippet.title}\" to ${cfg.slug}"
+                }
+                .onFailure { err ->
+                    _codeSyncMessage.value = "Backup failed: ${err.message}"
+                }
+        } finally {
+            _isCodeSyncing.value = false
+        }
+    }
+
+    private suspend fun pushSinglePromptInternal(cfg: VaultRepoConfig, prompt: PromptEntryEntity) {
+        _isPromptSyncing.value = true
+        try {
+            val all = vaultDao.getAllPrompts()
+            gitHubVaultSync.pushPrompt(cfg, prompt, all)
+                .onSuccess { res ->
+                    vaultDao.markPromptSynced(prompt.id, res.sha, res.path, System.currentTimeMillis())
+                    _promptSyncMessage.value = "Backed up \"${prompt.title}\" to ${cfg.slug}"
+                }
+                .onFailure { err ->
+                    _promptSyncMessage.value = "Backup failed: ${err.message}"
+                }
+        } finally {
+            _isPromptSyncing.value = false
+        }
+    }
+
+    fun syncAllCodeSnippets(forceAll: Boolean = false) {
+        val cfg = codeRepoConfig.value
+        if (!cfg.isConnected || _isCodeSyncing.value) return
+        viewModelScope.launch {
+            _isCodeSyncing.value = true
+            _codeSyncMessage.value = "Syncing code vault..."
+            try {
+                val all = vaultDao.getAllSnippets()
+                val targets = if (forceAll) all else all.filter { it.syncDirty }
+                if (targets.isEmpty()) {
+                    _codeSyncMessage.value = "All ${all.size} snippet(s) already backed up."
+                    return@launch
+                }
+                var ok = 0
+                var fail = 0
+                targets.forEachIndexed { idx, s ->
+                    val includeIndex = idx == targets.lastIndex
+                    val res = gitHubVaultSync.pushSnippet(cfg, s, if (includeIndex) vaultDao.getAllSnippets() else null)
+                    res.onSuccess { pushed ->
+                        vaultDao.markSnippetSynced(s.id, pushed.sha, pushed.path, System.currentTimeMillis())
+                        ok++
+                    }.onFailure {
+                        fail++
+                    }
+                }
+                _codeSyncMessage.value = if (fail == 0) {
+                    "Synced $ok snippet(s) to ${cfg.slug}"
+                } else {
+                    "Synced $ok, $fail failed (check token/repo)."
+                }
+            } finally {
+                _isCodeSyncing.value = false
+            }
+        }
+    }
+
+    fun pullCodeSnippets() {
+        val cfg = codeRepoConfig.value
+        if (!cfg.isConnected || _isCodeSyncing.value) return
+        viewModelScope.launch {
+            _isCodeSyncing.value = true
+            _codeSyncMessage.value = "Pulling snippets from GitHub..."
+            try {
+                gitHubVaultSync.pullSnippets(cfg)
+                    .onSuccess { pulled ->
+                        if (pulled.isNotEmpty()) {
+                            vaultDao.upsertSnippets(pulled)
+                        }
+                        _codeSyncMessage.value = "Restored ${pulled.size} snippet(s) from ${cfg.slug}"
+                    }
+                    .onFailure { err ->
+                        _codeSyncMessage.value = "Pull failed: ${err.message}"
+                    }
+            } finally {
+                _isCodeSyncing.value = false
+            }
+        }
+    }
+
+    fun syncAllPrompts(forceAll: Boolean = false) {
+        val cfg = promptRepoConfig.value
+        if (!cfg.isConnected || _isPromptSyncing.value) return
+        viewModelScope.launch {
+            _isPromptSyncing.value = true
+            _promptSyncMessage.value = "Syncing prompt vault..."
+            try {
+                val all = vaultDao.getAllPrompts()
+                val targets = if (forceAll) all else all.filter { it.syncDirty }
+                if (targets.isEmpty()) {
+                    _promptSyncMessage.value = "All ${all.size} prompt(s) already backed up."
+                    return@launch
+                }
+                var ok = 0
+                var fail = 0
+                targets.forEachIndexed { idx, p ->
+                    val includeIndex = idx == targets.lastIndex
+                    val res = gitHubVaultSync.pushPrompt(cfg, p, if (includeIndex) vaultDao.getAllPrompts() else null)
+                    res.onSuccess { pushed ->
+                        vaultDao.markPromptSynced(p.id, pushed.sha, pushed.path, System.currentTimeMillis())
+                        ok++
+                    }.onFailure {
+                        fail++
+                    }
+                }
+                _promptSyncMessage.value = if (fail == 0) {
+                    "Synced $ok prompt(s) to ${cfg.slug}"
+                } else {
+                    "Synced $ok, $fail failed (check token/repo)."
+                }
+            } finally {
+                _isPromptSyncing.value = false
+            }
+        }
+    }
+
+    fun pullPrompts() {
+        val cfg = promptRepoConfig.value
+        if (!cfg.isConnected || _isPromptSyncing.value) return
+        viewModelScope.launch {
+            _isPromptSyncing.value = true
+            _promptSyncMessage.value = "Pulling prompts from GitHub..."
+            try {
+                gitHubVaultSync.pullPrompts(cfg)
+                    .onSuccess { pulled ->
+                        if (pulled.isNotEmpty()) {
+                            vaultDao.upsertPrompts(pulled)
+                        }
+                        _promptSyncMessage.value = "Restored ${pulled.size} prompt(s) from ${cfg.slug}"
+                    }
+                    .onFailure { err ->
+                        _promptSyncMessage.value = "Pull failed: ${err.message}"
+                    }
+            } finally {
+                _isPromptSyncing.value = false
+            }
+        }
+    }
+
+    fun suggestCodeMetadataWithAi(
+        code: String,
+        language: String,
+        onResult: (Result<AiCodeMetadata>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            onResult(
+                aiEngine.suggestCodeMetadata(
+                    code = code,
+                    currentLanguage = language,
+                    openRouterKey = cfg.openRouterApiKey,
+                    preferredOpenRouterModel = cfg.openRouterModelId,
+                    mode = cfg.aiProviderMode
+                )
+            )
+        }
+    }
+
+    fun transformCodeWithAi(
+        code: String,
+        language: String,
+        instruction: String,
+        onResult: (Result<AiTextResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            onResult(
+                aiEngine.transformCodeSnippet(
+                    code = code,
+                    language = language,
+                    instruction = instruction,
+                    openRouterKey = cfg.openRouterApiKey,
+                    preferredOpenRouterModel = cfg.openRouterModelId,
+                    mode = cfg.aiProviderMode
+                )
+            )
+        }
+    }
+
+    fun suggestPromptIdentityWithAi(
+        body: String,
+        bodyFormat: String,
+        onResult: (Result<AiPromptIdentity>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            onResult(
+                aiEngine.suggestPromptIdentity(
+                    body = body,
+                    bodyFormat = bodyFormat,
+                    openRouterKey = cfg.openRouterApiKey,
+                    preferredOpenRouterModel = cfg.openRouterModelId,
+                    mode = cfg.aiProviderMode
+                )
+            )
+        }
+    }
+
+    fun optimizePromptWithAi(
+        body: String,
+        bodyFormat: String,
+        promptType: String,
+        onResult: (Result<AiTextResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            onResult(
+                aiEngine.optimizePromptBody(
+                    body = body,
+                    bodyFormat = bodyFormat,
+                    promptType = promptType,
+                    openRouterKey = cfg.openRouterApiKey,
+                    preferredOpenRouterModel = cfg.openRouterModelId,
+                    mode = cfg.aiProviderMode
+                )
+            )
         }
     }
 }

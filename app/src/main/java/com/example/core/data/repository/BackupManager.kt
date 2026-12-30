@@ -39,7 +39,8 @@ object BackupManager {
         gridConfig: GridConfig,
         themePresetId: String,
         folderMembers: List<FolderMemberEntity> = emptyList(),
-        themePreset: ThemePreset? = null
+        themePreset: ThemePreset? = null,
+        includeSecrets: Boolean = false
     ): String {
         val root = JSONObject()
         root.put("version", BACKUP_VERSION)
@@ -126,7 +127,9 @@ object BackupManager {
             put("enableEdgePanels", gridConfig.enableEdgePanels)
             put("enableAiFeatures", gridConfig.enableAiFeatures)
             put("aiProviderMode", gridConfig.aiProviderMode)
-            put("openRouterApiKey", gridConfig.openRouterApiKey)
+            if (includeSecrets && gridConfig.openRouterApiKey.isNotBlank()) {
+                put("openRouterApiKey", gridConfig.openRouterApiKey)
+            }
             put("openRouterModelId", gridConfig.openRouterModelId)
             put("labsQuickNoteCaptureEnabled", gridConfig.labsQuickNoteCaptureEnabled)
             put("labsExtraSearchToolsEnabled", gridConfig.labsExtraSearchToolsEnabled)
@@ -219,6 +222,7 @@ object BackupManager {
                 put("customBadgeColorHex", a.customBadgeColorHex ?: JSONObject.NULL)
                 put("isLocked", a.isLocked)
                 put("preferFreeform", a.preferFreeform)
+                put("lastLaunchedAt", a.lastLaunchedAt)
             })
         }
         root.put("appRecords", appsArr)
@@ -488,7 +492,8 @@ object BackupManager {
                     customTags = a.optString("customTags").takeIf { it.isNotBlank() && it != "null" },
                     customBadgeColorHex = a.optString("customBadgeColorHex").takeIf { it.isNotBlank() && it != "null" },
                     isLocked = a.optBoolean("isLocked", false),
-                    preferFreeform = a.optBoolean("preferFreeform", false)
+                    preferFreeform = a.optBoolean("preferFreeform", false),
+                    lastLaunchedAt = a.optLong("lastLaunchedAt", 0L)
                 )
             )
         }

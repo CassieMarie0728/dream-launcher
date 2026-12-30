@@ -95,7 +95,7 @@ internal fun SettingsLabsSection(
                 }
             )
             Text(
-                text = "On-demand triage radar for installed apps with zero launches since the threshold below. Excludes favorites, links, Vault, and #kept apps.",
+                text = "On-demand triage radar for installed apps unused or unopened since the threshold below. Excludes favorites, links, Vault, and #kept apps.",
                 color = style.textMutedColor.copy(alpha = 0.8f),
                 fontSize = 10.sp
             )

@@ -44,6 +44,10 @@ class AppContainer(private val context: Context) {
         com.example.core.rss.RssFeedRepository()
     }
 
+    val gitHubVaultSync: com.example.core.vault.GitHubVaultSync by lazy {
+        com.example.core.vault.GitHubVaultSync()
+    }
+
     val packageSyncObserver: com.example.core.data.repository.PackageSyncObserver by lazy {
         com.example.core.data.repository.PackageSyncObserver(
             context = context,
