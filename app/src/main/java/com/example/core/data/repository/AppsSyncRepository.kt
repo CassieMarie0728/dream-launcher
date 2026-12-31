@@ -665,7 +665,7 @@ class AppsSyncRepository(
         appDao.setAppsFavorite(keys, favorite)
     }
 
-    suspend fun addShelfItem(title: String, content: String, url: String? = null, pinned: Boolean = false) = withContext(Dispatchers.IO) {
+    suspend fun addShelfItem(title: String, content: String, url: String? = null, pinned: Boolean = false): ShelfItemEntity = withContext(Dispatchers.IO) {
         val item = ShelfItemEntity(
             shelfId = UUID.randomUUID().toString(),
             title = title.trim().ifBlank { if (!url.isNullOrBlank()) "Saved Link" else "Quick Note" },
@@ -675,15 +675,29 @@ class AppsSyncRepository(
             createdAt = System.currentTimeMillis()
         )
         shelfDao.upsert(item)
+        item
     }
 
-    suspend fun updateShelfItem(item: ShelfItemEntity, title: String, content: String, url: String?) = withContext(Dispatchers.IO) {
+    suspend fun updateShelfItem(item: ShelfItemEntity, title: String, content: String, url: String?): ShelfItemEntity = withContext(Dispatchers.IO) {
         val updated = item.copy(
             title = title.trim().ifBlank { if (!url.isNullOrBlank()) "Saved Link" else "Quick Note" },
             content = content.trim(),
             url = url?.trim()?.takeIf { it.isNotEmpty() }
         )
         shelfDao.upsert(updated)
+        updated
+    }
+
+    suspend fun getShelfItemById(shelfId: String): ShelfItemEntity? = withContext(Dispatchers.IO) {
+        shelfDao.getById(shelfId)
+    }
+
+    suspend fun getAllShelfItems(): List<ShelfItemEntity> = withContext(Dispatchers.IO) {
+        shelfDao.getAllItems()
+    }
+
+    suspend fun upsertShelfItems(items: List<ShelfItemEntity>) = withContext(Dispatchers.IO) {
+        shelfDao.upsertAll(items)
     }
 
     suspend fun toggleShelfPin(item: ShelfItemEntity) = withContext(Dispatchers.IO) {

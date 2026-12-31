@@ -28,6 +28,12 @@ interface ShelfDao {
     @Query("UPDATE shelf_items SET isArchived = :archived WHERE shelfId = :shelfId")
     suspend fun setArchived(shelfId: String, archived: Boolean)
 
+    @Query("SELECT * FROM shelf_items WHERE shelfId = :shelfId LIMIT 1")
+    suspend fun getById(shelfId: String): ShelfItemEntity?
+
+    @Query("SELECT * FROM shelf_items ORDER BY isPinned DESC, createdAt DESC")
+    suspend fun getAllItems(): List<ShelfItemEntity>
+
     @Query("DELETE FROM shelf_items WHERE shelfId = :shelfId")
     suspend fun deleteById(shelfId: String)
 }

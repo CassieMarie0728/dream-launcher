@@ -35,6 +35,10 @@ import com.example.core.data.repository.UndoAction
 import com.example.core.data.repository.UndoHistoryManager
 import com.example.core.icons.IconCache
 import com.example.core.icons.IconPackManager
+import com.example.core.mcp.McpConfigCodec
+import com.example.core.mcp.McpHttpClient
+import com.example.core.mcp.McpServerConfig
+import com.example.core.mcp.McpTransport
 import com.example.core.rss.RssFeedParser
 import com.example.core.rss.RssFeedSource
 import com.example.core.search.CommandResultKind
@@ -2298,10 +2302,36 @@ class ExampleRobolectricTest {
     val settings = SettingsDataStore(context)
     val codeCfg = VaultRepoConfig(owner = "alice", repo = "my-code-vault", branch = "main", autoSync = true, tokenOverride = "")
     val promptCfg = VaultRepoConfig(owner = "alice", repo = "my-prompt-vault", branch = "dev", autoSync = false, tokenOverride = "")
+    val shelfCfg = VaultRepoConfig(owner = "alice", repo = "my-shelf-vault", branch = "main", autoSync = true, tokenOverride = "")
     settings.updateCodeRepoConfig(codeCfg)
     settings.updatePromptRepoConfig(promptCfg)
+    settings.updateShelfRepoConfig(shelfCfg)
     assertEquals(codeCfg, settings.codeRepoConfigFlow.first())
     assertEquals(promptCfg, settings.promptRepoConfigFlow.first())
+    assertEquals(shelfCfg, settings.shelfRepoConfigFlow.first())
+
+    val shelfItem = ShelfItemEntity(
+      shelfId = "abcdef12-3456-7890",
+      title = "Cool CLI Article",
+      content = "Check out https://example.com/cli",
+      url = "https://example.com/cli",
+      isPinned = true,
+      isArchived = false,
+      createdAt = 1700000000000L
+    )
+    val shelfPath = GitHubVaultPaths.buildShelfItemPath(shelfItem)
+    assertTrue(shelfPath.startsWith("shelf/cool-cli-article-"))
+    assertTrue(shelfPath.endsWith(".json"))
+    val shelfJson = GitHubVaultPaths.serializeShelfItemFile(shelfItem)
+    val parsedShelf = GitHubVaultPaths.parseShelfItemFile(shelfJson)
+    assertNotNull(parsedShelf)
+    assertEquals(shelfItem, parsedShelf)
+    val shelfIndex = GitHubVaultPaths.serializeShelfIndex(listOf(shelfItem))
+    val shelfIndexJson = org.json.JSONObject(shelfIndex)
+    assertEquals("blackout_home_shelf", shelfIndexJson.optString("type"))
+    val itemsArr = shelfIndexJson.getJSONArray("items")
+    assertEquals(1, itemsArr.length())
+    assertEquals(shelfPath, itemsArr.getJSONObject(0).optString("path"))
   }
 
   @Test
@@ -2330,6 +2360,118 @@ class ExampleRobolectricTest {
     assertEquals(tokenOverride, GitHubVaultSync.resolveToken(tokenOverride))
     val source = GitHubVaultSync.resolveSecretTokenSource()
     assertTrue(source == null || source.contains("GITHUB") || source == "GH_TOKEN")
+  }
+
+  @Test
+  fun `verify mcp config import export redaction sse parsing and persistence`() = kotlinx.coroutines.runBlocking {
+    // 1. Standard mcpServers JSON import distinguishes Streamable HTTP vs desktop-only stdio
+    val importJson = """
+      {
+        "mcpServers": {
+          "remote": {
+            "url": "https://example.com/mcp",
+            "headers": {
+              "Authorization": "Bearer secret123",
+              "X-Client": "blackout"
+            }
+          },
+          "local": {
+            "command": "npx",
+            "args": ["-y", "example-mcp-pkg"]
+          }
+        }
+      }
+    """.trimIndent()
+
+    val imported = McpConfigCodec.importFromMcpJson(importJson).getOrThrow()
+    assertEquals(2, imported.size)
+
+    val remote = imported.first { it.name == "remote" }
+    assertEquals(McpTransport.STREAMABLE_HTTP, remote.transport)
+    assertTrue(remote.enabled)
+    assertTrue(remote.isRunnableOnAndroid)
+    assertEquals("https://example.com/mcp", remote.url)
+    assertEquals("Bearer secret123", remote.headers["Authorization"])
+    assertEquals("blackout", remote.headers["X-Client"])
+
+    val local = imported.first { it.name == "local" }
+    assertEquals(McpTransport.STDIO, local.transport)
+    assertFalse(local.enabled)
+    assertFalse(local.isRunnableOnAndroid)
+    assertEquals("npx", local.command)
+    assertEquals(listOf("-y", "example-mcp-pkg"), local.args)
+
+    // 2. Sensitive headers are masked in summary and redacted in default JSON export
+    val summary = McpConfigCodec.formatHeaderSummary(remote.headers)
+    assertTrue(summary.contains("Authorization (set)"))
+    assertTrue(summary.contains("X-Client"))
+    assertFalse(summary.contains("secret123"))
+
+    val redactedExport = McpConfigCodec.exportToMcpJson(imported, includeSecrets = false)
+    assertFalse(redactedExport.contains("secret123"))
+    val redactedRoot = org.json.JSONObject(redactedExport)
+    val redactedRemote = redactedRoot.getJSONObject("mcpServers").getJSONObject("remote")
+    assertEquals("<REDACTED>", redactedRemote.getJSONObject("headers").getString("Authorization"))
+    assertEquals("blackout", redactedRemote.getJSONObject("headers").getString("X-Client"))
+
+    val fullExport = McpConfigCodec.exportToMcpJson(imported, includeSecrets = true)
+    assertTrue(fullExport.contains("secret123"))
+
+    // 3. Header block parse/format round-trip
+    val parsedHeaders = McpConfigCodec.parseHeadersBlock("Authorization: Bearer abc\n# comment\nX-Env: prod")
+    assertEquals(mapOf("Authorization" to "Bearer abc", "X-Env" to "prod"), parsedHeaders)
+    assertEquals(parsedHeaders, McpConfigCodec.parseHeadersBlock(McpConfigCodec.formatHeadersBlock(parsedHeaders)))
+
+    // 4. Endpoint URL validation accepts http/https and rejects invalid schemes
+    assertEquals("https://example.com/mcp", McpConfigCodec.validateEndpointUrl(" https://example.com/mcp "))
+    assertEquals("http://localhost:8080/mcp", McpConfigCodec.validateEndpointUrl("http://localhost:8080/mcp"))
+    assertNull(McpConfigCodec.validateEndpointUrl("ftp://bad.example.com/mcp"))
+    assertNull(McpConfigCodec.validateEndpointUrl("not-a-url"))
+    assertNull(McpConfigCodec.validateEndpointUrl("   "))
+
+    // 5. Rejects invalid URL inside JSON import
+    val invalidImport = """{"mcpServers":{"bad":{"url":"ftp://nope/mcp"}}}"""
+    assertTrue(McpConfigCodec.importFromMcpJson(invalidImport).isFailure)
+
+    // 6. McpHttpClient extracts both plain JSON and SSE text/event-stream JSON-RPC payloads
+    val plainPayload = McpHttpClient.extractJsonRpcPayload(
+      "application/json",
+      """{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-03-26"}}"""
+    )
+    assertEquals("2025-03-26", plainPayload.getJSONObject("result").getString("protocolVersion"))
+
+    val sseBody = """
+      event: message
+      data: {"jsonrpc":"2.0","method":"notifications/progress","params":{}}
+
+      event: message
+      data: {"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"ping"}]}}
+    """.trimIndent()
+    val ssePayload = McpHttpClient.extractJsonRpcPayload("text/event-stream; charset=utf-8", sseBody)
+    assertEquals(2, ssePayload.getInt("id"))
+    assertEquals("ping", ssePayload.getJSONObject("result").getJSONArray("tools").getJSONObject(0).getString("name"))
+
+    // 7. formatToolCallResult joins text content blocks cleanly
+    val toolResultObj = org.json.JSONObject(
+      """
+      {
+        "content": [
+          {"type": "text", "text": "First block"},
+          {"type": "text", "text": "Second block"}
+        ]
+      }
+      """.trimIndent()
+    )
+    assertEquals("First block\n\nSecond block", McpHttpClient.formatToolCallResult(toolResultObj))
+
+    // 8. SettingsDataStore persists and restores MCP servers
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val settings = SettingsDataStore(context)
+    settings.updateMcpServers(imported)
+    val loaded = settings.mcpServersFlow.first()
+    assertEquals(2, loaded.size)
+    assertEquals(remote, loaded.first { it.name == "remote" })
+    assertEquals(local, loaded.first { it.name == "local" })
   }
 }
 

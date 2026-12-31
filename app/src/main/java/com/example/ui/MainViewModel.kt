@@ -29,6 +29,9 @@ import com.example.core.ai.optimizePromptBody
 import com.example.core.ai.suggestCodeMetadata
 import com.example.core.ai.suggestPromptIdentity
 import com.example.core.ai.transformCodeSnippet
+import com.example.core.mcp.McpHttpClient
+import com.example.core.mcp.McpServerConfig
+import com.example.core.mcp.McpServerTestResult
 import com.example.core.search.DustCollectorHelper
 import com.example.core.search.DustyAppItem
 import com.example.core.data.local.AppEntry
@@ -115,6 +118,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val gitHubVaultSync = container.gitHubVaultSync
     val widgetManager = container.widgetHostManager
     val aiEngine = ChaosAiEngine(appContext = application.applicationContext)
+    private val mcpClient = McpHttpClient()
+
+    val mcpServers: StateFlow<List<McpServerConfig>> = settings.mcpServersFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val codeSnippets: StateFlow<List<CodeSnippetEntity>> = vaultDao.observeAllSnippets()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -128,17 +135,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val promptRepoConfig: StateFlow<VaultRepoConfig> = settings.promptRepoConfigFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VaultRepoConfig())
 
+    val shelfRepoConfig: StateFlow<VaultRepoConfig> = settings.shelfRepoConfigFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VaultRepoConfig())
+
     private val _isCodeSyncing = MutableStateFlow(false)
     val isCodeSyncing: StateFlow<Boolean> = _isCodeSyncing.asStateFlow()
 
     private val _isPromptSyncing = MutableStateFlow(false)
     val isPromptSyncing: StateFlow<Boolean> = _isPromptSyncing.asStateFlow()
 
+    private val _isShelfSyncing = MutableStateFlow(false)
+    val isShelfSyncing: StateFlow<Boolean> = _isShelfSyncing.asStateFlow()
+
     private val _codeSyncMessage = MutableStateFlow<String?>(null)
     val codeSyncMessage: StateFlow<String?> = _codeSyncMessage.asStateFlow()
 
     private val _promptSyncMessage = MutableStateFlow<String?>(null)
     val promptSyncMessage: StateFlow<String?> = _promptSyncMessage.asStateFlow()
+
+    private val _shelfSyncMessage = MutableStateFlow<String?>(null)
+    val shelfSyncMessage: StateFlow<String?> = _shelfSyncMessage.asStateFlow()
 
     val themePreset: StateFlow<ThemePreset> = settings.themePresetFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), VoidBlackPreset)
@@ -715,37 +731,142 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun addShelfItem(title: String, content: String, url: String?) {
         viewModelScope.launch {
-            repo.addShelfItem(title, content, url)
+            val saved = repo.addShelfItem(title, content, url)
+            val cfg = shelfRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync) {
+                pushSingleShelfItemInternal(cfg, saved)
+            }
         }
     }
 
     fun updateShelfItem(item: ShelfItemEntity, title: String, content: String, url: String?) {
         viewModelScope.launch {
-            repo.updateShelfItem(item, title, content, url)
+            val updated = repo.updateShelfItem(item, title, content, url)
+            val cfg = shelfRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync) {
+                pushSingleShelfItemInternal(cfg, updated)
+            }
         }
     }
 
     fun toggleShelfPin(item: ShelfItemEntity) {
         viewModelScope.launch {
             repo.toggleShelfPin(item)
+            val cfg = shelfRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync) {
+                repo.getShelfItemById(item.shelfId)?.let { pushSingleShelfItemInternal(cfg, it) }
+            }
         }
     }
 
     fun archiveShelfItem(shelfId: String) {
         viewModelScope.launch {
             repo.archiveShelfItem(shelfId)
+            val cfg = shelfRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync) {
+                repo.getShelfItemById(shelfId)?.let { pushSingleShelfItemInternal(cfg, it) }
+            }
         }
     }
 
     fun unarchiveShelfItem(shelfId: String) {
         viewModelScope.launch {
             repo.unarchiveShelfItem(shelfId)
+            val cfg = shelfRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync) {
+                repo.getShelfItemById(shelfId)?.let { pushSingleShelfItemInternal(cfg, it) }
+            }
         }
     }
 
     fun deleteShelfItem(shelfId: String) {
         viewModelScope.launch {
             repo.deleteShelfItem(shelfId)
+            val cfg = shelfRepoConfig.value
+            if (cfg.isConnected && cfg.autoSync) {
+                val remaining = repo.getAllShelfItems()
+                gitHubVaultSync.deleteShelfItemRemote(cfg, shelfId, remaining)
+            }
+        }
+    }
+
+    fun updateShelfRepoConfig(config: VaultRepoConfig) {
+        viewModelScope.launch {
+            settings.updateShelfRepoConfig(config)
+            _shelfSyncMessage.value = if (config.isConnected) {
+                "Connected to ${config.slug}"
+            } else {
+                "Shelf GitHub repo disconnected"
+            }
+        }
+    }
+
+    private suspend fun pushSingleShelfItemInternal(cfg: VaultRepoConfig, item: ShelfItemEntity) {
+        _isShelfSyncing.value = true
+        try {
+            val all = repo.getAllShelfItems()
+            gitHubVaultSync.pushShelfItem(cfg, item, all)
+                .onSuccess {
+                    _shelfSyncMessage.value = "Backed up \"${item.title}\" to ${cfg.slug}"
+                }
+                .onFailure { err ->
+                    _shelfSyncMessage.value = "Backup failed: ${err.message}"
+                }
+        } finally {
+            _isShelfSyncing.value = false
+        }
+    }
+
+    fun syncAllShelfItems() {
+        val cfg = shelfRepoConfig.value
+        if (!cfg.isConnected || _isShelfSyncing.value) return
+        viewModelScope.launch {
+            _isShelfSyncing.value = true
+            _shelfSyncMessage.value = "Syncing shelf to GitHub..."
+            try {
+                val all = repo.getAllShelfItems()
+                if (all.isEmpty()) {
+                    _shelfSyncMessage.value = "Shelf is empty."
+                    return@launch
+                }
+                var ok = 0
+                var fail = 0
+                all.forEachIndexed { idx, item ->
+                    val includeIndex = idx == all.lastIndex
+                    val res = gitHubVaultSync.pushShelfItem(cfg, item, if (includeIndex) all else null)
+                    res.onSuccess { ok++ }.onFailure { fail++ }
+                }
+                _shelfSyncMessage.value = if (fail == 0) {
+                    "Synced $ok shelf item(s) to ${cfg.slug}"
+                } else {
+                    "Synced $ok, $fail failed (check token/repo)."
+                }
+            } finally {
+                _isShelfSyncing.value = false
+            }
+        }
+    }
+
+    fun pullShelfItems() {
+        val cfg = shelfRepoConfig.value
+        if (!cfg.isConnected || _isShelfSyncing.value) return
+        viewModelScope.launch {
+            _isShelfSyncing.value = true
+            _shelfSyncMessage.value = "Pulling shelf items from GitHub..."
+            try {
+                gitHubVaultSync.pullShelfItems(cfg)
+                    .onSuccess { pulled ->
+                        if (pulled.isNotEmpty()) {
+                            repo.upsertShelfItems(pulled)
+                        }
+                        _shelfSyncMessage.value = "Restored ${pulled.size} shelf item(s) from ${cfg.slug}"
+                    }
+                    .onFailure { err ->
+                        _shelfSyncMessage.value = "Pull failed: ${err.message}"
+                    }
+            } finally {
+                _isShelfSyncing.value = false
+            }
         }
     }
 
@@ -1905,6 +2026,53 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     mode = cfg.aiProviderMode
                 )
             )
+        }
+    }
+
+    fun saveMcpServer(server: McpServerConfig) {
+        viewModelScope.launch {
+            val current = mcpServers.value
+            val idx = current.indexOfFirst { it.id == server.id }
+            val updated = if (idx >= 0) {
+                current.toMutableList().apply { set(idx, server) }
+            } else {
+                current + server
+            }
+            settings.updateMcpServers(updated)
+        }
+    }
+
+    fun deleteMcpServer(serverId: String) {
+        viewModelScope.launch {
+            settings.updateMcpServers(mcpServers.value.filterNot { it.id == serverId })
+        }
+    }
+
+    fun importMcpServers(imported: List<McpServerConfig>) {
+        viewModelScope.launch {
+            val byName = mcpServers.value.associateBy { it.name.lowercase() }.toMutableMap()
+            imported.forEach { s -> byName[s.name.lowercase()] = s }
+            settings.updateMcpServers(byName.values.toList())
+        }
+    }
+
+    fun testMcpServer(
+        server: McpServerConfig,
+        onResult: (Result<McpServerTestResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(mcpClient.connectAndListTools(server))
+        }
+    }
+
+    fun callMcpTool(
+        server: McpServerConfig,
+        toolName: String,
+        argsJson: String,
+        onResult: (Result<String>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(mcpClient.callTool(server, toolName, argsJson))
         }
     }
 }

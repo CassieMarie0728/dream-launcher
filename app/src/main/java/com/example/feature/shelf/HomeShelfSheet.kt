@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,15 +32,19 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -65,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import com.example.core.ai.AiShelfDigest
 import com.example.core.data.local.ShelfItemEntity
 import com.example.core.rss.RssArticle
+import com.example.core.vault.VaultRepoConfig
 import com.example.ui.theme.GunmetalGray
 import com.example.ui.theme.LocalBlackoutStyle
 import java.text.SimpleDateFormat
@@ -92,6 +98,11 @@ fun HomeShelfScreen(
     onRefreshRssFeeds: () -> Unit = {},
     enableAiFeatures: Boolean = true,
     onExplainShelfWithAi: ((List<ShelfItemEntity>, (Result<AiShelfDigest>) -> Unit) -> Unit)? = null,
+    repoConfig: VaultRepoConfig = VaultRepoConfig(),
+    isSyncing: Boolean = false,
+    syncMessage: String? = null,
+    onOpenRepoConfig: (() -> Unit)? = null,
+    onSyncNow: (() -> Unit)? = null,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -210,6 +221,94 @@ fun HomeShelfScreen(
                         Text(if (showAddComposer) "HIDE" else "CAPTURE", fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+
+            if (onOpenRepoConfig != null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .heightIn(min = 40.dp)
+                                .clip(CutCornerShape(6.dp))
+                                .background(blackoutStyle.surfaceColor.copy(alpha = 0.85f))
+                                .border(
+                                    1.dp,
+                                    if (repoConfig.isConnected) Color(0xFF4CAF50).copy(alpha = 0.5f) else GunmetalGray.copy(alpha = 0.5f),
+                                    CutCornerShape(6.dp)
+                                )
+                                .clickable(onClick = onOpenRepoConfig)
+                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .testTag("shelf_repo_button"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = if (repoConfig.isConnected) Icons.Default.CloudDone else Icons.Default.CloudOff,
+                                contentDescription = "Shelf GitHub Repo Config",
+                                tint = if (repoConfig.isConnected) Color(0xFF66BB6A) else blackoutStyle.textMutedColor,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (repoConfig.isConnected) repoConfig.slug else "Connect private GitHub repo",
+                                color = blackoutStyle.textPrimaryColor.copy(alpha = 0.9f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (repoConfig.isConnected && onSyncNow != null) {
+                            Box(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .heightIn(min = 40.dp)
+                                    .clip(CutCornerShape(6.dp))
+                                    .background(blackoutStyle.surfaceColor)
+                                    .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.5f), CutCornerShape(6.dp))
+                                    .clickable(enabled = !isSyncing, onClick = onSyncNow)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    .testTag("shelf_sync_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSyncing) {
+                                    CircularProgressIndicator(
+                                        color = blackoutStyle.accentColor,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Default.Sync,
+                                        contentDescription = "Sync Shelf Now",
+                                        tint = blackoutStyle.accentColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (!syncMessage.isNullOrBlank()) {
+                        Text(
+                            text = syncMessage,
+                            color = blackoutStyle.textMutedColor,
+                            fontSize = 9.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 3.dp, start = 2.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
             }
 
             // Tab Switcher: Notes & Links, RSS Feeds, Archive

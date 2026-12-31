@@ -69,6 +69,8 @@ import androidx.compose.ui.unit.sp
 import com.example.core.data.local.AppEntry
 import com.example.core.data.repository.BackupPreviewReport
 import com.example.core.icons.InstalledIconPack
+import com.example.core.mcp.McpServerConfig
+import com.example.core.mcp.McpServerTestResult
 import com.example.core.theme.GridConfig
 import com.example.core.theme.HomeGestureAction
 import com.example.core.theme.ThemePreset
@@ -126,7 +128,13 @@ fun SettingsScreen(
     onApplyQuicktheme: ((Boolean) -> Unit) -> Unit = { cb -> cb(false) },
     onDreamTheme: (prompt: String, onResult: (Result<AiDreamedTheme>) -> Unit) -> Unit = { _, _ -> },
     dustRadarCount: Int = 0,
-    onOpenDustRadar: () -> Unit = {}
+    onOpenDustRadar: () -> Unit = {},
+    mcpServers: List<McpServerConfig> = emptyList(),
+    onSaveMcpServer: (McpServerConfig) -> Unit = {},
+    onDeleteMcpServer: (String) -> Unit = {},
+    onImportMcpServers: (List<McpServerConfig>) -> Unit = {},
+    onTestMcpServer: (McpServerConfig, (Result<McpServerTestResult>) -> Unit) -> Unit = { _, _ -> },
+    onCallMcpTool: (McpServerConfig, String, String, (Result<String>) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     BackHandler { onClose() }
 
@@ -478,12 +486,24 @@ fun SettingsScreen(
                                     onClearIconCache = onClearIconCache
                                 )
 
-                                SettingsCategory.AI_ENGINE -> SettingsAiEngineSection(
-                                    grid = grid,
-                                    layoutStyle = layoutStyle,
-                                    onUpdateGrid = updateGridState,
-                                    onDreamTheme = onDreamTheme
-                                )
+                                SettingsCategory.AI_ENGINE -> {
+                                    SettingsAiEngineSection(
+                                        grid = grid,
+                                        layoutStyle = layoutStyle,
+                                        onUpdateGrid = updateGridState,
+                                        onDreamTheme = onDreamTheme
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    SettingsMcpSection(
+                                        servers = mcpServers,
+                                        layoutStyle = layoutStyle,
+                                        onSaveServer = onSaveMcpServer,
+                                        onDeleteServer = onDeleteMcpServer,
+                                        onImportServers = onImportMcpServers,
+                                        onTestServer = onTestMcpServer,
+                                        onCallTool = onCallMcpTool
+                                    )
+                                }
 
                                 SettingsCategory.LABS -> SettingsLabsSection(
                                     grid = grid,
@@ -591,6 +611,17 @@ fun SettingsScreen(
                         layoutStyle = layoutStyle,
                         onUpdateGrid = updateGridState,
                         onDreamTheme = onDreamTheme
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+
+                    SettingsMcpSection(
+                        servers = mcpServers,
+                        layoutStyle = layoutStyle,
+                        onSaveServer = onSaveMcpServer,
+                        onDeleteServer = onDeleteMcpServer,
+                        onImportServers = onImportMcpServers,
+                        onTestServer = onTestMcpServer,
+                        onCallTool = onCallMcpTool
                     )
                     Spacer(modifier = Modifier.height(20.dp))
 

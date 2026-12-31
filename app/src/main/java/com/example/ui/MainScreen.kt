@@ -179,10 +179,14 @@ fun MainScreen(viewModel: MainViewModel) {
     val promptEntries by viewModel.promptEntries.collectAsState()
     val codeRepoConfig by viewModel.codeRepoConfig.collectAsState()
     val promptRepoConfig by viewModel.promptRepoConfig.collectAsState()
+    val shelfRepoConfig by viewModel.shelfRepoConfig.collectAsState()
     val isCodeSyncing by viewModel.isCodeSyncing.collectAsState()
     val isPromptSyncing by viewModel.isPromptSyncing.collectAsState()
+    val isShelfSyncing by viewModel.isShelfSyncing.collectAsState()
     val codeSyncMessage by viewModel.codeSyncMessage.collectAsState()
     val promptSyncMessage by viewModel.promptSyncMessage.collectAsState()
+    val shelfSyncMessage by viewModel.shelfSyncMessage.collectAsState()
+    val mcpServers by viewModel.mcpServers.collectAsState()
 
     val appsMap = remember(allApps) { allApps.associateBy { it.componentKey } }
     val foldersMap = remember(folders) { folders.associateBy { it.folderId } }
@@ -247,6 +251,7 @@ fun MainScreen(viewModel: MainViewModel) {
     var editingPrompt by remember { mutableStateOf<PromptEntryEntity?>(null) }
     var showCodeRepoDialog by remember { mutableStateOf(false) }
     var showPromptRepoDialog by remember { mutableStateOf(false) }
+    var showShelfRepoDialog by remember { mutableStateOf(false) }
 
     // Rearrange / Drag-and-drop & Swipe-Up action states
     var isRearrangeMode by remember { mutableStateOf(false) }
@@ -320,6 +325,7 @@ fun MainScreen(viewModel: MainViewModel) {
             editingPrompt = null
             showCodeRepoDialog = false
             showPromptRepoDialog = false
+            showShelfRepoDialog = false
             if (homePages.isNotEmpty() && defaultPageIndex in homePages.indices && pagerState.currentPage != defaultPageIndex) {
                 if (gridConfig.reducedMotion) pagerState.scrollToPage(defaultPageIndex)
                 else pagerState.animateScrollToPage(defaultPageIndex)
@@ -891,7 +897,7 @@ fun MainScreen(viewModel: MainViewModel) {
                 isProfilesSheetOpen || isWidgetPickerOpen || activeFolderOverlay != null ||
                 activeFolderInspector != null || activeAppInspector != null || contextualAppAction != null ||
                 contextualFolderAction != null || showWebLinkCreator || showVaultPinPrompt || isRearrangeMode ||
-                showSnippetEditor || showPromptEditor || showCodeRepoDialog || showPromptRepoDialog
+                showSnippetEditor || showPromptEditor || showCodeRepoDialog || showPromptRepoDialog || showShelfRepoDialog
 
             EdgePanelsOverlay(
                 enabled = gridConfig.enableEdgePanels,
@@ -1172,6 +1178,11 @@ fun MainScreen(viewModel: MainViewModel) {
                     onRefreshRssFeeds = { viewModel.refreshRssFeeds() },
                     enableAiFeatures = gridConfig.enableAiFeatures,
                     onExplainShelfWithAi = { items, cb -> viewModel.explainShelfWithAi(items, cb) },
+                    repoConfig = shelfRepoConfig,
+                    isSyncing = isShelfSyncing,
+                    syncMessage = shelfSyncMessage,
+                    onOpenRepoConfig = { showShelfRepoDialog = true },
+                    onSyncNow = { viewModel.syncAllShelfItems() },
                     onClose = { isShelfOpen = false }
                 )
             }
@@ -1540,7 +1551,13 @@ fun MainScreen(viewModel: MainViewModel) {
                     onOpenDustRadar = {
                         isSettingsOpen = false
                         isDustRadarOpen = true
-                    }
+                    },
+                    mcpServers = mcpServers,
+                    onSaveMcpServer = { viewModel.saveMcpServer(it) },
+                    onDeleteMcpServer = { viewModel.deleteMcpServer(it) },
+                    onImportMcpServers = { viewModel.importMcpServers(it) },
+                    onTestMcpServer = { server, cb -> viewModel.testMcpServer(server, cb) },
+                    onCallMcpTool = { server, tool, args, cb -> viewModel.callMcpTool(server, tool, args, cb) }
                 )
             }
 
@@ -2165,6 +2182,29 @@ fun MainScreen(viewModel: MainViewModel) {
                     onPushAll = { viewModel.syncAllPrompts(forceAll = true) },
                     onPullRestore = { viewModel.pullPrompts() },
                     onDismiss = { showPromptRepoDialog = false }
+                )
+            }
+
+            // Private GitHub Repo Config — Home Shelf
+            if (showShelfRepoDialog) {
+                GitHubRepoConfigDialog(
+                    title = "Home Shelf GitHub Repo",
+                    defaultRepoName = "blackout-shelf-vault",
+                    initialConfig = shelfRepoConfig,
+                    isSyncing = isShelfSyncing,
+                    onSaveConfig = { cfg -> viewModel.updateShelfRepoConfig(cfg) },
+                    onTestRepo = { cfg, cb -> viewModel.testGitHubRepo(cfg, cb) },
+                    onCreatePrivateRepo = { name, tokenOverride, cb ->
+                        viewModel.createPrivateGitHubRepo(
+                            repoName = name,
+                            description = "Private Home Shelf backup from Blackout Home",
+                            tokenOverride = tokenOverride,
+                            onResult = cb
+                        )
+                    },
+                    onPushAll = { viewModel.syncAllShelfItems() },
+                    onPullRestore = { viewModel.pullShelfItems() },
+                    onDismiss = { showShelfRepoDialog = false }
                 )
             }
         }

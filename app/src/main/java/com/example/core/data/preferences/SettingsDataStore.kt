@@ -21,6 +21,8 @@ import com.example.core.theme.ThemePreset
 import com.example.core.theme.VoidBlackPreset
 import com.example.core.theme.WallpaperMode
 import com.example.core.theme.NotificationBadgeMode
+import com.example.core.mcp.McpConfigCodec
+import com.example.core.mcp.McpServerConfig
 import com.example.core.security.VaultSecurity
 import com.example.core.vault.VaultRepoConfig
 import com.example.ui.theme.normalizeHexColor
@@ -127,6 +129,16 @@ class SettingsDataStore(private val context: Context) {
         val PROMPT_REPO_BRANCH = stringPreferencesKey("prompt_repo_branch")
         val PROMPT_REPO_AUTO_SYNC = booleanPreferencesKey("prompt_repo_auto_sync")
         val PROMPT_REPO_TOKEN_OVERRIDE = stringPreferencesKey("prompt_repo_token_override")
+        val SHELF_REPO_OWNER = stringPreferencesKey("shelf_repo_owner")
+        val SHELF_REPO_NAME = stringPreferencesKey("shelf_repo_name")
+        val SHELF_REPO_BRANCH = stringPreferencesKey("shelf_repo_branch")
+        val SHELF_REPO_AUTO_SYNC = booleanPreferencesKey("shelf_repo_auto_sync")
+        val SHELF_REPO_TOKEN_OVERRIDE = stringPreferencesKey("shelf_repo_token_override")
+        val MCP_SERVERS_JSON = stringPreferencesKey("mcp_servers_json")
+    }
+
+    val mcpServersFlow: Flow<List<McpServerConfig>> = context.dataStore.data.map { prefs ->
+        McpConfigCodec.decodeList(prefs[PreferencesKeys.MCP_SERVERS_JSON])
     }
 
     val codeRepoConfigFlow: Flow<VaultRepoConfig> = context.dataStore.data.map { prefs ->
@@ -146,6 +158,16 @@ class SettingsDataStore(private val context: Context) {
             branch = prefs[PreferencesKeys.PROMPT_REPO_BRANCH]?.ifBlank { "main" } ?: "main",
             autoSync = prefs[PreferencesKeys.PROMPT_REPO_AUTO_SYNC] ?: true,
             tokenOverride = prefs[PreferencesKeys.PROMPT_REPO_TOKEN_OVERRIDE] ?: ""
+        )
+    }
+
+    val shelfRepoConfigFlow: Flow<VaultRepoConfig> = context.dataStore.data.map { prefs ->
+        VaultRepoConfig(
+            owner = prefs[PreferencesKeys.SHELF_REPO_OWNER] ?: "",
+            repo = prefs[PreferencesKeys.SHELF_REPO_NAME] ?: "",
+            branch = prefs[PreferencesKeys.SHELF_REPO_BRANCH]?.ifBlank { "main" } ?: "main",
+            autoSync = prefs[PreferencesKeys.SHELF_REPO_AUTO_SYNC] ?: true,
+            tokenOverride = prefs[PreferencesKeys.SHELF_REPO_TOKEN_OVERRIDE] ?: ""
         )
     }
 
@@ -534,6 +556,22 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.PROMPT_REPO_BRANCH] = config.branch.trim().ifBlank { "main" }
             prefs[PreferencesKeys.PROMPT_REPO_AUTO_SYNC] = config.autoSync
             prefs[PreferencesKeys.PROMPT_REPO_TOKEN_OVERRIDE] = config.tokenOverride.trim()
+        }
+    }
+
+    suspend fun updateShelfRepoConfig(config: VaultRepoConfig) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.SHELF_REPO_OWNER] = config.owner.trim()
+            prefs[PreferencesKeys.SHELF_REPO_NAME] = config.repo.trim()
+            prefs[PreferencesKeys.SHELF_REPO_BRANCH] = config.branch.trim().ifBlank { "main" }
+            prefs[PreferencesKeys.SHELF_REPO_AUTO_SYNC] = config.autoSync
+            prefs[PreferencesKeys.SHELF_REPO_TOKEN_OVERRIDE] = config.tokenOverride.trim()
+        }
+    }
+
+    suspend fun updateMcpServers(servers: List<McpServerConfig>) {
+        context.dataStore.edit { prefs ->
+            prefs[PreferencesKeys.MCP_SERVERS_JSON] = McpConfigCodec.encodeList(servers)
         }
     }
 }

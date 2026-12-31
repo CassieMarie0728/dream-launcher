@@ -109,6 +109,62 @@ fun CodeSnippetEditorSheet(
     var isAiBusy by remember { mutableStateOf(false) }
     var aiStatus by remember { mutableStateOf<String?>(null) }
 
+    val showAiMetaButtons = enableAiFeatures && onAiAutoFillMeta != null
+
+    fun triggerAutoFillMeta(targetField: String? = null) {
+        if (isAiBusy || onAiAutoFillMeta == null) return
+        if (code.isBlank()) {
+            val msg = "Paste some code first, then tap ✨"
+            aiStatus = msg
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            return
+        }
+        isAiBusy = true
+        aiStatus = when (targetField) {
+            "title" -> "Generating title..."
+            "description" -> "Generating description..."
+            "tags" -> "Generating tags..."
+            "folder" -> "Suggesting folder..."
+            else -> "Analyzing snippet..."
+        }
+        val previousLang = language
+        onAiAutoFillMeta(code, language.id) { res ->
+            isAiBusy = false
+            res.onSuccess { meta ->
+                val detectedLang = CodeLanguage.fromId(meta.language)
+                language = detectedLang
+                if (targetField == "title" || title.isBlank()) title = meta.title
+                if (targetField == "description" || targetField == null || description.isBlank()) {
+                    if (meta.description.isNotBlank()) description = meta.description
+                }
+                if (targetField == "tags" || tags.isBlank()) {
+                    if (meta.tags.isNotBlank()) tags = meta.tags
+                }
+                if (targetField == "folder" || folderName.isBlank()) {
+                    if (meta.folderName.isNotBlank()) folderName = meta.folderName
+                }
+                val langNote = if (detectedLang != previousLang) " • ${detectedLang.displayName}" else ""
+                val msg = when (targetField) {
+                    "title" -> "Title filled$langNote via ${meta.providerUsed}"
+                    "description" -> "Description filled$langNote via ${meta.providerUsed}"
+                    "tags" -> "Tags filled$langNote via ${meta.providerUsed}"
+                    "folder" -> "Folder set$langNote via ${meta.providerUsed}"
+                    else -> "Metadata filled$langNote via ${meta.providerUsed}"
+                }
+                aiStatus = msg
+                if (targetField != null) {
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure { err ->
+                val msg = "AI error: ${err.message}"
+                aiStatus = msg
+                if (targetField != null) {
+                    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     val (lineCount, charCount) = remember(code) { SyntaxHighlighter.countLinesAndChars(code) }
     val highlighted = remember(code, language) { SyntaxHighlighter.highlight(code, language) }
 
@@ -195,6 +251,22 @@ fun CodeSnippetEditorSheet(
                     onValueChange = { title = it },
                     singleLine = true,
                     placeholder = { Text("Enter snippet title", color = style.textMutedColor.copy(alpha = 0.65f), fontSize = 13.sp) },
+                    trailingIcon = {
+                        if (showAiMetaButtons) {
+                            IconButton(
+                                onClick = { triggerAutoFillMeta("title") },
+                                enabled = !isAiBusy,
+                                modifier = Modifier.testTag("snippet_ai_title_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = "AI Fill Title",
+                                    tint = style.accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
                     colors = editorFieldColors(style.accentColor, style.textPrimaryColor, style.bgColor),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
@@ -475,23 +547,7 @@ fun CodeSnippetEditorSheet(
                                     label = "AUTO-FILL",
                                     busy = isAiBusy,
                                     accent = style.accentColor,
-                                    onClick = {
-                                        if (!isAiBusy && code.isNotBlank()) {
-                                            isAiBusy = true
-                                            aiStatus = "Analyzing snippet..."
-                                            onAiAutoFillMeta(code, language.id) { res ->
-                                                isAiBusy = false
-                                                res.onSuccess { meta ->
-                                                    if (title.isBlank()) title = meta.title
-                                                    description = meta.description
-                                                    language = CodeLanguage.fromId(meta.language)
-                                                    if (tags.isBlank()) tags = meta.tags
-                                                    if (folderName.isBlank()) folderName = meta.folderName
-                                                    aiStatus = "Metadata filled via ${meta.providerUsed}"
-                                                }.onFailure { aiStatus = "AI error: ${it.message}" }
-                                            }
-                                        }
-                                    }
+                                    onClick = { triggerAutoFillMeta(null) }
                                 )
                             }
                             if (onAiCleanAndFormat != null) {
@@ -589,6 +645,22 @@ fun CodeSnippetEditorSheet(
                     value = description,
                     onValueChange = { description = it },
                     placeholder = { Text("Enter snippet description (optional)", color = style.textMutedColor.copy(alpha = 0.65f), fontSize = 12.sp) },
+                    trailingIcon = {
+                        if (showAiMetaButtons) {
+                            IconButton(
+                                onClick = { triggerAutoFillMeta("description") },
+                                enabled = !isAiBusy,
+                                modifier = Modifier.testTag("snippet_ai_description_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = "AI Fill Description",
+                                    tint = style.accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
                     colors = editorFieldColors(style.accentColor, style.textPrimaryColor, style.bgColor),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -602,6 +674,22 @@ fun CodeSnippetEditorSheet(
                     onValueChange = { tags = it },
                     singleLine = true,
                     placeholder = { Text("react, hooks, api", color = style.textMutedColor.copy(alpha = 0.65f), fontSize = 12.sp) },
+                    trailingIcon = {
+                        if (showAiMetaButtons) {
+                            IconButton(
+                                onClick = { triggerAutoFillMeta("tags") },
+                                enabled = !isAiBusy,
+                                modifier = Modifier.testTag("snippet_ai_tags_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = "AI Fill Tags",
+                                    tint = style.accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
                     colors = editorFieldColors(style.accentColor, style.textPrimaryColor, style.bgColor),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -621,6 +709,22 @@ fun CodeSnippetEditorSheet(
                     onValueChange = { folderName = it },
                     singleLine = true,
                     placeholder = { Text("No folder selected (maps to GitHub folder)", color = style.textMutedColor.copy(alpha = 0.65f), fontSize = 12.sp) },
+                    trailingIcon = {
+                        if (showAiMetaButtons) {
+                            IconButton(
+                                onClick = { triggerAutoFillMeta("folder") },
+                                enabled = !isAiBusy,
+                                modifier = Modifier.testTag("snippet_ai_folder_button")
+                            ) {
+                                Icon(
+                                    Icons.Default.AutoAwesome,
+                                    contentDescription = "AI Suggest Folder",
+                                    tint = style.accentColor,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    },
                     colors = editorFieldColors(style.accentColor, style.textPrimaryColor, style.bgColor),
                     shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()

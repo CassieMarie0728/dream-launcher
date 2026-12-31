@@ -4,6 +4,7 @@ import android.util.Base64
 import com.example.BuildConfig
 import com.example.core.data.local.CodeSnippetEntity
 import com.example.core.data.local.PromptEntryEntity
+import com.example.core.data.local.ShelfItemEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -189,6 +190,67 @@ object GitHubVaultPaths {
             put("prompts", arr)
         }.toString(2)
     }
+
+    fun buildShelfItemPath(item: ShelfItemEntity): String {
+        val title = sanitizeSegment(item.title, "item")
+        val shortId = sanitizeSegment(item.shelfId.take(8), "id")
+        return "shelf/$title-$shortId.json"
+    }
+
+    fun serializeShelfItemFile(item: ShelfItemEntity): String {
+        return JSONObject().apply {
+            put("version", 1)
+            put("shelfId", item.shelfId)
+            put("title", item.title)
+            put("content", item.content)
+            if (!item.url.isNullOrBlank()) put("url", item.url)
+            put("isPinned", item.isPinned)
+            put("isArchived", item.isArchived)
+            put("createdAt", item.createdAt)
+        }.toString(2)
+    }
+
+    fun parseShelfItemFile(rawJson: String): ShelfItemEntity? {
+        return runCatching {
+            val obj = JSONObject(rawJson)
+            val id = obj.optString("shelfId").trim().ifBlank { return null }
+            val title = obj.optString("title").trim().ifBlank { "Saved Item" }
+            val rawUrl = obj.optString("url").trim().takeIf { it.isNotEmpty() && it != "null" }
+            ShelfItemEntity(
+                shelfId = id,
+                title = title,
+                content = obj.optString("content", ""),
+                url = rawUrl,
+                isPinned = obj.optBoolean("isPinned", false),
+                isArchived = obj.optBoolean("isArchived", false),
+                createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+            )
+        }.getOrNull()
+    }
+
+    fun serializeShelfIndex(items: List<ShelfItemEntity>): String {
+        val arr = JSONArray()
+        items.sortedWith(compareByDescending<ShelfItemEntity> { it.isPinned }.thenByDescending { it.createdAt })
+            .forEach { item ->
+                arr.put(
+                    JSONObject().apply {
+                        put("shelfId", item.shelfId)
+                        put("title", item.title)
+                        if (!item.url.isNullOrBlank()) put("url", item.url)
+                        put("isPinned", item.isPinned)
+                        put("isArchived", item.isArchived)
+                        put("createdAt", item.createdAt)
+                        put("path", buildShelfItemPath(item))
+                    }
+                )
+            }
+        return JSONObject().apply {
+            put("version", 1)
+            put("type", "blackout_home_shelf")
+            put("updatedAt", System.currentTimeMillis())
+            put("items", arr)
+        }.toString(2)
+    }
 }
 
 class GitHubVaultSync(
@@ -202,6 +264,7 @@ class GitHubVaultSync(
         private const val API_BASE = "https://api.github.com"
         private const val SNIPPET_INDEX_PATH = "snippets-index.json"
         private const val PROMPT_INDEX_PATH = "prompts-index.json"
+        private const val SHELF_INDEX_PATH = "shelf-index.json"
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 
         private val BUILD_CONFIG_TOKEN_CANDIDATES = listOf(
@@ -555,6 +618,99 @@ class GitHubVaultSync(
                         val path = meta.optString("path").takeIf { it.isNotBlank() } ?: continue
                         val fileInfo = getFileInfo(owner, repo, path, config.branch, token) ?: continue
                         GitHubVaultPaths.parsePromptFile(fileInfo.second, path, fileInfo.first)?.let { add(it) }
+                    }
+                }
+            }
+        }
+
+    suspend fun pushShelfItem(
+        config: VaultRepoConfig,
+        item: ShelfItemEntity,
+        allItems: List<ShelfItemEntity>? = null
+    ): Result<GitHubPushResult> = withContext(Dispatchers.IO) {
+        runCatching {
+            val (owner, repo) = requireValidRepo(config)
+            val token = requireToken(config)
+            val path = GitHubVaultPaths.buildShelfItemPath(item)
+            val result = putFile(
+                owner = owner,
+                repo = repo,
+                path = path,
+                branch = config.branch,
+                content = GitHubVaultPaths.serializeShelfItemFile(item),
+                commitMessage = "Save shelf item: ${item.title}",
+                knownSha = null,
+                token = token
+            )
+            if (allItems != null) {
+                putFile(
+                    owner = owner,
+                    repo = repo,
+                    path = SHELF_INDEX_PATH,
+                    branch = config.branch,
+                    content = GitHubVaultPaths.serializeShelfIndex(allItems),
+                    commitMessage = "Update shelf index",
+                    knownSha = null,
+                    token = token
+                )
+            }
+            result
+        }
+    }
+
+    suspend fun deleteShelfItemRemote(
+        config: VaultRepoConfig,
+        shelfId: String,
+        remainingItems: List<ShelfItemEntity>
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!config.isConnected) return@withContext Result.success(Unit)
+        runCatching {
+            val (owner, repo) = requireValidRepo(config)
+            val token = requireToken(config)
+            val indexInfo = getFileInfo(owner, repo, SHELF_INDEX_PATH, config.branch, token)
+            val targetPath = indexInfo?.second?.let { raw ->
+                runCatching {
+                    val arr = JSONObject(raw).optJSONArray("items") ?: return@runCatching null
+                    (0 until arr.length())
+                        .asSequence()
+                        .mapNotNull { arr.optJSONObject(it) }
+                        .firstOrNull { it.optString("shelfId") == shelfId }
+                        ?.optString("path")
+                        ?.takeIf { it.isNotBlank() }
+                }.getOrNull()
+            }
+            if (targetPath != null) {
+                deleteRemoteFile(config, targetPath, null, "Delete shelf item")
+            }
+            putFile(
+                owner = owner,
+                repo = repo,
+                path = SHELF_INDEX_PATH,
+                branch = config.branch,
+                content = GitHubVaultPaths.serializeShelfIndex(remainingItems),
+                commitMessage = "Update shelf index",
+                knownSha = indexInfo?.first,
+                token = token
+            )
+            Unit
+        }
+    }
+
+    suspend fun pullShelfItems(config: VaultRepoConfig): Result<List<ShelfItemEntity>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val (owner, repo) = requireValidRepo(config)
+                val token = requireToken(config)
+                val indexInfo = getFileInfo(owner, repo, SHELF_INDEX_PATH, config.branch, token)
+                    ?: return@runCatching emptyList()
+                val root = JSONObject(indexInfo.second)
+                val arr = root.optJSONArray("items") ?: return@runCatching emptyList()
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        val meta = arr.optJSONObject(i) ?: continue
+                        val path = meta.optString("path").takeIf { it.isNotBlank() } ?: continue
+                        val fileInfo = getFileInfo(owner, repo, path, config.branch, token) ?: continue
+                        GitHubVaultPaths.parseShelfItemFile(fileInfo.second)?.let { add(it) }
                     }
                 }
             }

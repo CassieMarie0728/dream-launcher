@@ -7,6 +7,8 @@ import android.widget.Toast
 import com.example.LauncherApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class ShareToShelfActivity : Activity() {
@@ -28,13 +30,21 @@ class ShareToShelfActivity : Activity() {
 
                 val app = application as? LauncherApp
                 if (app != null) {
-                    CoroutineScope(Dispatchers.IO).launch {
-                        app.container.appsSyncRepository.addShelfItem(
+                    val repo = app.container.appsSyncRepository
+                    val settings = app.container.settingsDataStore
+                    val gitHubSync = app.container.gitHubVaultSync
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                        val saved = repo.addShelfItem(
                             title = title,
                             content = sharedText,
                             url = foundUrl,
                             pinned = false
                         )
+                        val shelfCfg = runCatching { settings.shelfRepoConfigFlow.first() }.getOrNull()
+                        if (shelfCfg != null && shelfCfg.isConnected && shelfCfg.autoSync) {
+                            val allItems = runCatching { repo.getAllShelfItems() }.getOrNull()
+                            runCatching { gitHubSync.pushShelfItem(shelfCfg, saved, allItems) }
+                        }
                     }
                     Toast.makeText(this, "Saved to Blackout Shelf", Toast.LENGTH_SHORT).show()
                 }
