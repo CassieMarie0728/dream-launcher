@@ -112,13 +112,13 @@ class IconCache(
 
     private fun cacheKeyFor(app: AppEntry): String {
         val sig = _styleSignature.value
-        val customPart = when {
-            !app.customIconUri.isNullOrBlank() -> "uri:${app.customIconUri}"
-            !app.customPackIconSpec.isNullOrBlank() -> "pack:${app.customPackIconSpec}"
-            else -> ""
+        val customParts = buildList {
+            if (!app.customIconUri.isNullOrBlank()) add("uri:${app.customIconUri}")
+            if (!app.customPackIconSpec.isNullOrBlank()) add("pack:${app.customPackIconSpec}")
+            if (!app.customIconShape.isNullOrBlank()) add("shape:${app.customIconShape}")
         }
-        return if (customPart.isNotEmpty()) {
-            "${app.componentKey}::$customPart::$sig"
+        return if (customParts.isNotEmpty()) {
+            "${app.componentKey}::${customParts.joinToString("::")}::$sig"
         } else {
             "${app.componentKey}::$sig"
         }
@@ -289,6 +289,28 @@ class IconCache(
         }
 
         // 2. Resolve base icon (custom user photo -> per-app icon pack pick -> external icon pack -> system icon -> tactical fallback)
+        val baseBitmap = resolveUnmaskedBaseBitmap(app, currentPack)
+
+        // 3. Apply tactical icon treatment and per-app (or global) shape mask
+        val resolvedShape = app.customIconShape
+            ?.takeIf { it.isNotBlank() }
+            ?.let { IconShapeMask.fromName(it) }
+            ?: currentShape
+        var styled = applyIconTreatment(baseBitmap, currentTreatment)
+        styled = applyShapeMask(styled, resolvedShape)
+
+        memoryCache.put(key, styled)
+        saveToDisk(diskFile, styled)
+
+        styled
+    }
+
+    suspend fun loadUnmaskedBaseIcon(app: AppEntry): Bitmap = withContext(Dispatchers.IO) {
+        val base = resolveUnmaskedBaseBitmap(app, activeIconPackPackage)
+        applyIconTreatment(base, activeTreatment)
+    }
+
+    private suspend fun resolveUnmaskedBaseBitmap(app: AppEntry, currentPack: String?): Bitmap {
         var baseBitmap: Bitmap? = null
         if (!app.customIconUri.isNullOrBlank()) {
             val customFile = File(app.customIconUri)
@@ -312,15 +334,7 @@ class IconCache(
                     ?: createTacticalFallbackIcon(app.customLabel ?: app.label, app.componentKey)
             }
         }
-
-        // 3. Apply tactical icon treatment and shape mask
-        var styled = applyIconTreatment(baseBitmap, currentTreatment)
-        styled = applyShapeMask(styled, currentShape)
-
-        memoryCache.put(key, styled)
-        saveToDisk(diskFile, styled)
-
-        styled
+        return baseBitmap
     }
 
     private fun resolvePackOrSystemIcon(app: AppEntry, packPackage: String?): Bitmap? {
@@ -490,43 +504,121 @@ class IconCache(
         val h = targetSizePx.toFloat()
         val path = Path()
 
+        val inset = 4f
+        val left = inset
+        val top = inset
+        val right = w - inset
+        val bottom = h - inset
+        val cx = w / 2f
+        val cy = h / 2f
+        val s = right - left
+
         when (mask) {
             IconShapeMask.CIRCLE -> {
-                path.addCircle(w / 2f, h / 2f, (w / 2f) - 2f, Path.Direction.CW)
+                path.addCircle(cx, cy, s / 2f, Path.Direction.CW)
             }
-            IconShapeMask.SQUIRCLE -> {
-                path.addRoundRect(RectF(2f, 2f, w - 2f, h - 2f), w * 0.24f, h * 0.24f, Path.Direction.CW)
-            }
-            IconShapeMask.CUT_CORNER -> {
-                val cut = w * 0.22f
-                path.moveTo(cut, 2f)
-                path.lineTo(w - cut, 2f)
-                path.lineTo(w - 2f, cut)
-                path.lineTo(w - 2f, h - cut)
-                path.lineTo(w - cut, h - 2f)
-                path.lineTo(cut, h - 2f)
-                path.lineTo(2f, h - cut)
-                path.lineTo(2f, cut)
+            IconShapeMask.FLOWER -> {
+                // 4-lobe soft clover/flower matching classic Android icon shapes
+                val rx = s * 0.30f
+                path.moveTo(cx, top)
+                path.cubicTo(cx + rx * 0.72f, top, right - s * 0.14f, top + s * 0.08f, right - s * 0.14f, cy - rx * 0.62f)
+                path.cubicTo(right, cy - rx * 0.35f, right, cy + rx * 0.35f, right - s * 0.14f, cy + rx * 0.62f)
+                path.cubicTo(right - s * 0.14f, bottom - s * 0.08f, cx + rx * 0.72f, bottom, cx, bottom)
+                path.cubicTo(cx - rx * 0.72f, bottom, left + s * 0.14f, bottom - s * 0.08f, left + s * 0.14f, cy + rx * 0.62f)
+                path.cubicTo(left, cy + rx * 0.35f, left, cy - rx * 0.35f, left + s * 0.14f, cy - rx * 0.62f)
+                path.cubicTo(left + s * 0.14f, top + s * 0.08f, cx - rx * 0.72f, top, cx, top)
                 path.close()
             }
             IconShapeMask.HEX -> {
-                path.moveTo(w * 0.5f, 2f)
-                path.lineTo(w - 4f, h * 0.25f)
-                path.lineTo(w - 4f, h * 0.75f)
-                path.lineTo(w * 0.5f, h - 2f)
-                path.lineTo(4f, h * 0.75f)
-                path.lineTo(4f, h * 0.25f)
+                path.moveTo(cx, top)
+                path.lineTo(right, top + s * 0.25f)
+                path.lineTo(right, bottom - s * 0.25f)
+                path.lineTo(cx, bottom)
+                path.lineTo(left, bottom - s * 0.25f)
+                path.lineTo(left, top + s * 0.25f)
+                path.close()
+            }
+            IconShapeMask.PEBBLE -> {
+                // Organic smooth rounded pebble (slightly wider right-top, softer bottom-left)
+                path.moveTo(cx, top)
+                path.cubicTo(right - s * 0.04f, top, right, top + s * 0.14f, right, cy)
+                path.cubicTo(right, bottom - s * 0.08f, right - s * 0.16f, bottom, cx, bottom)
+                path.cubicTo(left + s * 0.10f, bottom, left, bottom - s * 0.18f, left, cy + s * 0.02f)
+                path.cubicTo(left, top + s * 0.12f, left + s * 0.14f, top, cx, top)
+                path.close()
+            }
+            IconShapeMask.SQUARE -> {
+                path.addRoundRect(RectF(left, top, right, bottom), s * 0.06f, s * 0.06f, Path.Direction.CW)
+            }
+            IconShapeMask.SQUARE_TAPERED -> {
+                // Scalloped / tapered edge square
+                val wav = s * 0.045f
+                val corner = s * 0.16f
+                path.moveTo(left + corner, top)
+                path.quadTo(cx - s * 0.18f, top + wav, cx, top)
+                path.quadTo(cx + s * 0.18f, top + wav, right - corner, top)
+                path.quadTo(right, top, right, top + corner)
+                path.quadTo(right - wav, cy - s * 0.18f, right, cy)
+                path.quadTo(right - wav, cy + s * 0.18f, right, bottom - corner)
+                path.quadTo(right, bottom, right - corner, bottom)
+                path.quadTo(cx + s * 0.18f, bottom - wav, cx, bottom)
+                path.quadTo(cx - s * 0.18f, bottom - wav, left + corner, bottom)
+                path.quadTo(left, bottom, left, bottom - corner)
+                path.quadTo(left + wav, cy + s * 0.18f, left, cy)
+                path.quadTo(left + wav, cy - s * 0.18f, left, top + corner)
+                path.quadTo(left, top, left + corner, top)
+                path.close()
+            }
+            IconShapeMask.SQUIRCLE -> {
+                path.addRoundRect(RectF(left, top, right, bottom), s * 0.28f, s * 0.28f, Path.Direction.CW)
+            }
+            IconShapeMask.TEARDROP -> {
+                // Classic Pixel teardrop: 3 rounded corners + sharp bottom-right corner
+                val r = s * 0.50f
+                val sr = s * 0.12f
+                path.addRoundRect(
+                    RectF(left, top, right, bottom),
+                    floatArrayOf(r, r, r, r, sr, sr, r, r),
+                    Path.Direction.CW
+                )
+            }
+            IconShapeMask.TOUCHWIZ -> {
+                // Smooth Samsung-style super-ellipse squircle
+                path.moveTo(cx, top)
+                path.cubicTo(right - s * 0.08f, top, right, top + s * 0.08f, right, cy)
+                path.cubicTo(right, bottom - s * 0.08f, right - s * 0.08f, bottom, cx, bottom)
+                path.cubicTo(left + s * 0.08f, bottom, left, bottom - s * 0.08f, left, cy)
+                path.cubicTo(left, top + s * 0.08f, left + s * 0.08f, top, cx, top)
+                path.close()
+            }
+            IconShapeMask.VESSEL,
+            IconShapeMask.CUT_CORNER -> {
+                val cut = s * 0.22f
+                path.moveTo(left + cut, top)
+                path.lineTo(right - cut, top)
+                path.lineTo(right, top + cut)
+                path.lineTo(right, bottom - cut)
+                path.lineTo(right - cut, bottom)
+                path.lineTo(left + cut, bottom)
+                path.lineTo(left, bottom - cut)
+                path.lineTo(left, top + cut)
                 path.close()
             }
             IconShapeMask.DEFAULT -> return source
         }
 
-        canvas.save()
-        canvas.clipPath(path)
+        val maskPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            style = Paint.Style.FILL
+        }
+        canvas.drawPath(path, maskPaint)
+
         val scaled = if (source.width == targetSizePx && source.height == targetSizePx) source
         else Bitmap.createScaledBitmap(source, targetSizePx, targetSizePx, true)
-        canvas.drawBitmap(scaled, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG))
-        canvas.restore()
+        val srcInPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.SRC_IN)
+        }
+        canvas.drawBitmap(scaled, 0f, 0f, srcInPaint)
         return out
     }
 

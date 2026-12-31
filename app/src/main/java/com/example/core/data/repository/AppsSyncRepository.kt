@@ -112,7 +112,8 @@ class AppsSyncRepository(
                                 customTags = existing?.customTags,
                                 customBadgeColorHex = existing?.customBadgeColorHex,
                                 isLocked = existing?.isLocked ?: false,
-                                preferFreeform = existing?.preferFreeform ?: false
+                                preferFreeform = existing?.preferFreeform ?: false,
+                                customIconShape = existing?.customIconShape
                             )
                         )
                     }
@@ -157,7 +158,8 @@ class AppsSyncRepository(
                         customTags = existing?.customTags,
                         customBadgeColorHex = existing?.customBadgeColorHex,
                         isLocked = existing?.isLocked ?: false,
-                        preferFreeform = existing?.preferFreeform ?: false
+                        preferFreeform = existing?.preferFreeform ?: false,
+                        customIconShape = existing?.customIconShape
                     )
                 )
             }
@@ -236,7 +238,8 @@ class AppsSyncRepository(
                 customTags = existing?.customTags,
                 customBadgeColorHex = existing?.customBadgeColorHex,
                 isLocked = existing?.isLocked ?: false,
-                preferFreeform = existing?.preferFreeform ?: false
+                preferFreeform = existing?.preferFreeform ?: false,
+                customIconShape = existing?.customIconShape
             )
         }
 
@@ -648,6 +651,22 @@ class AppsSyncRepository(
         }
     }
 
+    suspend fun updateAppIconCustomization(
+        componentKey: String,
+        customLabel: String?,
+        customIconUri: String?,
+        customPackIconSpec: String?,
+        customIconShape: String?
+    ) = withContext(Dispatchers.IO) {
+        appDao.updateAppIconCustomization(
+            key = componentKey,
+            customLabel = customLabel?.trim()?.takeIf { it.isNotEmpty() },
+            customIconUri = customIconUri?.takeIf { it.isNotBlank() },
+            customPackIconSpec = customPackIconSpec?.takeIf { it.isNotBlank() },
+            customIconShape = customIconShape?.takeIf { it.isNotBlank() }
+        )
+    }
+
     suspend fun setAppLocked(componentKey: String, locked: Boolean) = withContext(Dispatchers.IO) {
         appDao.setAppLocked(componentKey, locked)
     }
@@ -820,7 +839,8 @@ class AppsSyncRepository(
                         customBadgeColorHex = record.customBadgeColorHex,
                         isLocked = record.isLocked,
                         preferFreeform = record.preferFreeform,
-                        lastLaunchedAt = maxOf(existing.lastLaunchedAt, record.lastLaunchedAt)
+                        lastLaunchedAt = maxOf(existing.lastLaunchedAt, record.lastLaunchedAt),
+                        customIconShape = record.customIconShape
                     )
                 )
             } else if (!record.webUrl.isNullOrBlank() || record.isPwaOrShortcut) {

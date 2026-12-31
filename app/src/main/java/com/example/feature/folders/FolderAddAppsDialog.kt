@@ -497,11 +497,11 @@ private fun AddAppPickerRow(
     } else {
         ""
     }
-    var iconBitmap by remember(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
+    var iconBitmap by remember(app.componentKey, app.customIconUri, app.customPackIconSpec, app.customIconShape, styleSig) {
         mutableStateOf(iconCache?.getFromMemory(app))
     }
 
-    LaunchedEffect(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
+    LaunchedEffect(app.componentKey, app.customIconUri, app.customPackIconSpec, app.customIconShape, styleSig) {
         val loaded = withContext(Dispatchers.IO) { iconCache?.getOrLoadIcon(app) }
         iconBitmap = loaded
     }

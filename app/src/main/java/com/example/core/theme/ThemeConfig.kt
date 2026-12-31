@@ -45,13 +45,34 @@ enum class IconStyleTreatment(val label: String, val subtitle: String) {
 }
 
 enum class IconShapeMask(val label: String) {
-    DEFAULT("Original"),
+    DEFAULT("Default"),
     CIRCLE("Circle"),
+    FLOWER("Flower"),
+    HEX("Hexagon"),
+    PEBBLE("Pebble"),
+    SQUARE("Square"),
+    SQUARE_TAPERED("Square (tapered)"),
     SQUIRCLE("Squircle"),
-    CUT_CORNER("Cut Corner"),
-    HEX("Hexagon");
+    TEARDROP("Teardrop"),
+    TOUCHWIZ("TouchWiz"),
+    VESSEL("Vessel"),
+    CUT_CORNER("Cut Corner");
 
     companion object {
+        val suggestionOrder: List<IconShapeMask> = listOf(
+            DEFAULT,
+            CIRCLE,
+            FLOWER,
+            HEX,
+            PEBBLE,
+            SQUARE,
+            SQUARE_TAPERED,
+            SQUIRCLE,
+            TEARDROP,
+            TOUCHWIZ,
+            VESSEL
+        )
+
         fun fromName(name: String?): IconShapeMask = entries.find { it.name == name } ?: DEFAULT
     }
 }

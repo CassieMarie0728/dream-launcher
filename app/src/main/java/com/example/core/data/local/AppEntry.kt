@@ -31,5 +31,6 @@ data class AppEntry(
     val customTags: String? = null, // comma-separated tags
     val customBadgeColorHex: String? = null,
     val isLocked: Boolean = false,
-    val preferFreeform: Boolean = false
+    val preferFreeform: Boolean = false,
+    val customIconShape: String? = null
 )

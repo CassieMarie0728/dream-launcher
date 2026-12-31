@@ -33,7 +33,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -44,6 +46,8 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DriveFileMove
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
@@ -56,6 +60,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -103,6 +108,8 @@ import com.example.core.theme.WallpaperMode
 import com.example.core.theme.decodePageMoods
 import com.example.core.window.GestureSystemHelper
 import com.example.feature.apps.AppInspectorSheet
+import com.example.feature.apps.AppUsageQuickDialog
+import com.example.feature.apps.EditAppIconSheet
 import com.example.feature.apps.SwipeUpActionPickerDialog
 import com.example.core.search.DustCollectorHelper
 import com.example.feature.drawer.AppDrawerScreen
@@ -229,6 +236,8 @@ fun MainScreen(viewModel: MainViewModel) {
     var activeFolderOverlay by remember { mutableStateOf<FolderEntity?>(null) }
     var activeFolderInspector by remember { mutableStateOf<FolderEntity?>(null) }
     var activeAppInspector by remember { mutableStateOf<AppEntry?>(null) }
+    var activeEditAppIcon by remember { mutableStateOf<AppEntry?>(null) }
+    var activeAppUsageDialog by remember { mutableStateOf<AppEntry?>(null) }
     var isQuickMenuOpen by remember { mutableStateOf(false) }
     var isPageManagerOpen by remember { mutableStateOf(false) }
     var isProfilesSheetOpen by remember { mutableStateOf(false) }
@@ -297,6 +306,8 @@ fun MainScreen(viewModel: MainViewModel) {
             activeFolderOverlay = null
             activeFolderInspector = null
             activeAppInspector = null
+            activeEditAppIcon = null
+            activeAppUsageDialog = null
             isQuickMenuOpen = false
             isPageManagerOpen = false
             isProfilesSheetOpen = false
@@ -895,7 +906,8 @@ fun MainScreen(viewModel: MainViewModel) {
             val isAnyHomeOverlayOpen = isDrawerOpen || isShelfOpen || isSettingsOpen || isBlitzOpen ||
                 isDustRadarOpen || isHiddenVaultOpen || isQuickMenuOpen || isPageManagerOpen ||
                 isProfilesSheetOpen || isWidgetPickerOpen || activeFolderOverlay != null ||
-                activeFolderInspector != null || activeAppInspector != null || contextualAppAction != null ||
+                activeFolderInspector != null || activeAppInspector != null || activeEditAppIcon != null ||
+                activeAppUsageDialog != null || contextualAppAction != null ||
                 contextualFolderAction != null || showWebLinkCreator || showVaultPinPrompt || isRearrangeMode ||
                 showSnippetEditor || showPromptEditor || showCodeRepoDialog || showPromptRepoDialog || showShelfRepoDialog
 
@@ -1303,6 +1315,45 @@ fun MainScreen(viewModel: MainViewModel) {
                 )
             }
 
+            if (activeEditAppIcon != null) {
+                val target = appsMap[activeEditAppIcon!!.componentKey] ?: activeEditAppIcon!!
+                EditAppIconSheet(
+                    app = target,
+                    installedIconPacks = installedIconPacks,
+                    onSave = { customLabel, customIconUri, customPackIconSpec, customIconShape ->
+                        viewModel.updateAppIconCustomization(
+                            componentKey = target.componentKey,
+                            customLabel = customLabel,
+                            customIconUri = customIconUri,
+                            customPackIconSpec = customPackIconSpec,
+                            customIconShape = customIconShape
+                        )
+                    },
+                    onOpenAppInfo = { viewModel.openAppDetails(target) },
+                    onOpenFullInspector = {
+                        activeEditAppIcon = null
+                        activeAppInspector = target
+                    },
+                    onDismiss = { activeEditAppIcon = null }
+                )
+            }
+
+            if (activeAppUsageDialog != null) {
+                val target = appsMap[activeAppUsageDialog!!.componentKey] ?: activeAppUsageDialog!!
+                AppUsageQuickDialog(
+                    app = target,
+                    onOpenAppInfo = {
+                        viewModel.openAppDetails(target)
+                        activeAppUsageDialog = null
+                    },
+                    onOpenEditIcon = {
+                        activeAppUsageDialog = null
+                        activeEditAppIcon = target
+                    },
+                    onDismiss = { activeAppUsageDialog = null }
+                )
+            }
+
             if (showWebLinkCreator) {
                 WebLinkCreatorDialog(
                     folders = folders,
@@ -1683,7 +1734,11 @@ fun MainScreen(viewModel: MainViewModel) {
                             .clickable(enabled = false) {}
                             .navigationBarsPadding()
                     ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .padding(20.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
                             Text(
                                 text = (app.customLabel ?: app.label).uppercase(),
                                 color = activeTextPrimary,
@@ -1694,13 +1749,46 @@ fun MainScreen(viewModel: MainViewModel) {
                                 text = "${app.webUrl ?: app.packageName} • ${if (app.isEvictedFromMainDrawer) "Sorted in folder" else "Unsorted"}",
                                 color = activeTextMuted,
                                 fontSize = 11.sp,
-                                modifier = Modifier.padding(top = 2.dp, bottom = 14.dp)
+                                modifier = Modifier.padding(top = 2.dp, bottom = 12.dp)
                             )
+
+                            // Quick Action-Launcher-style top actions: App usage, App info, Edit
+                            ContextRow(
+                                icon = Icons.Default.HourglassBottom,
+                                tint = activeTextPrimary,
+                                title = if (app.usageCount > 0) "App usage (${app.usageCount} launches)" else "App usage"
+                            ) {
+                                activeAppUsageDialog = app
+                                contextualAppAction = null
+                            }
+                            HorizontalDivider(color = GunmetalGray.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 2.dp))
+
+                            if (app.webUrl == null) {
+                                ContextRow(
+                                    icon = Icons.Default.Info,
+                                    tint = activeTextPrimary,
+                                    title = "App info"
+                                ) {
+                                    viewModel.openAppDetails(app)
+                                    contextualAppAction = null
+                                }
+                                HorizontalDivider(color = GunmetalGray.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 2.dp))
+                            }
+
+                            ContextRow(
+                                icon = Icons.Default.Edit,
+                                tint = activeAccent,
+                                title = "Edit"
+                            ) {
+                                activeEditAppIcon = app
+                                contextualAppAction = null
+                            }
+                            HorizontalDivider(color = activeAccent.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 6.dp))
 
                             ContextRow(
                                 icon = Icons.Default.Tune,
                                 tint = activeAccent,
-                                title = "Edit Name, Notes, Pack Icon & Tags"
+                                title = "Notes, Tags, AI Explain & Lock"
                             ) {
                                 activeAppInspector = app
                                 contextualAppAction = null
@@ -1886,17 +1974,6 @@ fun MainScreen(viewModel: MainViewModel) {
                                     title = "Delete Shortcut Completely"
                                 ) {
                                     viewModel.deletePinnedShortcut(app)
-                                    contextualAppAction = null
-                                }
-                            }
-
-                            if (app.webUrl == null) {
-                                ContextRow(
-                                    icon = Icons.Default.Info,
-                                    tint = activeTextMuted,
-                                    title = "App System Info"
-                                ) {
-                                    viewModel.openAppDetails(app)
                                     contextualAppAction = null
                                 }
                             }

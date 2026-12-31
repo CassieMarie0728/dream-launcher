@@ -472,11 +472,11 @@ private fun AppPreviewBitmap(
         iconCache.styleSignature.collectAsState().value
     } else ""
 
-    var bitmap by remember(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
+    var bitmap by remember(app.componentKey, app.customIconUri, app.customPackIconSpec, app.customIconShape, styleSig) {
         mutableStateOf(iconCache?.getFromMemory(app))
     }
 
-    LaunchedEffect(app.componentKey, app.customIconUri, app.customPackIconSpec, styleSig) {
+    LaunchedEffect(app.componentKey, app.customIconUri, app.customPackIconSpec, app.customIconShape, styleSig) {
         val loaded = iconCache?.getOrLoadIcon(app)
         if (loaded != null) bitmap = loaded
     }

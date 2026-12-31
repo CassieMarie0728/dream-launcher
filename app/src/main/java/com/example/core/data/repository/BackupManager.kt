@@ -196,7 +196,8 @@ object BackupManager {
                 it.pinnedToDock ||
                 it.isHidden ||
                 it.isLocked ||
-                it.preferFreeform
+                it.preferFreeform ||
+                !it.customIconShape.isNullOrBlank()
         }.forEach { a ->
             appsArr.put(JSONObject().apply {
                 put("componentKey", a.componentKey)
@@ -223,6 +224,7 @@ object BackupManager {
                 put("isLocked", a.isLocked)
                 put("preferFreeform", a.preferFreeform)
                 put("lastLaunchedAt", a.lastLaunchedAt)
+                put("customIconShape", a.customIconShape ?: JSONObject.NULL)
             })
         }
         root.put("appRecords", appsArr)
@@ -495,7 +497,8 @@ object BackupManager {
                     customBadgeColorHex = a.optString("customBadgeColorHex").takeIf { it.isNotBlank() && it != "null" },
                     isLocked = a.optBoolean("isLocked", false),
                     preferFreeform = a.optBoolean("preferFreeform", false),
-                    lastLaunchedAt = a.optLong("lastLaunchedAt", 0L)
+                    lastLaunchedAt = a.optLong("lastLaunchedAt", 0L),
+                    customIconShape = a.optString("customIconShape").takeIf { it.isNotBlank() && it != "null" }
                 )
             )
         }

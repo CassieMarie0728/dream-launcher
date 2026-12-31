@@ -3,6 +3,7 @@ package com.example.feature.settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
@@ -545,27 +547,29 @@ internal fun SettingsIconsAndWallpaperSection(
             Text("ICON SHAPE MASK", color = AftermathAsh, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(6.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 IconShapeMask.entries.forEach { shapeMask ->
                     val isSelected = grid.iconShapeMask == shapeMask.name
                     Box(
                         modifier = Modifier
-                            .weight(1f)
                             .minimumInteractiveComponentSize()
                             .clip(CutCornerShape(6.dp))
                             .background(if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.3f) else Color(0xFF0F1113))
                             .border(1.dp, if (isSelected) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.5f), CutCornerShape(6.dp))
                             .clickable { onUpdateGrid(grid.copy(iconShapeMask = shapeMask.name)) }
-                            .padding(vertical = 10.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = shapeMask.label.split(" ").first(),
+                            text = shapeMask.label,
                             color = if (isSelected) GhostSkinWhite else AftermathAsh,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }

@@ -660,6 +660,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun updateAppIconCustomization(
+        componentKey: String,
+        customLabel: String?,
+        customIconUri: String?,
+        customPackIconSpec: String?,
+        customIconShape: String?
+    ) {
+        viewModelScope.launch {
+            repo.updateAppIconCustomization(
+                componentKey = componentKey,
+                customLabel = customLabel,
+                customIconUri = customIconUri,
+                customPackIconSpec = customPackIconSpec,
+                customIconShape = customIconShape
+            )
+            container.iconCache.invalidateApp(componentKey)
+        }
+    }
+
     fun setAppLocked(componentKey: String, locked: Boolean) {
         viewModelScope.launch {
             repo.setAppLocked(componentKey, locked)

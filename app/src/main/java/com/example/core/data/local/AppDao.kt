@@ -75,6 +75,15 @@ interface AppDao {
     @Query("UPDATE apps SET preferFreeform = :preferFreeform WHERE componentKey = :key")
     suspend fun setAppPreferFreeform(key: String, preferFreeform: Boolean)
 
+    @Query("UPDATE apps SET customLabel = :customLabel, customIconUri = :customIconUri, customPackIconSpec = :customPackIconSpec, customIconShape = :customIconShape WHERE componentKey = :key")
+    suspend fun updateAppIconCustomization(
+        key: String,
+        customLabel: String?,
+        customIconUri: String?,
+        customPackIconSpec: String?,
+        customIconShape: String?
+    )
+
     @Query("SELECT COUNT(*) FROM apps WHERE isHidden = 0")
     fun observeTotalAppsCount(): Flow<Int>
 

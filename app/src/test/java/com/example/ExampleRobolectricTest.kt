@@ -2473,5 +2473,85 @@ class ExampleRobolectricTest {
     assertEquals(remote, loaded.first { it.name == "remote" })
     assertEquals(local, loaded.first { it.name == "local" })
   }
+
+  @Test
+  fun `verify per app icon shapes dao update and backup round trip`() = kotlinx.coroutines.runBlocking {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val iconCache = IconCache(context)
+
+    // 1. Suggestion order exposes all 11 shapes
+    assertEquals(
+      listOf(
+        "Default",
+        "Circle",
+        "Flower",
+        "Hexagon",
+        "Pebble",
+        "Square",
+        "Square (tapered)",
+        "Squircle",
+        "Teardrop",
+        "TouchWiz",
+        "Vessel"
+      ),
+      IconShapeMask.suggestionOrder.map { it.label }
+    )
+
+    // 2. applyShapeMask succeeds for every shape mask (Robolectric legacy ShadowCanvas ignores xfermode alpha)
+    val source = android.graphics.Bitmap.createBitmap(168, 168, android.graphics.Bitmap.Config.ARGB_8888)
+    source.eraseColor(android.graphics.Color.RED)
+    assertTrue(source === iconCache.applyShapeMask(source, IconShapeMask.DEFAULT))
+    IconShapeMask.entries.forEach { mask ->
+      val masked = iconCache.applyShapeMask(source, mask)
+      assertEquals(168, masked.width)
+      assertEquals(168, masked.height)
+      if (mask != IconShapeMask.DEFAULT) {
+        assertTrue(source !== masked)
+      }
+    }
+
+    // 3. AppDao.updateAppIconCustomization persists custom label/uri/pack/shape
+    val db = Room.inMemoryDatabaseBuilder(context, LauncherDatabase::class.java)
+      .allowMainThreadQueries()
+      .build()
+    try {
+      val entry = AppEntry(
+        componentKey = "com.test.app/com.test.Main/0",
+        packageName = "com.test.app",
+        activityName = "com.test.Main",
+        label = "Test App",
+        labelLower = "test app"
+      )
+      db.appDao().upsert(entry)
+      db.appDao().updateAppIconCustomization(
+        key = entry.componentKey,
+        customLabel = "VOID Docs",
+        customIconUri = null,
+        customPackIconSpec = "com.pack::docs",
+        customIconShape = IconShapeMask.TEARDROP.name
+      )
+      val updated = db.appDao().getByKey(entry.componentKey)!!
+      assertEquals("VOID Docs", updated.customLabel)
+      assertEquals("com.pack::docs", updated.customPackIconSpec)
+      assertEquals(IconShapeMask.TEARDROP.name, updated.customIconShape)
+
+      // 4. BackupManager exports and parses customIconShape cleanly
+      val json = BackupManager.exportToJson(
+        apps = listOf(updated),
+        folders = emptyList(),
+        pages = emptyList(),
+        homeItems = emptyList(),
+        shelfItems = emptyList(),
+        gridConfig = GridConfig(),
+        themePresetId = "void_black"
+      )
+      val parsed = BackupManager.parseBackup(json)
+      val restored = parsed.appRecords.first { it.componentKey == entry.componentKey }
+      assertEquals("VOID Docs", restored.customLabel)
+      assertEquals(IconShapeMask.TEARDROP.name, restored.customIconShape)
+    } finally {
+      db.close()
+    }
+  }
 }
 
