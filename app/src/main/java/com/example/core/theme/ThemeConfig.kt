@@ -376,7 +376,7 @@ data class GridConfig(
     val enableAiFeatures: Boolean = true,
     val aiProviderMode: String = "AUTO", // AUTO, GEMINI_ONLY, OPENROUTER_ONLY
     val openRouterApiKey: String = "",
-    val openRouterModelId: String = "meta-llama/llama-3.3-70b-instruct:free",
+    val openRouterModelId: String = "openrouter/free",
     val labsQuickNoteCaptureEnabled: Boolean = true,
     val labsExtraSearchToolsEnabled: Boolean = true,
     val labsDustRadarEnabled: Boolean = true,

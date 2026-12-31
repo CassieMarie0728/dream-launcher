@@ -155,6 +155,12 @@ internal fun SettingsAiEngineSection(
                     }
                 }
             }
+            Text(
+                text = "If a selected model is retired or busy, Blackout automatically falls back to openrouter/free.",
+                color = blackoutStyle.textMutedColor,
+                fontSize = 8.5.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
             Text("OPENROUTER API KEY", color = blackoutStyle.textMutedColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)

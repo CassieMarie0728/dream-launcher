@@ -409,7 +409,9 @@ object BackupManager {
                 enableAiFeatures = g.optBoolean("enableAiFeatures", true),
                 aiProviderMode = g.optString("aiProviderMode", "AUTO"),
                 openRouterApiKey = g.optString("openRouterApiKey", ""),
-                openRouterModelId = g.optString("openRouterModelId", "meta-llama/llama-3.3-70b-instruct:free"),
+                openRouterModelId = com.example.core.ai.OpenRouterClient.normalizeModelId(
+                    g.optString("openRouterModelId", "openrouter/free")
+                ),
                 labsQuickNoteCaptureEnabled = g.optBoolean("labsQuickNoteCaptureEnabled", true),
                 labsExtraSearchToolsEnabled = g.optBoolean("labsExtraSearchToolsEnabled", true),
                 labsDustRadarEnabled = g.optBoolean("labsDustRadarEnabled", true),

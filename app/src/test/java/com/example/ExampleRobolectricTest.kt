@@ -1704,14 +1704,42 @@ class ExampleRobolectricTest {
   fun `verify dual core ai engine openrouter models and settings persistence`() = runBlocking {
     val context = ApplicationProvider.getApplicationContext<Context>()
 
-    // 1. Verify OpenRouter Free models catalog
+    // 1. Verify OpenRouter Free models catalog & fallback routing
     val freeModels = OpenRouterClient.FREE_MODELS
     assertTrue(freeModels.isNotEmpty())
+    assertEquals(OpenRouterClient.AUTO_FREE_ROUTER, freeModels.first().id)
     freeModels.forEach { model ->
-      assertTrue("Model ${model.id} must end with :free", model.id.endsWith(":free"))
+      assertTrue(
+        "Model ${model.id} must be openrouter/free or end with :free",
+        model.id == OpenRouterClient.AUTO_FREE_ROUTER || model.id.endsWith(":free")
+      )
       assertTrue("Model ${model.id} must have display name", model.displayName.isNotBlank())
       assertTrue("Model ${model.id} must have description", model.description.isNotBlank())
     }
+    assertEquals(
+      OpenRouterClient.AUTO_FREE_ROUTER,
+      OpenRouterClient.normalizeModelId("meta-llama/llama-3.3-70b-instruct:free")
+    )
+    assertTrue(
+      OpenRouterClient.buildCandidateModels("mistralai/mistral-7b-instruct:free")
+        .contains(OpenRouterClient.AUTO_FREE_ROUTER)
+    )
+    assertTrue(
+      OpenRouterClient.isRetryableModelError(
+        403,
+        "This model is unavailable for free. The paid version is available now"
+      )
+    )
+    assertFalse(OpenRouterClient.isRetryableModelError(401, "Invalid API key"))
+    assertTrue(OpenRouterClient.isJsonFormatUnsupported("Model does not support response_format"))
+    val liveParsed = OpenRouterClient.parseLiveFreeModels(
+      """{"data":[
+        {"id":"meta-llama/llama-3.3-70b-instruct:free","pricing":{"prompt":"0","completion":"0"}},
+        {"id":"vendor/active-model:free","pricing":{"prompt":"0","completion":"0"}},
+        {"id":"vendor/paid-model","pricing":{"prompt":"0.001","completion":"0.002"}}
+      ]}"""
+    )
+    assertEquals(listOf("vendor/active-model:free"), liveParsed)
 
     // 2. Verify ChaosAiEngine cleanJsonFences logic
     val engine = ChaosAiEngine()

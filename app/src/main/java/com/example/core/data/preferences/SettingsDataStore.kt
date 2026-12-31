@@ -226,7 +226,7 @@ class SettingsDataStore(private val context: Context) {
             enableAiFeatures = prefs[PreferencesKeys.ENABLE_AI_FEATURES] ?: true,
             aiProviderMode = prefs[PreferencesKeys.AI_PROVIDER_MODE] ?: "AUTO",
             openRouterApiKey = prefs[PreferencesKeys.OPENROUTER_API_KEY] ?: "",
-            openRouterModelId = prefs[PreferencesKeys.OPENROUTER_MODEL_ID] ?: "meta-llama/llama-3.3-70b-instruct:free",
+            openRouterModelId = com.example.core.ai.OpenRouterClient.normalizeModelId(prefs[PreferencesKeys.OPENROUTER_MODEL_ID]),
             labsQuickNoteCaptureEnabled = prefs[PreferencesKeys.LABS_QUICK_NOTE_CAPTURE] ?: true,
             labsExtraSearchToolsEnabled = prefs[PreferencesKeys.LABS_EXTRA_SEARCH_TOOLS] ?: true,
             labsDustRadarEnabled = prefs[PreferencesKeys.LABS_DUST_RADAR_ENABLED] ?: true,
