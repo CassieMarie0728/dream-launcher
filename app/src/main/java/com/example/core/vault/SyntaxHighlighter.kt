@@ -18,6 +18,7 @@ enum class CodeLanguage(
     TYPESCRIPT("typescript", "TypeScript", "TYPESCRIPT", "ts", 0xFF3B82F6),
     PYTHON("python", "Python", "PYTHON", "py", 0xFF10B981),
     BASH("bash", "Bash / Shell", "BASH", "sh", 0xFF22C55E),
+    POWERSHELL("powershell", "PowerShell", "POWERSHELL", "ps1", 0xFF0EA5E9),
     JSON("json", "JSON", "JSON", "json", 0xFFF97316),
     SQL("sql", "SQL", "SQL", "sql", 0xFF06B6D4),
     HTML("html", "HTML / XML", "HTML", "html", 0xFFEF4444),
@@ -40,6 +41,7 @@ enum class CodeLanguage(
                 "ts" -> TYPESCRIPT
                 "py" -> PYTHON
                 "sh", "shell", "zsh" -> BASH
+                "ps", "ps1", "pwsh", "powershell" -> POWERSHELL
                 "kt", "kts" -> KOTLIN
                 "xml" -> HTML
                 "yaml", "yml" -> YAML
@@ -97,7 +99,7 @@ object SyntaxHighlighter {
                 when {
                     // Single-line comments: // or # or --
                     (ch == '/' && i + 1 < n && code[i + 1] == '/') ||
-                        (ch == '#' && language in setOf(CodeLanguage.PYTHON, CodeLanguage.BASH, CodeLanguage.YAML)) ||
+                        (ch == '#' && language in setOf(CodeLanguage.PYTHON, CodeLanguage.BASH, CodeLanguage.POWERSHELL, CodeLanguage.YAML)) ||
                         (ch == '-' && i + 1 < n && code[i + 1] == '-' && language == CodeLanguage.SQL) -> {
                         val end = code.indexOf('\n', i).let { if (it < 0) n else it }
                         addStyle(SpanStyle(color = COLOR_COMMENT), i, end)

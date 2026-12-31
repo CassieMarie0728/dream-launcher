@@ -2233,6 +2233,28 @@ class ExampleRobolectricTest {
     assertEquals("review, quality", promptMeta.tags)
     assertEquals("Dev", promptMeta.collectionName)
 
+    assertEquals(CodeLanguage.POWERSHELL, CodeLanguage.fromId("ps1"))
+    assertEquals(CodeLanguage.POWERSHELL, CodeLanguage.fromId("powershell"))
+    assertEquals("ps1", CodeLanguage.POWERSHELL.extension)
+    val psHighlighted = SyntaxHighlighter.highlight("# Count files\nGet-ChildItem", CodeLanguage.POWERSHELL)
+    assertTrue(psHighlighted.spanStyles.isNotEmpty())
+
+    val parsedFmt = ChaosAiVaultParsers.parseCodeFormatResult(
+      """{"language":"powershell","code":"# List folders\nGet-ChildItem -Directory"}""",
+      fallbackLang = "kotlin",
+      providerUsed = "OpenRouter"
+    )
+    assertEquals("powershell", parsedFmt.detectedLanguage)
+    assertEquals("# List folders\nGet-ChildItem -Directory", parsedFmt.formattedCode)
+
+    val rawFallbackFmt = ChaosAiVaultParsers.parseCodeFormatResult(
+      "```powershell\nGet-Process\n```",
+      fallbackLang = "powershell",
+      providerUsed = "OpenRouter"
+    )
+    assertEquals("powershell", rawFallbackFmt.detectedLanguage)
+    assertEquals("Get-Process", rawFallbackFmt.formattedCode)
+
     // 5. Room VaultDao CRUD & sync markers
     val vaultDao = db.vaultDao()
     vaultDao.upsertSnippet(snippet)

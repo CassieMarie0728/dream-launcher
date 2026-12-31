@@ -69,6 +69,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.core.ai.AiCodeFormatResult
 import com.example.core.ai.AiCodeMetadata
 import com.example.core.ai.AiTextResult
 import com.example.core.data.local.CodeSnippetEntity
@@ -86,6 +87,7 @@ fun CodeSnippetEditorSheet(
     onSave: (CodeSnippetEntity) -> Unit,
     onDelete: ((CodeSnippetEntity) -> Unit)? = null,
     onAiAutoFillMeta: ((code: String, language: String, onResult: (Result<AiCodeMetadata>) -> Unit) -> Unit)? = null,
+    onAiCleanAndFormat: ((code: String, language: String, onResult: (Result<AiCodeFormatResult>) -> Unit) -> Unit)? = null,
     onAiTransformCode: ((code: String, language: String, instruction: String, onResult: (Result<AiTextResult>) -> Unit) -> Unit)? = null,
     onClose: () -> Unit
 ) {
@@ -492,7 +494,34 @@ fun CodeSnippetEditorSheet(
                                     }
                                 )
                             }
-                            if (onAiTransformCode != null) {
+                            if (onAiCleanAndFormat != null) {
+                                AiActionPill(
+                                    label = "CLEAN & FORMAT",
+                                    busy = isAiBusy,
+                                    accent = style.accentColor,
+                                    onClick = {
+                                        if (!isAiBusy && code.isNotBlank()) {
+                                            isAiBusy = true
+                                            aiStatus = "Detecting language & formatting..."
+                                            val previousLang = language
+                                            onAiCleanAndFormat(code, language.id) { res ->
+                                                isAiBusy = false
+                                                res.onSuccess { r ->
+                                                    val detectedLang = CodeLanguage.fromId(r.detectedLanguage)
+                                                    language = detectedLang
+                                                    code = r.formattedCode
+                                                    previewMode = true
+                                                    aiStatus = if (detectedLang != previousLang) {
+                                                        "Detected ${detectedLang.displayName} • Cleaned via ${r.providerUsed}"
+                                                    } else {
+                                                        "Cleaned ${detectedLang.displayName} via ${r.providerUsed}"
+                                                    }
+                                                }.onFailure { aiStatus = "AI error: ${it.message}" }
+                                            }
+                                        }
+                                    }
+                                )
+                            } else if (onAiTransformCode != null) {
                                 AiActionPill(
                                     label = "CLEAN & FORMAT",
                                     busy = isAiBusy,
@@ -504,7 +533,7 @@ fun CodeSnippetEditorSheet(
                                             onAiTransformCode(
                                                 code,
                                                 language.id,
-                                                "Clean, format, and add brief helpful comments without changing behavior."
+                                                "Clean, format, and add brief helpful comments without changing behavior or language."
                                             ) { res ->
                                                 isAiBusy = false
                                                 res.onSuccess { r ->
@@ -516,6 +545,8 @@ fun CodeSnippetEditorSheet(
                                         }
                                     }
                                 )
+                            }
+                            if (onAiTransformCode != null) {
                                 AiActionPill(
                                     label = "EXPLAIN",
                                     busy = isAiBusy,

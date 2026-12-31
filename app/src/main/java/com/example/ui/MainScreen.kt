@@ -2077,6 +2077,9 @@ fun MainScreen(viewModel: MainViewModel) {
                     onAiAutoFillMeta = { code, lang, cb ->
                         viewModel.suggestCodeMetadataWithAi(code, lang, cb)
                     },
+                    onAiCleanAndFormat = { code, lang, cb ->
+                        viewModel.cleanAndFormatCodeWithAi(code, lang, cb)
+                    },
                     onAiTransformCode = { code, lang, instr, cb ->
                         viewModel.transformCodeWithAi(code, lang, instr, cb)
                     },

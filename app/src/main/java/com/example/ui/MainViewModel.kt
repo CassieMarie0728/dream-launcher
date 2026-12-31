@@ -10,6 +10,7 @@ import com.example.LauncherApp
 import com.example.MainActivity
 import com.example.core.ai.AiAppExplanation
 import com.example.core.ai.AiCategoryProposal
+import com.example.core.ai.AiCodeFormatResult
 import com.example.core.ai.AiCodeMetadata
 import com.example.core.ai.AiCommandResult
 import com.example.core.ai.AiDreamedTheme
@@ -20,6 +21,7 @@ import com.example.core.ai.AiShelfDigest
 import com.example.core.ai.AiTextResult
 import com.example.core.ai.ChaosAiEngine
 import com.example.core.ai.analyzeDustyApps
+import com.example.core.ai.cleanAndFormatCodeWithDetection
 import com.example.core.ai.dreamPageMood
 import com.example.core.ai.explainMyShelf
 import com.example.core.ai.interpretCommandQuery
@@ -1816,6 +1818,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val cfg = gridConfig.value
             onResult(
                 aiEngine.suggestCodeMetadata(
+                    code = code,
+                    currentLanguage = language,
+                    openRouterKey = cfg.openRouterApiKey,
+                    preferredOpenRouterModel = cfg.openRouterModelId,
+                    mode = cfg.aiProviderMode
+                )
+            )
+        }
+    }
+
+    fun cleanAndFormatCodeWithAi(
+        code: String,
+        language: String,
+        onResult: (Result<AiCodeFormatResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            onResult(
+                aiEngine.cleanAndFormatCodeWithDetection(
                     code = code,
                     currentLanguage = language,
                     openRouterKey = cfg.openRouterApiKey,
