@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DriveFileMove
@@ -238,6 +239,7 @@ fun MainScreen(viewModel: MainViewModel) {
     var activeAppInspector by remember { mutableStateOf<AppEntry?>(null) }
     var activeEditAppIcon by remember { mutableStateOf<AppEntry?>(null) }
     var activeAppUsageDialog by remember { mutableStateOf<AppEntry?>(null) }
+    var drawerPendingSelectKey by remember { mutableStateOf<String?>(null) }
     var isQuickMenuOpen by remember { mutableStateOf(false) }
     var isPageManagerOpen by remember { mutableStateOf(false) }
     var isProfilesSheetOpen by remember { mutableStateOf(false) }
@@ -308,6 +310,7 @@ fun MainScreen(viewModel: MainViewModel) {
             activeAppInspector = null
             activeEditAppIcon = null
             activeAppUsageDialog = null
+            drawerPendingSelectKey = null
             isQuickMenuOpen = false
             isPageManagerOpen = false
             isProfilesSheetOpen = false
@@ -1059,7 +1062,10 @@ fun MainScreen(viewModel: MainViewModel) {
                     onCloseDrawer = {
                         isDrawerOpen = false
                         drawerFocusSearch = false
+                        drawerPendingSelectKey = null
                     },
+                    pendingSelectKey = drawerPendingSelectKey,
+                    onPendingSelectConsumed = { drawerPendingSelectKey = null },
                     initialTab = drawerInitialTab,
                     focusSearchOnOpen = drawerFocusSearch,
                     shelfItems = shelfItems,
@@ -1782,6 +1788,18 @@ fun MainScreen(viewModel: MainViewModel) {
                             ) {
                                 activeEditAppIcon = app
                                 contextualAppAction = null
+                            }
+
+                            if (isDrawerOpen) {
+                                HorizontalDivider(color = GunmetalGray.copy(alpha = 0.35f), modifier = Modifier.padding(vertical = 2.dp))
+                                ContextRow(
+                                    icon = Icons.Default.CheckBox,
+                                    tint = activeAccent,
+                                    title = "Select (Bulk Sort / Move)"
+                                ) {
+                                    drawerPendingSelectKey = app.componentKey
+                                    contextualAppAction = null
+                                }
                             }
                             HorizontalDivider(color = activeAccent.copy(alpha = 0.4f), modifier = Modifier.padding(vertical = 6.dp))
 

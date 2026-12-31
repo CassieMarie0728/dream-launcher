@@ -168,6 +168,8 @@ fun AppDrawerScreen(
     onCloseDrawer: () -> Unit,
     initialTab: DrawerTab = DrawerTab.UNSORTED,
     focusSearchOnOpen: Boolean = false,
+    pendingSelectKey: String? = null,
+    onPendingSelectConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -221,6 +223,15 @@ fun AppDrawerScreen(
 
     val selectedKeys = remember { mutableStateListOf<String>() }
     var showFolderPickerDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pendingSelectKey) {
+        if (!pendingSelectKey.isNullOrBlank()) {
+            if (!selectedKeys.contains(pendingSelectKey)) {
+                selectedKeys.add(pendingSelectKey)
+            }
+            onPendingSelectConsumed()
+        }
+    }
 
     val foldersById = remember(folders) { folders.associateBy { it.folderId } }
     val activeBadgeMode = remember(gridConfig.badgeMode) { NotificationBadgeMode.fromName(gridConfig.badgeMode) }
@@ -1027,11 +1038,7 @@ fun AppDrawerScreen(
                                         }
                                     },
                                     onLongClick = {
-                                        if (selectedKeys.isEmpty()) {
-                                            selectedKeys.add(app.componentKey)
-                                        } else {
-                                            onAppLongClick(app)
-                                        }
+                                        onAppLongClick(app)
                                     }
                                 )
                             }
@@ -1085,11 +1092,7 @@ fun AppDrawerScreen(
                                             }
                                         },
                                         onLongClick = {
-                                            if (selectedKeys.isEmpty()) {
-                                                selectedKeys.add(app.componentKey)
-                                            } else {
-                                                onAppLongClick(app)
-                                            }
+                                            onAppLongClick(app)
                                         }
                                     )
 
