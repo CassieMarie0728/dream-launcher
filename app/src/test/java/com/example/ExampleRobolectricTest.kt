@@ -2553,5 +2553,82 @@ class ExampleRobolectricTest {
       db.close()
     }
   }
-}
 
+  @Test
+  fun `verify ai personality presets prompt injection datastore and backup round trip`() = kotlinx.coroutines.runBlocking {
+    val basePrompt = "You are a concise assistant."
+
+    // 1. TACTICAL with blank custom instructions leaves prompt untouched
+    assertEquals(
+      basePrompt,
+      com.example.core.ai.AiPersonalityHelper.applyPersonality(
+        baseSystemPrompt = basePrompt,
+        presetId = "TACTICAL",
+        customInstructions = "   ",
+        jsonMode = false
+      )
+    )
+
+    // 2. Case-insensitive lookup and safe fallback
+    assertEquals(
+      com.example.core.ai.AiPersonalityPreset.SARCASTIC_GREMLIN,
+      com.example.core.ai.AiPersonalityPreset.fromId("  sarcastic_gremlin ")
+    )
+    assertEquals(
+      com.example.core.ai.AiPersonalityPreset.TACTICAL,
+      com.example.core.ai.AiPersonalityPreset.fromId("unknown_preset")
+    )
+
+    // 3. Preset directive + custom note combines cleanly
+    val combined = com.example.core.ai.AiPersonalityHelper.applyPersonality(
+      baseSystemPrompt = basePrompt,
+      presetId = com.example.core.ai.AiPersonalityPreset.SARCASTIC_GREMLIN.id,
+      customInstructions = "Keep jokes tech-themed.",
+      jsonMode = false
+    )!!
+    assertTrue(combined.contains(basePrompt))
+    assertTrue(combined.contains(com.example.core.ai.AiPersonalityPreset.SARCASTIC_GREMLIN.directive))
+    assertTrue(combined.contains("Extra style note from user: Keep jokes tech-themed."))
+    assertTrue(combined.contains("never let persona break required formatting"))
+
+    // 4. CUSTOM enforces MAX_CUSTOM_LENGTH and trims whitespace
+    val oversized = "  " + "x".repeat(650) + "  "
+    val sanitized = com.example.core.ai.AiPersonalityHelper.sanitizeCustomInstructions(oversized)
+    assertEquals(com.example.core.ai.AiPersonalityHelper.MAX_CUSTOM_LENGTH, sanitized.length)
+    val customPrompt = com.example.core.ai.AiPersonalityHelper.applyPersonality(
+      baseSystemPrompt = null,
+      presetId = com.example.core.ai.AiPersonalityPreset.CUSTOM.id,
+      customInstructions = oversized,
+      jsonMode = true
+    )!!
+    assertTrue(customPrompt.contains(sanitized))
+    assertTrue(customPrompt.contains("Strictly preserve the required JSON structure"))
+
+    // 5. SettingsDataStore persists and restores AI personality settings
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val settings = SettingsDataStore(context)
+    val targetConfig = GridConfig(
+      aiPersonalityPreset = com.example.core.ai.AiPersonalityPreset.UNHINGED_POET.id,
+      aiCustomPersonality = "Speak like a midnight noir raven."
+    )
+    settings.updateGridConfig(targetConfig)
+    val loadedConfig = settings.gridConfigFlow.first()
+    assertEquals(com.example.core.ai.AiPersonalityPreset.UNHINGED_POET.id, loadedConfig.aiPersonalityPreset)
+    assertEquals("Speak like a midnight noir raven.", loadedConfig.aiCustomPersonality)
+
+    // 6. BackupManager exports and parses AI personality settings cleanly
+    val json = BackupManager.exportToJson(
+      apps = emptyList(),
+      folders = emptyList(),
+      pages = emptyList(),
+      homeItems = emptyList(),
+      shelfItems = emptyList(),
+      gridConfig = targetConfig,
+      themePresetId = "void_black"
+    )
+    val parsed = BackupManager.parseBackup(json)
+    val parsedGrid = parsed.gridConfig!!
+    assertEquals(com.example.core.ai.AiPersonalityPreset.UNHINGED_POET.id, parsedGrid.aiPersonalityPreset)
+    assertEquals("Speak like a midnight noir raven.", parsedGrid.aiCustomPersonality)
+  }
+}

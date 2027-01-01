@@ -85,6 +85,17 @@ class ChaosAiEngine(
         )
     }
 
+    @Volatile
+    private var personalityPreset: String = AiPersonalityPreset.TACTICAL.id
+
+    @Volatile
+    private var customPersonality: String = ""
+
+    fun updatePersonality(presetId: String, customInstructions: String) {
+        personalityPreset = AiPersonalityPreset.fromId(presetId).id
+        customPersonality = AiPersonalityHelper.sanitizeCustomInstructions(customInstructions)
+    }
+
     private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
@@ -228,6 +239,12 @@ class ChaosAiEngine(
         mode: String = "AUTO",
         jsonMode: Boolean = false
     ): Pair<String, String> {
+        val styledSystemPrompt = AiPersonalityHelper.applyPersonality(
+            baseSystemPrompt = systemPrompt,
+            presetId = personalityPreset,
+            customInstructions = customPersonality,
+            jsonMode = jsonMode
+        )
         val effectiveOpenRouterKey = resolveOpenRouterKey(openRouterKey)
         val selectedOpenRouterModel = preferredOpenRouterModel?.takeIf { it.isNotBlank() }
             ?: OpenRouterClient.FREE_MODELS.first().id
@@ -239,7 +256,7 @@ class ChaosAiEngine(
             }
             val res = openRouterClient.complete(
                 apiKey = effectiveOpenRouterKey,
-                systemPrompt = systemPrompt,
+                systemPrompt = styledSystemPrompt,
                 userPrompt = userPrompt,
                 modelId = selectedOpenRouterModel,
                 jsonMode = jsonMode
@@ -253,7 +270,7 @@ class ChaosAiEngine(
         try {
             ensureFirebaseAppReady()
             val text = withTimeout(PRIMARY_TIMEOUT_MS) {
-                val fullPrompt = if (systemPrompt.isNullOrBlank()) userPrompt else "$systemPrompt\n\n$userPrompt"
+                val fullPrompt = if (styledSystemPrompt.isNullOrBlank()) userPrompt else "$styledSystemPrompt\n\n$userPrompt"
                 primaryGeminiModel.generateContent(fullPrompt).text.orEmpty().trim()
             }
             if (text.isNotBlank()) {
@@ -284,7 +301,7 @@ class ChaosAiEngine(
         if (!firebaseUnavailable) {
             try {
                 val text = withTimeout(FALLBACK_TIMEOUT_MS) {
-                    val fullPrompt = if (systemPrompt.isNullOrBlank()) userPrompt else "$systemPrompt\n\n$userPrompt"
+                    val fullPrompt = if (styledSystemPrompt.isNullOrBlank()) userPrompt else "$styledSystemPrompt\n\n$userPrompt"
                     secondaryGeminiModel.generateContent(fullPrompt).text.orEmpty().trim()
                 }
                 if (text.isNotBlank()) {
@@ -307,7 +324,7 @@ class ChaosAiEngine(
             Log.i(TAG, "Gemini unavailable; seamlessly failing over to OpenRouter ($selectedOpenRouterModel)")
             val openRouterRes = openRouterClient.complete(
                 apiKey = effectiveOpenRouterKey,
-                systemPrompt = systemPrompt,
+                systemPrompt = styledSystemPrompt,
                 userPrompt = userPrompt,
                 modelId = selectedOpenRouterModel,
                 jsonMode = jsonMode
@@ -334,6 +351,34 @@ class ChaosAiEngine(
         }
 
         throw geminiError ?: IllegalStateException("Unable to generate response from AI engines.")
+    }
+
+    /**
+     * Generates a short one-line vibe check so users can preview the active AI personality live.
+     */
+    suspend fun previewPersonality(
+        presetId: String,
+        customInstructions: String,
+        openRouterKey: String?,
+        preferredOpenRouterModel: String?,
+        mode: String = "AUTO"
+    ): Result<Pair<String, String>> = runCatching {
+        val previousPreset = personalityPreset
+        val previousCustom = customPersonality
+        try {
+            updatePersonality(presetId, customInstructions)
+            executeWithDualCore(
+                systemPrompt = "You are the built-in AI inside Blackout Home, an Android launcher. Reply in one punchy, fun sentence (max 24 words) introducing your vibe. Plain text only, no quotes.",
+                userPrompt = "Say hi and let me know you're ready to organize my chaotic phone.",
+                openRouterKey = openRouterKey,
+                preferredOpenRouterModel = preferredOpenRouterModel,
+                mode = mode,
+                jsonMode = false
+            )
+        } finally {
+            personalityPreset = previousPreset
+            customPersonality = previousCustom
+        }
     }
 
     /**

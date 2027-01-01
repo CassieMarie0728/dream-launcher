@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.core.ai.AiDreamedTheme
+import com.example.core.ai.AiPersonalityHelper
+import com.example.core.ai.AiPersonalityPreset
 import com.example.core.ai.ChaosAiEngine
 import com.example.core.ai.OpenRouterClient
 import com.example.core.theme.GridConfig
@@ -56,7 +58,12 @@ internal fun SettingsAiEngineSection(
     grid: GridConfig,
     layoutStyle: String,
     onUpdateGrid: (GridConfig) -> Unit,
-    onDreamTheme: (prompt: String, onResult: (Result<AiDreamedTheme>) -> Unit) -> Unit = { _, _ -> }
+    onDreamTheme: (prompt: String, onResult: (Result<AiDreamedTheme>) -> Unit) -> Unit = { _, _ -> },
+    onTestPersonality: (
+        presetId: String,
+        customInstructions: String,
+        onResult: (Result<Pair<String, String>>) -> Unit
+    ) -> Unit = { _, _, _ -> }
 ) {
     val blackoutStyle = LocalBlackoutStyle.current
     val context = LocalContext.current
@@ -210,11 +217,295 @@ internal fun SettingsAiEngineSection(
         }
     }
 
+    Spacer(modifier = Modifier.height(16.dp))
+    AiPersonalityCard(
+        grid = grid,
+        layoutStyle = layoutStyle,
+        onUpdateGrid = onUpdateGrid,
+        onTestPersonality = onTestPersonality
+    )
+
     if (showDreamerDialog) {
         ThemeDreamerDialog(
             onDismiss = { showDreamerDialog = false },
             onDreamTheme = onDreamTheme
         )
+    }
+}
+
+@Composable
+private fun AiPersonalityCard(
+    grid: GridConfig,
+    layoutStyle: String,
+    onUpdateGrid: (GridConfig) -> Unit,
+    onTestPersonality: (
+        presetId: String,
+        customInstructions: String,
+        onResult: (Result<Pair<String, String>>) -> Unit
+    ) -> Unit
+) {
+    val blackoutStyle = LocalBlackoutStyle.current
+    val isTerminal = layoutStyle == "RAW_TERMINAL"
+    val activePreset = remember(grid.aiPersonalityPreset) {
+        AiPersonalityPreset.fromId(grid.aiPersonalityPreset)
+    }
+    var isTesting by remember { mutableStateOf(false) }
+    var previewReply by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var previewError by remember { mutableStateOf<String?>(null) }
+
+    SectionHeader(title = "AI PERSONALITY & VOICE", isTerminal = isTerminal)
+    SettingsCard(isSelected = false, layoutStyle = layoutStyle) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Psychology,
+                    contentDescription = null,
+                    tint = blackoutStyle.accentColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "SHAPE HOW CHAOS AI TALKS",
+                        color = blackoutStyle.textPrimaryColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black
+                    )
+                    Text(
+                        text = "Applies across App Explainer, Code & Prompt Vaults, Shelf Digest, Dust Verdicts, and more. JSON & code syntax stay protected.",
+                        color = blackoutStyle.textMutedColor,
+                        fontSize = 9.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            AiPersonalityPreset.entries.forEach { preset ->
+                val isSelected = activePreset == preset
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp)
+                        .clip(CutCornerShape(7.dp))
+                        .background(
+                            if (isSelected) blackoutStyle.accentColor.copy(alpha = 0.22f)
+                            else blackoutStyle.bgColor
+                        )
+                        .border(
+                            1.dp,
+                            if (isSelected) blackoutStyle.accentColor else GunmetalGray.copy(alpha = 0.5f),
+                            CutCornerShape(7.dp)
+                        )
+                        .clickable {
+                            onUpdateGrid(grid.copy(aiPersonalityPreset = preset.id))
+                        }
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                        .testTag("ai_personality_${preset.id.lowercase()}"),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = preset.label.uppercase(),
+                                color = blackoutStyle.textPrimaryColor,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                            Text(
+                                text = preset.subtitle,
+                                color = blackoutStyle.textMutedColor,
+                                fontSize = 9.sp
+                            )
+                        }
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = "Selected personality",
+                                tint = blackoutStyle.accentColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (activePreset == AiPersonalityPreset.CUSTOM) "CUSTOM PERSONALITY INSTRUCTIONS" else "EXTRA STYLE NOTE (OPTIONAL)",
+                    color = blackoutStyle.textMutedColor,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${grid.aiCustomPersonality.length}/${AiPersonalityHelper.MAX_CUSTOM_LENGTH}",
+                    color = blackoutStyle.textMutedColor,
+                    fontSize = 9.sp
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+
+            OutlinedTextField(
+                value = grid.aiCustomPersonality,
+                onValueChange = { next ->
+                    onUpdateGrid(
+                        grid.copy(
+                            aiCustomPersonality = next.take(AiPersonalityHelper.MAX_CUSTOM_LENGTH)
+                        )
+                    )
+                },
+                placeholder = {
+                    Text(
+                        text = if (activePreset == AiPersonalityPreset.CUSTOM)
+                            "e.g., Chaotic pirate captain who knows PowerShell & calls me Cap'n"
+                        else
+                            "Add extra slang, tone tweaks, or quirks on top of ${activePreset.label}...",
+                        fontSize = 10.sp
+                    )
+                },
+                minLines = 2,
+                maxLines = 4,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = blackoutStyle.textPrimaryColor,
+                    unfocusedTextColor = blackoutStyle.textPrimaryColor,
+                    focusedBorderColor = blackoutStyle.accentColor,
+                    unfocusedBorderColor = GunmetalGray.copy(alpha = 0.6f),
+                    focusedContainerColor = blackoutStyle.bgColor,
+                    unfocusedContainerColor = blackoutStyle.bgColor
+                ),
+                shape = CutCornerShape(6.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ai_custom_personality_input")
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "QUICK VIBE STARTERS",
+                color = blackoutStyle.textMutedColor,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            AiPersonalityPreset.sampleCustomVibes.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    pair.forEach { sample ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(CutCornerShape(6.dp))
+                                .background(blackoutStyle.bgColor)
+                                .border(1.dp, GunmetalGray.copy(alpha = 0.45f), CutCornerShape(6.dp))
+                                .clickable {
+                                    onUpdateGrid(
+                                        grid.copy(
+                                            aiPersonalityPreset = AiPersonalityPreset.CUSTOM.id,
+                                            aiCustomPersonality = sample
+                                        )
+                                    )
+                                }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            Text(
+                                text = sample,
+                                color = blackoutStyle.textMutedColor,
+                                fontSize = 8.5.sp,
+                                maxLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    if (!isTesting) {
+                        isTesting = true
+                        previewError = null
+                        previewReply = null
+                        onTestPersonality(grid.aiPersonalityPreset, grid.aiCustomPersonality) { res ->
+                            isTesting = false
+                            res.onSuccess { previewReply = it }
+                                .onFailure { previewError = it.localizedMessage ?: "Preview failed." }
+                        }
+                    }
+                },
+                enabled = !isTesting && grid.enableAiFeatures,
+                colors = ButtonDefaults.buttonColors(containerColor = blackoutStyle.accentColor),
+                shape = CutCornerShape(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("test_ai_personality_button")
+            ) {
+                if (isTesting) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("CHECKING VIBE...", fontSize = 11.sp, fontWeight = FontWeight.Black)
+                } else {
+                    Icon(imageVector = Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("TEST VIBE", fontSize = 11.sp, fontWeight = FontWeight.Black)
+                }
+            }
+
+            if (previewReply != null) {
+                val (replyText, provider) = previewReply!!
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CutCornerShape(8.dp))
+                        .background(blackoutStyle.bgColor)
+                        .border(1.dp, blackoutStyle.accentColor.copy(alpha = 0.7f), CutCornerShape(8.dp))
+                        .padding(10.dp)
+                        .testTag("ai_personality_preview_result")
+                ) {
+                    Text(
+                        text = "\"$replyText\"",
+                        color = blackoutStyle.textPrimaryColor,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "via $provider • ${activePreset.label}",
+                        color = blackoutStyle.accentColor,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            if (previewError != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = previewError!!,
+                    color = Color(0xFFD32F2F),
+                    fontSize = 10.sp
+                )
+            }
+        }
     }
 }
 

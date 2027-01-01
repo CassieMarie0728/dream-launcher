@@ -291,6 +291,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     treatment = IconStyleTreatment.fromName(cfg.iconTreatment),
                     shapeMask = IconShapeMask.fromName(cfg.iconShapeMask)
                 )
+                aiEngine.updatePersonality(
+                    presetId = cfg.aiPersonalityPreset,
+                    customInstructions = cfg.aiCustomPersonality
+                )
                 if (cfg.rssFeedsRaw != lastSyncedRssRaw) {
                     lastSyncedRssRaw = cfg.rssFeedsRaw
                     if (cfg.rssFeedsRaw.isNotBlank()) {
@@ -1588,6 +1592,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             val cfg = gridConfig.value
             val res = aiEngine.dreamTheme(
                 prompt = prompt,
+                openRouterKey = cfg.openRouterApiKey,
+                preferredOpenRouterModel = cfg.openRouterModelId,
+                mode = cfg.aiProviderMode
+            )
+            onResult(res)
+        }
+    }
+
+    fun testAiPersonality(
+        presetId: String,
+        customInstructions: String,
+        onResult: (Result<Pair<String, String>>) -> Unit
+    ) {
+        viewModelScope.launch {
+            val cfg = gridConfig.value
+            val res = aiEngine.previewPersonality(
+                presetId = presetId,
+                customInstructions = customInstructions,
                 openRouterKey = cfg.openRouterApiKey,
                 preferredOpenRouterModel = cfg.openRouterModelId,
                 mode = cfg.aiProviderMode

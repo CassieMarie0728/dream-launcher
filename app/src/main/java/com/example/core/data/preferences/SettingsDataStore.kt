@@ -114,6 +114,8 @@ class SettingsDataStore(private val context: Context) {
         val AI_PROVIDER_MODE = stringPreferencesKey("ai_provider_mode")
         val OPENROUTER_API_KEY = stringPreferencesKey("openrouter_api_key")
         val OPENROUTER_MODEL_ID = stringPreferencesKey("openrouter_model_id")
+        val AI_PERSONALITY_PRESET = stringPreferencesKey("ai_personality_preset")
+        val AI_CUSTOM_PERSONALITY = stringPreferencesKey("ai_custom_personality")
         val LABS_QUICK_NOTE_CAPTURE = booleanPreferencesKey("labs_quick_note_capture")
         val LABS_EXTRA_SEARCH_TOOLS = booleanPreferencesKey("labs_extra_search_tools")
         val LABS_DUST_RADAR_ENABLED = booleanPreferencesKey("labs_dust_radar_enabled")
@@ -249,6 +251,8 @@ class SettingsDataStore(private val context: Context) {
             aiProviderMode = prefs[PreferencesKeys.AI_PROVIDER_MODE] ?: "AUTO",
             openRouterApiKey = prefs[PreferencesKeys.OPENROUTER_API_KEY] ?: "",
             openRouterModelId = com.example.core.ai.OpenRouterClient.normalizeModelId(prefs[PreferencesKeys.OPENROUTER_MODEL_ID]),
+            aiPersonalityPreset = prefs[PreferencesKeys.AI_PERSONALITY_PRESET] ?: "TACTICAL",
+            aiCustomPersonality = prefs[PreferencesKeys.AI_CUSTOM_PERSONALITY] ?: "",
             labsQuickNoteCaptureEnabled = prefs[PreferencesKeys.LABS_QUICK_NOTE_CAPTURE] ?: true,
             labsExtraSearchToolsEnabled = prefs[PreferencesKeys.LABS_EXTRA_SEARCH_TOOLS] ?: true,
             labsDustRadarEnabled = prefs[PreferencesKeys.LABS_DUST_RADAR_ENABLED] ?: true,
@@ -439,6 +443,8 @@ class SettingsDataStore(private val context: Context) {
             prefs[PreferencesKeys.AI_PROVIDER_MODE] = config.aiProviderMode
             prefs[PreferencesKeys.OPENROUTER_API_KEY] = config.openRouterApiKey
             prefs[PreferencesKeys.OPENROUTER_MODEL_ID] = config.openRouterModelId
+            prefs[PreferencesKeys.AI_PERSONALITY_PRESET] = config.aiPersonalityPreset
+            prefs[PreferencesKeys.AI_CUSTOM_PERSONALITY] = config.aiCustomPersonality
             prefs[PreferencesKeys.LABS_QUICK_NOTE_CAPTURE] = config.labsQuickNoteCaptureEnabled
             prefs[PreferencesKeys.LABS_EXTRA_SEARCH_TOOLS] = config.labsExtraSearchToolsEnabled
             prefs[PreferencesKeys.LABS_DUST_RADAR_ENABLED] = config.labsDustRadarEnabled

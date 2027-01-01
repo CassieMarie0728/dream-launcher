@@ -131,6 +131,8 @@ object BackupManager {
                 put("openRouterApiKey", gridConfig.openRouterApiKey)
             }
             put("openRouterModelId", gridConfig.openRouterModelId)
+            put("aiPersonalityPreset", gridConfig.aiPersonalityPreset)
+            put("aiCustomPersonality", gridConfig.aiCustomPersonality)
             put("labsQuickNoteCaptureEnabled", gridConfig.labsQuickNoteCaptureEnabled)
             put("labsExtraSearchToolsEnabled", gridConfig.labsExtraSearchToolsEnabled)
             put("labsDustRadarEnabled", gridConfig.labsDustRadarEnabled)
@@ -414,6 +416,8 @@ object BackupManager {
                 openRouterModelId = com.example.core.ai.OpenRouterClient.normalizeModelId(
                     g.optString("openRouterModelId", "openrouter/free")
                 ),
+                aiPersonalityPreset = g.optString("aiPersonalityPreset", "TACTICAL"),
+                aiCustomPersonality = g.optString("aiCustomPersonality", ""),
                 labsQuickNoteCaptureEnabled = g.optBoolean("labsQuickNoteCaptureEnabled", true),
                 labsExtraSearchToolsEnabled = g.optBoolean("labsExtraSearchToolsEnabled", true),
                 labsDustRadarEnabled = g.optBoolean("labsDustRadarEnabled", true),

@@ -1604,6 +1604,9 @@ fun MainScreen(viewModel: MainViewModel) {
                             onResult(res)
                         }
                     },
+                    onTestPersonality = { presetId, custom, onResult ->
+                        viewModel.testAiPersonality(presetId, custom, onResult)
+                    },
                     dustRadarCount = dustyApps.size,
                     onOpenDustRadar = {
                         isSettingsOpen = false

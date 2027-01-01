@@ -398,6 +398,8 @@ data class GridConfig(
     val aiProviderMode: String = "AUTO", // AUTO, GEMINI_ONLY, OPENROUTER_ONLY
     val openRouterApiKey: String = "",
     val openRouterModelId: String = "openrouter/free",
+    val aiPersonalityPreset: String = "TACTICAL",
+    val aiCustomPersonality: String = "",
     val labsQuickNoteCaptureEnabled: Boolean = true,
     val labsExtraSearchToolsEnabled: Boolean = true,
     val labsDustRadarEnabled: Boolean = true,

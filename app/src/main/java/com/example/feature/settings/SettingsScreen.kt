@@ -127,6 +127,7 @@ fun SettingsScreen(
     onClearCustomFont: (slot: String) -> Unit = {},
     onApplyQuicktheme: ((Boolean) -> Unit) -> Unit = { cb -> cb(false) },
     onDreamTheme: (prompt: String, onResult: (Result<AiDreamedTheme>) -> Unit) -> Unit = { _, _ -> },
+    onTestPersonality: (presetId: String, customInstructions: String, onResult: (Result<Pair<String, String>>) -> Unit) -> Unit = { _, _, _ -> },
     dustRadarCount: Int = 0,
     onOpenDustRadar: () -> Unit = {},
     mcpServers: List<McpServerConfig> = emptyList(),
@@ -491,7 +492,8 @@ fun SettingsScreen(
                                         grid = grid,
                                         layoutStyle = layoutStyle,
                                         onUpdateGrid = updateGridState,
-                                        onDreamTheme = onDreamTheme
+                                        onDreamTheme = onDreamTheme,
+                                        onTestPersonality = onTestPersonality
                                     )
                                     Spacer(modifier = Modifier.height(16.dp))
                                     SettingsMcpSection(
@@ -610,7 +612,8 @@ fun SettingsScreen(
                         grid = grid,
                         layoutStyle = layoutStyle,
                         onUpdateGrid = updateGridState,
-                        onDreamTheme = onDreamTheme
+                        onDreamTheme = onDreamTheme,
+                        onTestPersonality = onTestPersonality
                     )
                     Spacer(modifier = Modifier.height(20.dp))
 
